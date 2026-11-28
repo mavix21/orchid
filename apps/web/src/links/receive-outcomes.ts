@@ -10,14 +10,14 @@ import { LinkScreen, thenStillInLink } from "@/links/outcomes";
 import { retryable, unavailableMessage } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
-export type ReceiveAction = "home" | "again" | "check" | "done";
+export type ReceiveAction = "home" | "again" | "check" | "done" | "used";
 
 export type ReceiveConclusion =
   | Exclude<ConfirmLinkReceiveOutcome, LinkReceiveReview>
   | DeviceFailure;
 
 const used = () =>
-  new LinkScreen<ReceiveAction>(m.claim_used_title(), m.claim_used(), "done");
+  new LinkScreen<ReceiveAction>(m.claim_used_title(), m.claim_used(), "used");
 
 const unresolved = () =>
   new LinkScreen<ReceiveAction>(

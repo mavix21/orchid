@@ -17,7 +17,7 @@ import { ExternalClaimFieldProblem } from "./external-claim-intent";
 
 import { m } from "@/paraglide/messages";
 
-export type ExternalClaimAction = "check" | "done";
+export type ExternalClaimAction = "check" | "done" | "used";
 
 export type ExternalClaimConclusion =
   | Exclude<ConfirmExternalLinkOutcome, ExternalLinkReview>
@@ -40,7 +40,7 @@ const used = () =>
   new LinkScreen<ExternalClaimAction>(
     m.claim_used_title(),
     m.claim_used(),
-    "done",
+    "used",
   );
 
 const unresolved = () =>

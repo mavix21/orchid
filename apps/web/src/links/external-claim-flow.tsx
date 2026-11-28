@@ -442,6 +442,7 @@ export function ExternalClaimFlow({
                   {m.receive_go_start()}
                 </ResultLink>
               )),
+              Match.when("used", () => <HomeOrJoin />),
               Match.exhaustive,
             )}
           </LinkResultScreen>
