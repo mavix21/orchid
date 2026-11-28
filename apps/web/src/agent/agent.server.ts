@@ -1,9 +1,9 @@
-import type {
+import {
   AccountAddress,
-  LedgerUnreachable,
-  RateLimited,
-  ServiceFailed,
-  SessionRequired,
+  type LedgerUnreachable,
+  type RateLimited,
+  type ServiceFailed,
+  type SessionRequired,
 } from "@workspace/wallet";
 import { createUIMessageStreamResponse } from "ai";
 import * as Context from "effect/Context";
@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -19,7 +20,8 @@ import type * as LanguageModel from "effect/ai/LanguageModel";
 import * as Prompt from "effect/ai/Prompt";
 import { AgentToolkit, agentToolkitLayer } from "./agent-tools.server";
 import { SessionWallet } from "./session-wallet.server";
-import { ChatRequest, promptOf, userInputsOf } from "./ui-history.server";
+import { turnByteLimit, walletHeader } from "./agent-turn";
+import { ChatRequest, promptOf, typedMemosOf } from "./ui-history.server";
 import { UserInputs } from "./user-inputs.server";
 import { uiChunks } from "./ui-stream.server";
 
@@ -54,7 +56,7 @@ export const agentTurn = (history: Prompt.Prompt) =>
 
 const answeredWith = (status: number) => new Response(null, { status });
 
-type SessionFailure =
+export type SessionFailure =
   | SessionRequired
   | RateLimited
   | ServiceFailed
@@ -70,6 +72,50 @@ const sessionStatusOf = (failure: SessionFailure) =>
     }),
   );
 
+const declaredSize = (request: Request) =>
+  Number(request.headers.get("content-length") ?? 0);
+
+const readWithin = async (body: ReadableStream<Uint8Array>, limit: number) => {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+
+  let text = "";
+  let read = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) return Option.some(text + decoder.decode());
+
+    read += value.byteLength;
+
+    if (read > limit) {
+      await reader.cancel();
+
+      return Option.none<string>();
+    }
+
+    text += decoder.decode(value, { stream: true });
+  }
+};
+
+const turnOf = Effect.fn("Agent.turnOf")(function* (request: Request) {
+  if (request.body === null || declaredSize(request) > turnByteLimit)
+    return yield* Effect.fail(request.body === null ? 400 : 413);
+
+  const body = request.body;
+
+  const text = yield* Effect.tryPromise(() =>
+    readWithin(body, turnByteLimit),
+  ).pipe(Effect.mapError(() => 400));
+
+  if (Option.isNone(text)) return yield* Effect.fail(413);
+
+  return yield* Schema.decodeEffect(Schema.fromJsonString(ChatRequest))(
+    text.value,
+  ).pipe(Effect.mapError(() => 400));
+});
+
 export const answeringWith =
   <E>(
     model: Layer.Layer<LanguageModel.LanguageModel, E>,
@@ -80,19 +126,26 @@ export const answeringWith =
   (request: Request) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const chat = yield* Effect.tryPromise(() => request.json()).pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(ChatRequest)),
+        const address = yield* Effect.fromNullishOr(
+          request.headers.get(walletHeader),
+        ).pipe(
+          Effect.flatMap(Schema.decodeEffect(AccountAddress)),
           Effect.mapError(() => 400),
         );
 
         const scope = yield* Scope.make();
 
         const wallet = yield* Layer.buildWithScope(
-          bindWallet(chat.address),
+          bindWallet(address),
           scope,
         ).pipe(
-          Effect.tapError(() => Scope.close(scope, Exit.void)),
           Effect.mapError(sessionStatusOf),
+          Effect.tapError(() => Scope.close(scope, Exit.void)),
+        );
+
+        const chat = yield* turnOf(request).pipe(
+          Effect.catchDefect(() => Effect.fail(400)),
+          Effect.tapError(() => Scope.close(scope, Exit.void)),
         );
 
         const stream = yield* uiChunks(
@@ -105,7 +158,7 @@ export const answeringWith =
                   SessionWallet,
                   Context.get(wallet, SessionWallet),
                 ),
-                Layer.succeed(UserInputs, { answers: userInputsOf(chat) }),
+                Layer.succeed(UserInputs, { memos: typedMemosOf(chat) }),
               ),
             ),
           ),
@@ -115,5 +168,8 @@ export const answeringWith =
         );
 
         return createUIMessageStreamResponse({ stream });
-      }).pipe(Effect.catch((status) => Effect.succeed(answeredWith(status)))),
+      }).pipe(
+        Effect.catch((status) => Effect.succeed(answeredWith(status))),
+        Effect.catchDefect(() => Effect.succeed(answeredWith(500))),
+      ),
     );

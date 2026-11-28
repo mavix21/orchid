@@ -18,7 +18,7 @@ import { SessionWallet } from "../src/agent/session-wallet.server";
 import {
   ChatRequest,
   promptOf,
-  userInputsOf,
+  typedMemosOf,
 } from "../src/agent/ui-history.server";
 import { uiChunks } from "../src/agent/ui-stream.server";
 import { UserInputs } from "../src/agent/user-inputs.server";
@@ -36,7 +36,7 @@ import {
   isPending,
   reportOf,
 } from "./agent-eval-grading";
-import { holder, ledgerWallet } from "./agent-eval-ledger";
+import { ledgerWallet } from "./agent-eval-ledger";
 import { finished } from "./agent-fixtures";
 
 const Step = Schema.TaggedStruct("Step", {});
@@ -244,7 +244,6 @@ const converse = <E>(
 ): Effect.Effect<Turns> =>
   Effect.gen(function* () {
     const request = yield* Schema.decodeUnknownEffect(ChatRequest)({
-      address: holder.address,
       messages: messagesOf(gold.utterance, turns),
     }).pipe(Effect.orDie);
 
@@ -263,7 +262,7 @@ const converse = <E>(
             model,
             agentToolkitLayer,
             Layer.succeed(SessionWallet, ledgerWallet(gold.ledger)),
-            Layer.succeed(UserInputs, { answers: userInputsOf(request) }),
+            Layer.succeed(UserInputs, { memos: typedMemosOf(request) }),
           ),
         ),
       ),

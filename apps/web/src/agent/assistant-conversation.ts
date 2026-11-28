@@ -1,9 +1,15 @@
 import { Chat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
+import { APICallError, DefaultChatTransport } from "ai";
+
+import { sessionLapse } from "@/wallet/session-lapse";
 
 import { type AgentMessage, answersComplete } from "./agent-message";
+import { walletHeader } from "./agent-turn";
 
 const conversations = new Map<string, Chat<AgentMessage>>();
+
+export const refusalStatusOf = (error: Error) =>
+  APICallError.isInstance(error) ? error.statusCode : undefined;
 
 export const conversationOf = (address: string) => {
   const open = conversations.get(address);
@@ -13,9 +19,12 @@ export const conversationOf = (address: string) => {
   const started = new Chat<AgentMessage>({
     transport: new DefaultChatTransport({
       api: "/api/agent",
-      body: { address },
+      headers: { [walletHeader]: address },
     }),
     sendAutomaticallyWhen: ({ messages }) => answersComplete(messages),
+    onError: (error) => {
+      if (refusalStatusOf(error) === 401) sessionLapse.note();
+    },
   });
 
   conversations.set(address, started);

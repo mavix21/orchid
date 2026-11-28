@@ -3,12 +3,14 @@ import { useChat } from "@ai-sdk/react";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
 import { type Holding, baseAsset } from "@workspace/wallet";
+import * as Match from "effect/Match";
 
 import { Screen } from "@/components/screen";
 import { m } from "@/paraglide/messages";
 import type { AgentMessage, AgentPart, DroppedProposal } from "./agent-message";
 import { AgentToolPart } from "./agent-parts";
-import { conversationOf } from "./assistant-conversation";
+import { requestLimit } from "./agent-turn";
+import { conversationOf, refusalStatusOf } from "./assistant-conversation";
 
 const pickableAssetsOf = (holding: Holding) => {
   const held = holding.balances.map((balance) => balance.asset);
@@ -22,6 +24,15 @@ const droppedText: Readonly<Record<DroppedProposal, () => string>> = {
   cancelled: m.agent_proposal_cancelled,
   changing: m.agent_proposal_changing,
 };
+
+const failureText = (error: Error) =>
+  Match.value(refusalStatusOf(error)).pipe(
+    Match.when(401, () => m.agent_session_required()),
+    Match.when(400, () => m.agent_conversation_full()),
+    Match.when(413, () => m.agent_conversation_full()),
+    Match.when(429, () => m.agent_rate_limited()),
+    Match.orElse(() => m.agent_unavailable()),
+  );
 
 const droppedOf = (message: AgentMessage, part: AgentPart) =>
   "toolCallId" in part ? message.metadata?.dropped[part.toolCallId] : undefined;
@@ -85,6 +96,9 @@ export function AssistantChat({ holding }: { holding: Holding }) {
       <main className="flex flex-1 flex-col gap-3 px-5 py-6">
         <h1 className="font-display text-h2 text-balance">{m.agent_title()}</h1>
         <p className="text-body text-muted-foreground">{m.agent_intro()}</p>
+        <p className="text-caption text-muted-foreground">
+          {m.agent_disclosure()}
+        </p>
         {messages.map((message) => (
           <div key={message.id} className="flex flex-col gap-2">
             {message.parts.map((part, index) =>
@@ -119,19 +133,22 @@ export function AssistantChat({ holding }: { holding: Holding }) {
             )}
           </div>
         ))}
-        {error === undefined ? null : (
-          <p role="alert">{m.agent_unavailable()}</p>
-        )}
+        {error === undefined ? null : <p role="alert">{failureText(error)}</p>}
       </main>
       <form className="flex gap-2 px-5 pb-30 md:pb-16" onSubmit={send}>
         <Input
           ref={request}
           value={draft}
+          maxLength={requestLimit}
           placeholder={m.agent_placeholder()}
           aria-label={m.agent_placeholder()}
           onChange={(event) => setDraft(event.target.value)}
         />
-        <Button type="submit" size="sm" disabled={status !== "ready"}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={status === "submitted" || status === "streaming"}
+        >
           {m.agent_send()}
         </Button>
       </form>

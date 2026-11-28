@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fundWithUsdc, usdc } from "@workspace/wallet/testnet";
 import type { UIMessageChunk } from "ai";
 
+import { walletHeader } from "../src/agent/agent-turn";
 import { enrollWallet, freshUsername } from "./device";
 
 const agentEndpoint = "**/api/agent";
@@ -41,7 +42,7 @@ test("opens the link review from an assistant proposal and creates the link with
   const asked: Array<string> = [];
 
   await page.route(agentEndpoint, (route) => {
-    asked.push(route.request().postData() ?? "");
+    asked.push(route.request().headers()[walletHeader] ?? "");
 
     return route.fulfill({
       status: 200,
@@ -78,6 +79,5 @@ test("opens the link review from an assistant proposal and creates the link with
     timeout: 120_000,
   });
 
-  expect(asked).toHaveLength(1);
-  expect(asked.join("\n")).toContain(address);
+  expect(asked).toEqual([address]);
 });

@@ -60,14 +60,17 @@ const requestRateLimitsLayer = Layer.suspend(() =>
   rateLimitsLayer({
     principal: env.WALLET_RATE_LIMITER,
     client: env.PUBLIC_RATE_LIMITER,
+    agent: env.AGENT_RATE_LIMITER,
   }),
 );
+
+const requestDatabaseLayer = Layer.suspend(() => databaseLayer(env.HYPERDRIVE));
 
 const requestWalletLayer = Layer.suspend(() =>
   Wallet.layer.pipe(
     Layer.provide(payoutPartnerLayer),
     Layer.provide(walletSettingsLayer),
-    Layer.provide(databaseLayer(env.HYPERDRIVE)),
+    Layer.provide(requestDatabaseLayer),
     Layer.provide(workQueueLayer(env.WALLET_WORK)),
     Layer.provide(requestRateLimitsLayer),
     Layer.provide(FetchHttpClient.layer),
@@ -195,12 +198,26 @@ export const publicly = <A, E, R>(program: Effect.Effect<A, E, R>) =>
 export const agentWalletLayer = (address: AccountAddress) =>
   Layer.effect(
     SessionWallet,
-    speakingFor(
-      address,
-      AgentWallets.use((agents) => Effect.succeed(agents.bind(address))),
-    ),
+    Effect.gen(function* () {
+      const agents = yield* AgentWallets;
+
+      yield* speakingFor(address, agents.admitTurn(address));
+
+      const grant = yield* Principal.use((principal) => principal.issued);
+      const now = yield* Clock.currentTimeMillis;
+
+      if (Option.isSome(grant))
+        yield* Effect.sync(() => grantCookie(grant.value, now));
+
+      return agents.bind(address);
+    }),
   ).pipe(
-    Layer.provide(AgentWallets.layer),
+    Layer.provide(
+      AgentWallets.layer.pipe(
+        Layer.provide(requestRateLimitsLayer),
+        Layer.provide(requestDatabaseLayer),
+      ),
+    ),
     Layer.provide(requestWalletLayer),
     Layer.provide(
       Layer.succeed(
