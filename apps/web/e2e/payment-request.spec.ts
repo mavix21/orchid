@@ -158,8 +158,9 @@ test("a payer without a wallet creates one on the request page and pays it", asy
   test.setTimeout(420_000);
 
   const shared = await recordShares(page);
+  const requester = freshUsername();
 
-  await openWallet(page, freshUsername());
+  await openWallet(page, requester);
 
   const link = await requestLink(page, shared, "0.5");
   const requestId = link.pathname.slice("/pay/".length);
@@ -214,6 +215,14 @@ test("a payer without a wallet creates one on the request page and pays it", asy
   await payer.reload();
   await expect(request).toHaveAttribute("data-state", "PaymentRequestPaid");
   await expect(payer.getByTestId("pay-request")).toHaveCount(0);
+  await payer.getByTestId("view-activity").click();
+
+  const receipt = payer.getByTestId("activity-row").first();
+
+  await expect(receipt).toHaveAttribute("data-entry", "SentActivity", {
+    timeout: 30_000,
+  });
+  await expect(receipt).toHaveAttribute("data-counterparty", requester);
   await payerContext.close();
 
   await page.goto("/activity");

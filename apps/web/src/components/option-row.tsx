@@ -14,32 +14,24 @@ export function OptionRow({
   description,
   media,
   mediaVariant = "icon",
-  render = <button type="button" />,
-  disabled = false,
+  render,
 }: {
   title: string;
   description: string;
   media: React.ReactNode;
   mediaVariant?: "icon" | "muted";
-  render?: useRender.RenderProp;
-  disabled?: boolean;
+  render: useRender.RenderProp;
 }) {
   return (
-    <Item
-      variant="outline"
-      className="text-left"
-      render={disabled ? <button type="button" disabled /> : render}
-    >
+    <Item variant="outline" className="text-left" render={render}>
       <ItemMedia variant={mediaVariant}>{media}</ItemMedia>
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription>{description}</ItemDescription>
       </ItemContent>
-      {disabled ? null : (
-        <ItemActions>
-          <ChevronRightIcon absoluteStrokeWidth />
-        </ItemActions>
-      )}
+      <ItemActions>
+        <ChevronRightIcon absoluteStrokeWidth />
+      </ItemActions>
     </Item>
   );
 }

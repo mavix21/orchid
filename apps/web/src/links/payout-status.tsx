@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { CheckIcon, FlaskConicalIcon } from "lucide-react";
 import type {
   LocalAmount,
@@ -10,9 +9,9 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
+import { HomeOrJoin } from "@/components/next-steps";
 import { OrchidBloom } from "@/components/orchid-bloom";
 import { Screen, ScreenActions } from "@/components/screen";
-import { ResultLink } from "@/links/link-result";
 import { m } from "@/paraglide/messages";
 
 import { localAmountLabel, mobileLabel } from "./payout-labels";
@@ -188,11 +187,7 @@ export function PayoutTracker({
           ))}
         </ol>
       </main>
-      <ScreenActions>
-        {completed ? (
-          <ResultLink link={<Link to="/" />}>{m.payout_done()}</ResultLink>
-        ) : null}
-      </ScreenActions>
+      <ScreenActions>{completed ? <HomeOrJoin /> : null}</ScreenActions>
     </Screen>
   );
 }

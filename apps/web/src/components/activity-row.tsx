@@ -19,12 +19,15 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { OrchidBloom } from "@/components/orchid-bloom";
 import {
   type Direction,
   type EntryMedia,
   type Party,
   createdWhen,
+  isLinkClaimer,
   shownEntry,
+  walletOpenedBy,
 } from "@/activity/entry";
 
 const partyKey = (party: Party) =>
@@ -43,6 +46,30 @@ export function EntryAvatar({ media }: { media: EntryMedia }) {
     return (
       <ItemMedia variant="icon">
         <LinkIcon absoluteStrokeWidth />
+      </ItemMedia>
+    );
+
+  const newcomer = walletOpenedBy(media);
+
+  if (Option.isSome(newcomer))
+    return (
+      <ItemMedia className="relative w-fit">
+        <FlowerAvatar username={newcomer.value.username} />
+        <span className="absolute inset-1 rounded-full ring-2 ring-background" />
+        <span className="absolute inset-0 rounded-full joined-ring" />
+        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-background">
+          <OrchidBloom motion="rest" className="size-5" />
+        </span>
+      </ItemMedia>
+    );
+
+  if (isLinkClaimer(media))
+    return (
+      <ItemMedia className="relative w-fit">
+        <FlowerAvatar username={media.linkClaimer.username} />
+        <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-accent text-icon-accent ring-2 ring-background">
+          <LinkIcon aria-hidden="true" className="size-2.5" />
+        </span>
       </ItemMedia>
     );
 
@@ -94,7 +121,13 @@ export function ActivityRow({
         <EntryAvatar media={shown.media} />
         <ItemContent>
           <ItemTitle>{shown.title}</ItemTitle>
-          <ItemDescription>{shown.subtitle}</ItemDescription>
+          <ItemDescription wrap={isLinkClaimer(shown.media)}>
+            {Option.isSome(walletOpenedBy(shown.media)) ? (
+              <span className="text-accent-foreground">{shown.subtitle}</span>
+            ) : (
+              shown.subtitle
+            )}
+          </ItemDescription>
         </ItemContent>
         <ItemActions>
           <div className="flex flex-col items-end gap-1">

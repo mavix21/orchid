@@ -29,6 +29,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { HomeOrJoin } from "@/components/next-steps";
 import { Screen, ScreenActions } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import {
@@ -459,6 +460,7 @@ export function PayoutFlow({
                 {m.receive_go_start()}
               </ResultLink>
             )),
+            Match.when("used", () => <HomeOrJoin />),
             Match.exhaustive,
           )}
         </LinkResultScreen>

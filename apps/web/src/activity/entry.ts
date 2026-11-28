@@ -35,7 +35,18 @@ export type Counterparty = {
   readonly party: Party;
 };
 
-export type EntryMedia = "link" | Party;
+export type EntryMedia =
+  | "link"
+  | Party
+  | { readonly linkClaimer: Profile; readonly openedWallet: boolean };
+
+export const isLinkClaimer = (media: EntryMedia) =>
+  media !== "link" && "linkClaimer" in media;
+
+export const walletOpenedBy = (media: EntryMedia): Option.Option<Profile> =>
+  isLinkClaimer(media) && media.openedWallet
+    ? Option.some(media.linkClaimer)
+    : Option.none();
 
 export type ShownEntry = {
   readonly title: string;
@@ -110,6 +121,7 @@ type Outcome = {
 const linkOutcome = (
   outcome: Pick<Outcome, "subtitle" | "badge" | "direction" | "detail"> & {
     readonly claimer?: Party;
+    readonly openedWallet?: boolean;
     readonly open?: boolean;
   },
 ): Outcome => ({
@@ -118,7 +130,13 @@ const linkOutcome = (
   badge: outcome.badge,
   direction: outcome.direction,
   detail: outcome.detail,
-  media: "link",
+  media:
+    outcome.claimer instanceof Profile
+      ? {
+          linkClaimer: outcome.claimer,
+          openedWallet: outcome.openedWallet ?? false,
+        }
+      : "link",
   counterparty: Option.map(
     Option.fromUndefinedOr(outcome.claimer),
     (party) => ({
@@ -132,6 +150,7 @@ const linkOutcome = (
 const claimedLinkOutcome = (
   claimer: Party | undefined,
   closedAt: DateTime.Utc,
+  openedWallet: boolean,
 ) =>
   claimer === undefined
     ? linkOutcome({
@@ -144,14 +163,19 @@ const claimedLinkOutcome = (
       })
     : claimer instanceof Profile
       ? linkOutcome({
-          subtitle: m.activity_link_claimed_by({ name: partyName(claimer) }),
+          subtitle: openedWallet
+            ? m.activity_link_joined({ name: partyName(claimer) })
+            : m.activity_link_claimed_by({ name: partyName(claimer) }),
           badge: Option.none(),
           direction: "out",
-          detail: m.activity_link_claimed_by_detail({
-            name: partyName(claimer),
-            date: closedOn(closedAt),
-          }),
+          detail: openedWallet
+            ? m.activity_joined_welcome()
+            : m.activity_link_claimed_by_detail({
+                name: partyName(claimer),
+                date: closedOn(closedAt),
+              }),
           claimer,
+          openedWallet,
         })
       : linkOutcome({
           subtitle: m.activity_link_claimed_at({ name: partyName(claimer) }),
@@ -191,7 +215,8 @@ const linkReceiptOutcome = (receipt: Receipt) =>
       }),
     Settled: openLinkOutcome,
     Reserved: openLinkOutcome,
-    Claimed: ({ by, closedAt }) => claimedLinkOutcome(by, closedAt),
+    Claimed: ({ by, closedAt, openedWallet }) =>
+      claimedLinkOutcome(by, closedAt, openedWallet ?? false),
     Refunded: ({ closedAt }) =>
       linkOutcome({
         subtitle: m.activity_link_taken_back(),
