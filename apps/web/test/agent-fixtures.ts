@@ -6,16 +6,20 @@ import {
   Asset,
   Balance,
   ExternalRecipient,
+  Failed,
   Holding,
+  LinkRecipient,
   OpenPaymentLink,
   OpenPaymentLinks,
   PositiveAmount,
   Profile,
   RecipientCheck,
+  SentActivity,
   TransferAssessment,
   TransferId,
   UnclaimedFundsId,
   Username,
+  UsernameRecipient,
   baseAsset,
 } from "@workspace/wallet";
 import type { AgentWallet } from "@workspace/wallet/server";
@@ -57,6 +61,19 @@ export const openLink = new OpenPaymentLink({
   createdAt: DateTime.makeUnsafe(0),
 });
 
+export const failedPayment = new SentActivity({
+  id: Schema.decodeSync(TransferId)(crypto.randomUUID()),
+  createdAt: DateTime.makeUnsafe(0),
+  receipt: new Failed({
+    id: Schema.decodeSync(TransferId)(crypto.randomUUID()),
+    to: UsernameRecipient.make({ value: ana.username }),
+    recipient: ana,
+    asset: baseAsset,
+    amount: Schema.decodeSync(PositiveAmount)("10000000"),
+    reason: "rejected",
+  }),
+});
+
 const holding = new Holding({
   profile: new Profile({
     username: Schema.decodeSync(Username)("julio"),
@@ -91,6 +108,18 @@ const fakeWallet: AgentWallet = {
               exchange: Option.none(),
             }),
         ),
+        Match.tag(
+          "PaymentLink",
+          ({ value }) =>
+            new TransferAssessment({
+              recipient: new LinkRecipient({
+                kind: "paymentLink",
+                address: value,
+              }),
+              memoRequired: false,
+              exchange: Option.none(),
+            }),
+        ),
         Match.orElse(
           () =>
             new TransferAssessment({
@@ -111,7 +140,8 @@ const fakeWallet: AgentWallet = {
     ),
 };
 
-export const sessionWallet = () => Layer.succeed(SessionWallet, fakeWallet);
+export const sessionWallet = (overrides: Partial<AgentWallet> = {}) =>
+  Layer.succeed(SessionWallet, { ...fakeWallet, ...overrides });
 
 export const finished = (
   reason: "tool-calls" | "stop" | "content-filter",

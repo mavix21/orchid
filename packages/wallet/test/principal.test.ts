@@ -1,4 +1,6 @@
 import { expect, layer } from "@effect/vitest";
+import { Database } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -14,6 +16,8 @@ import {
   CredentialId,
   ReceiveLink,
 } from "../src/contract";
+import { agentTurnsPerDay } from "../src/policy";
+import { AgentWallets } from "../src/server/AgentWallets.server";
 import {
   ClientAddress,
   Principal,
@@ -63,6 +67,7 @@ const budget = (allowed: number) => {
   return Layer.succeed(RateLimits, {
     admitsPrincipal: spendFrom(),
     admitsClient: spendFrom(),
+    admitsAgentTurn: spendFrom(),
   });
 };
 
@@ -241,6 +246,38 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         yield* atRequest(quietCookie, speaksFor(quiet), limits);
         yield* atRequest(quietCookie, speaksFor(quiet), limits);
       }),
+    );
+
+    it.effect(
+      "stops a wallet's agent turns at the daily cap until the next day",
+      () =>
+        Effect.gen(function* () {
+          const agents = yield* AgentWallets;
+          const busy = randomAddress();
+
+          yield* Effect.forEach(
+            Array.from({ length: agentTurnsPerDay }),
+            () => agents.admitTurn(busy),
+            { discard: true },
+          );
+
+          assertTagged(
+            yield* Effect.flip(agents.admitTurn(busy)),
+            "RateLimited",
+          );
+
+          yield* agents.admitTurn(randomAddress());
+
+          yield* Database.use((db) =>
+            db.execute(sql`update agent_turns set day = day - 1`),
+          );
+
+          yield* agents.admitTurn(busy);
+        }).pipe(
+          Effect.provide(
+            AgentWallets.layer.pipe(Layer.provide(RateLimits.unlimited)),
+          ),
+        ),
     );
 
     it.effect("meters public calls per client and skips unknown clients", () =>

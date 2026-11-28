@@ -1,22 +1,29 @@
 import {
+  type ActivityCursor,
+  type ActivityEntry,
   Amount,
   Asset,
   AssetId,
   Balance,
   type Holding,
   LinkRecipient,
+  PaymentLinkRecipient,
   PaymentMemo,
   Profile,
   TransferIntent,
   UnclaimedFundsId,
   baseAsset,
+  generateLinkCode,
+  linkAddressOf,
   parseAmount,
   precisionOf,
 } from "@workspace/wallet";
+import type { AgentWallet } from "@workspace/wallet/server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import { RecipientView, recipientOf } from "./agent-read-tools.server";
@@ -31,6 +38,8 @@ import {
 import { decimalOf } from "./agent-views.server";
 import { SessionWallet } from "./session-wallet.server";
 import { UserInputs } from "./user-inputs.server";
+
+const activityPagesRead = 5;
 
 export const DecimalAmount = Schema.String.check(
   Schema.isPattern(/^[0-9]+(\.[0-9]{1,7})?$/u),
@@ -139,14 +148,33 @@ const typedMemo = Effect.fn("AgentTools.typedMemo")(function* (
 
   const inputs = yield* UserInputs;
 
-  if (!inputs.answers.includes(memo))
-    return yield* refused("memo_not_from_user");
+  if (!inputs.memos.includes(memo)) return yield* refused("memo_not_from_user");
 
   return yield* Option.match(memoOf(memo), {
     onNone: () => Effect.fail(refused("memo_not_allowed")),
     onSome: (value) => Effect.succeed(Option.some(value)),
   });
 });
+
+const recentEntries = (
+  wallet: AgentWallet,
+  before: ActivityCursor | undefined,
+  pagesLeft: number,
+): Effect.Effect<ReadonlyArray<ActivityEntry>, Refusal> =>
+  wallet.activity(before).pipe(
+    unavailable,
+    Effect.flatMap((step) => {
+      if (!Predicate.isTagged(step, "ActivityPage")) return Effect.succeed([]);
+
+      if (step.next === undefined || pagesLeft <= 1)
+        return Effect.succeed(step.entries);
+
+      return Effect.map(
+        recentEntries(wallet, step.next, pagesLeft - 1),
+        (older) => [...step.entries, ...older],
+      );
+    }),
+  );
 
 export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
   function* (params: typeof ProposeTransfer.parametersSchema.Type) {
@@ -181,13 +209,8 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
     if (found instanceof LinkRecipient)
       return yield* refused("invalid_address");
 
-    const activity = yield* wallet.activity().pipe(unavailable);
-
     const paid = paidCounterpartsOf(
-      Match.value(activity).pipe(
-        Match.tag("ActivityPage", (page) => page.entries),
-        Match.orElse(() => []),
-      ),
+      yield* recentEntries(wallet, undefined, activityPagesRead),
     );
 
     return TransferProposal.make({
@@ -222,11 +245,26 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
 
 export const proposePaymentLink = Effect.fn("AgentTools.proposePaymentLink")(
   function* (params: typeof ProposePaymentLink.parametersSchema.Type) {
+    const wallet = yield* SessionWallet;
     const held = yield* holding;
     const balance = yield* heldAsset(held, params.asset);
     const amount = yield* unitsOf(balance.asset, params.amount);
+    const link = linkAddressOf(generateLinkCode());
 
-    if (amount > balance.amount) return yield* refused("insufficient_balance");
+    if (Option.isNone(link)) return yield* refused("wallet_unavailable");
+
+    const step = yield* wallet
+      .assess(
+        new TransferIntent({
+          to: PaymentLinkRecipient.make({ value: link.value }),
+          asset: balance.asset,
+          amount,
+        }),
+      )
+      .pipe(unavailable);
+
+    if (!Predicate.isTagged(step, "TransferAssessment"))
+      return yield* assessmentRefusalOf(step);
 
     return PaymentLinkProposal.make({
       asset: balance.asset,

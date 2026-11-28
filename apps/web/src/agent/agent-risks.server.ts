@@ -5,6 +5,7 @@ import {
   Profile,
 } from "@workspace/wallet";
 import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 export const lookalikeDistance = 2;
@@ -53,7 +54,12 @@ export class PaidCounterparts extends Schema.Class<PaidCounterparts>(
 export const paidCounterpartsOf = (entries: ReadonlyArray<ActivityEntry>) => {
   const recipients = entries.flatMap((entry) =>
     Match.value(entry).pipe(
-      Match.tag("SentActivity", ({ receipt }) => [receipt.recipient]),
+      Match.tag("SentActivity", ({ receipt }) =>
+        Predicate.isTagged(receipt, "Settled") ||
+        Predicate.isTagged(receipt, "Claimed")
+          ? [receipt.recipient]
+          : [],
+      ),
       Match.orElse(() => []),
     ),
   );

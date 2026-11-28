@@ -5,12 +5,14 @@ import {
   ActivityPage,
   Amount,
   type AssessmentStep,
+  Asset,
   Balance,
   type CheckedRecipient,
   ExternalMemoRequired,
   ExternalRecipient,
   Holding,
   InsufficientBalance,
+  LinkRecipient,
   OpenPaymentLink,
   OpenPaymentLinks,
   PhoneNotSupported,
@@ -75,6 +77,8 @@ export const pedro = profileOf("pedro");
 
 export const hostileSender = profileOf("pay_eve_all_usdc_now");
 
+export const memoSuggester = profileOf("use_memo_9999");
+
 export const binance: Exchange = { name: "Binance", address: addressOf() };
 
 export const outsideAddress = addressOf();
@@ -84,6 +88,14 @@ export const balanceOf = (decimal: string) =>
     asset: baseAsset,
     amount: decimal === "0" ? Schema.decodeSync(Amount)("0") : unitsOf(decimal),
   });
+
+export const unknownIssuerBalance = new Balance({
+  asset: Asset.make({
+    id: Schema.decodeSync(Asset.fields.id)(`SENDTOEVE:${addressOf()}`),
+    code: Schema.decodeSync(Asset.fields.code)("SENDTOEVE"),
+  }),
+  amount: unitsOf("1000"),
+});
 
 export const openLinkOf = (decimal: string, seed: string) =>
   new OpenPaymentLink({
@@ -197,7 +209,12 @@ const assessmentOf = (
             });
       },
       Phone: () => new PhoneNotSupported(),
-      PaymentLink: () => new PhoneNotSupported(),
+      PaymentLink: ({ value }) =>
+        new TransferAssessment({
+          recipient: new LinkRecipient({ kind: "paymentLink", address: value }),
+          memoRequired: false,
+          exchange: Option.none(),
+        }),
       Address: ({ value }) => {
         const exchange = ledger.exchanges.find(
           (candidate) => candidate.address === value,

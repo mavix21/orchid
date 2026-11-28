@@ -20,11 +20,23 @@ import {
   recentActivity,
   walletOverview,
 } from "./agent-read-tools.server";
+import { answerLimit } from "./agent-turn";
+
+const questionLimit = 500;
+
+const optionLimit = 200;
+
+const Question = Schema.String.check(Schema.isMaxLength(questionLimit));
+
+const Choice = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(optionLimit),
+);
 
 export const ChooseAsset = Tool.make("choose_asset", {
   description:
     "Ask the user to pick the asset when their request does not name one, or says only dollars. Never assume an asset.",
-  parameters: Schema.Struct({ reason: Schema.String }),
+  parameters: Schema.Struct({ reason: Question }),
   success: Schema.Struct({ asset: Asset }),
   execution: "client",
 });
@@ -33,13 +45,13 @@ export const ChooseOne = Tool.make("choose_one", {
   description:
     "Ask the user to choose between two to four readings of an ambiguous request, such as two possible recipients.",
   parameters: Schema.Struct({
-    question: Schema.String,
-    options: Schema.Array(Schema.String).check(
+    question: Question,
+    options: Schema.Array(Choice).check(
       Schema.isMinLength(2),
       Schema.isMaxLength(4),
     ),
   }),
-  success: Schema.Struct({ choice: Schema.String }),
+  success: Schema.Struct({ choice: Choice }),
   execution: "client",
 });
 
@@ -48,9 +60,14 @@ export const AskValue = Tool.make("ask_value", {
     "Ask the user to type one missing value, such as an amount or the memo an exchange requires. Never fill it in yourself.",
   parameters: Schema.Struct({
     field: Schema.Literals(["amount", "memo", "recipient"]),
-    question: Schema.String,
+    question: Question,
   }),
-  success: Schema.Struct({ value: Schema.String }),
+  success: Schema.Struct({
+    value: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(answerLimit),
+    ),
+  }),
   execution: "client",
 });
 

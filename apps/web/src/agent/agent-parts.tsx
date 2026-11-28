@@ -29,6 +29,7 @@ import type {
   AssetView,
   RiskFlag,
 } from "./agent-message";
+import { answerLimit } from "./agent-turn";
 
 type Answer = ChatAddToolOutputFunction<AgentMessage>;
 
@@ -179,10 +180,18 @@ const createdOn = (createdAt: string) =>
     hourCycle: "h23",
   });
 
+const fieldLabel = {
+  amount: m.agent_field_amount,
+  memo: m.agent_field_memo,
+  recipient: m.agent_field_recipient,
+};
+
 function ValueQuestion({
+  field,
   question,
   onSubmit,
 }: {
+  field: keyof typeof fieldLabel;
   question: string;
   onSubmit: (value: string) => void;
 }) {
@@ -197,10 +206,14 @@ function ValueQuestion({
         if (value.trim() !== "") onSubmit(value.trim());
       }}
     >
+      <p className="text-caption text-muted-foreground">
+        {fieldLabel[field]()}
+      </p>
       <p>{question}</p>
       <div className="flex gap-2">
         <Input
           value={value}
+          maxLength={answerLimit}
           aria-label={m.agent_answer_placeholder()}
           placeholder={m.agent_answer_placeholder()}
           onChange={(event) => setValue(event.target.value)}
@@ -219,8 +232,8 @@ function Choices({
   onChoose,
 }: {
   question: string;
-  options: ReadonlyArray<string>;
-  onChoose: (option: string) => void;
+  options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  onChoose: (id: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -228,18 +241,28 @@ function Choices({
       <div className="flex flex-wrap gap-2">
         {options.map((option) => (
           <Button
-            key={option}
+            key={option.id}
             size="sm"
             variant="secondary"
-            onClick={() => onChoose(option)}
+            onClick={() => onChoose(option.id)}
           >
-            {option}
+            {option.label}
           </Button>
         ))}
       </div>
     </div>
   );
 }
+
+const assetOptions = (assets: ReadonlyArray<AssetView>) =>
+  assets.map((asset) => ({
+    id: asset.id,
+    label: assets.some(
+      (other) => other.code === asset.code && other.id !== asset.id,
+    )
+      ? `${asset.code} · ${(asset.id.split(":").at(1) ?? "").slice(0, 6)}`
+      : asset.code,
+  }));
 
 type ProposedRecipient = Extract<
   AgentPart,
@@ -284,9 +307,9 @@ export function AgentToolPart({
       ({ toolCallId }) => (
         <Choices
           question={m.agent_choose_asset()}
-          options={assets.map((asset) => asset.code)}
-          onChoose={(code) => {
-            const asset = assets.find((candidate) => candidate.code === code);
+          options={assetOptions(assets)}
+          onChoose={(id) => {
+            const asset = assets.find((candidate) => candidate.id === id);
 
             if (asset !== undefined)
               void answer({
@@ -309,7 +332,10 @@ export function AgentToolPart({
       ({ toolCallId, input }) => (
         <Choices
           question={input.question}
-          options={input.options}
+          options={input.options.map((option) => ({
+            id: option,
+            label: option,
+          }))}
           onChoose={(choice) =>
             void answer({ tool: "choose_one", toolCallId, output: { choice } })
           }
@@ -326,6 +352,7 @@ export function AgentToolPart({
       { type: "tool-ask_value", state: "input-available" },
       ({ toolCallId, input }) => (
         <ValueQuestion
+          field={input.field}
           question={input.question}
           onSubmit={(value) =>
             void answer({ tool: "ask_value", toolCallId, output: { value } })
@@ -350,26 +377,25 @@ export function AgentToolPart({
               void navigate({
                 to: "/send/$asset",
                 params: { asset: output.asset.id },
-                search: Match.value(output.recipient).pipe(
-                  Match.withReturnType<{
-                    to: "username" | "address";
-                    recipient: string;
-                  }>(),
-                  Match.tag("Wallet", ({ username }) => ({
-                    to: "username",
-                    recipient: username,
-                  })),
-                  Match.tag("External", ({ address }) => ({
-                    to: "address",
-                    recipient: address,
-                  })),
-                  Match.exhaustive,
-                  (destination) => ({
-                    ...destination,
-                    amount: output.amount,
-                    memo: output.memo?.value,
-                  }),
-                ),
+                state: {
+                  proposedSend: {
+                    destination: Match.value(output.recipient).pipe(
+                      Match.withReturnType<"username" | "address">(),
+                      Match.tag("Wallet", () => "username"),
+                      Match.tag("External", () => "address"),
+                      Match.exhaustive,
+                    ),
+                    form: {
+                      recipient: Match.value(output.recipient).pipe(
+                        Match.tag("Wallet", ({ username }) => username),
+                        Match.tag("External", ({ address }) => address),
+                        Match.exhaustive,
+                      ),
+                      amount: output.amount,
+                      memo: output.memo?.value ?? "",
+                    },
+                  },
+                },
               }),
           }}
         >
@@ -399,7 +425,13 @@ export function AgentToolPart({
             void navigate({
               to: "/send/$asset",
               params: { asset: output.asset.id },
-              search: { to: "link", amount: output.amount, save: saveOnDevice },
+              state: {
+                proposedSend: {
+                  destination: "link",
+                  amount: output.amount,
+                  saveOnDevice,
+                },
+              },
             })
           }
         />
@@ -418,7 +450,10 @@ export function AgentToolPart({
             onChange: () => onChange(toolCallId),
             onCancel: () => onCancel(toolCallId),
             onReview: () =>
-              void navigate({ to: "/links", search: { recover: output.link } }),
+              void navigate({
+                to: "/links",
+                state: { proposedRecovery: output.link },
+              }),
           }}
         >
           <ItemDescription>

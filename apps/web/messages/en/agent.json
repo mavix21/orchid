@@ -32,5 +32,12 @@
   "agent_cancel": "Cancel",
   "agent_proposal_cancelled": "Proposal cancelled.",
   "agent_proposal_changing": "Proposal dropped so you can change it.",
-  "agent_external_recipient": "an external address"
+  "agent_external_recipient": "an external address",
+  "agent_disclosure": "What you write here, your username, your balances and the people you paid recently are sent to Anthropic, the model provider, to prepare each answer.",
+  "agent_rate_limited": "You reached the assistant's limit for now. Try again later, or use Send.",
+  "agent_conversation_full": "This conversation can't continue. Reload the page to start a new one.",
+  "agent_session_required": "Confirm it's you, then send your request again.",
+  "agent_field_amount": "Amount",
+  "agent_field_memo": "Memo",
+  "agent_field_recipient": "Recipient"
 }
