@@ -20,6 +20,7 @@ import * as Predicate from "effect/Predicate";
 
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
+import { ViewActivity } from "@/components/next-steps";
 import { BloomActions, BloomHero } from "@/components/orchid-bloom";
 import { Screen } from "@/components/screen";
 import { ExternalClaimFlow } from "@/links/external-claim-flow";
@@ -419,6 +420,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
             <ResultLink link={<Link to="/home" />}>
               {m.receive_go_account()}
             </ResultLink>
+            <ViewActivity />
           </BloomActions>
         </Screen>
       ) : (

@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { GoHome, JoinOrchid, ViewActivity } from "@/components/next-steps";
 import {
   Screen,
   ScreenActions,
@@ -149,11 +150,17 @@ function PaymentRequestPage() {
             <PayAction request={request} onPay={() => setPaying(true)} />
           </>
         ),
-        PaymentRequestPaid: (request) =>
-          found(
-            request,
-            <Badge variant="success">{m.payment_request_status_paid()}</Badge>,
-          ),
+        PaymentRequestPaid: (request) => (
+          <>
+            {found(
+              request,
+              <Badge variant="success">
+                {m.payment_request_status_paid()}
+              </Badge>,
+            )}
+            <PaidNextStep request={request} />
+          </>
+        ),
         PaymentRequestCancelled: (request) =>
           found(
             request,
@@ -198,6 +205,26 @@ function PayAction({
       <Button className="w-full" data-testid="pay-request" onClick={onPay}>
         {m.pay_request_action()}
       </Button>
+    </ScreenActions>
+  );
+}
+
+function PaidNextStep({ request }: { request: PaymentRequestPaid }) {
+  const saved = useSavedUsername();
+
+  if (!saved.read) return null;
+
+  return (
+    <ScreenActions>
+      {Option.match(saved.username, {
+        onNone: () => <JoinOrchid />,
+        onSome: (username) => (
+          <>
+            <GoHome />
+            {username === request.requester ? null : <ViewActivity />}
+          </>
+        ),
+      })}
     </ScreenActions>
   );
 }

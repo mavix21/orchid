@@ -26,6 +26,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 
+import { HomeOrJoin } from "@/components/next-steps";
 import { BloomHero } from "@/components/orchid-bloom";
 import { ReviewHero } from "@/components/review-hero";
 import { Screen, ScreenActions } from "@/components/screen";
@@ -424,9 +425,7 @@ export function ExternalClaimFlow({
             </BloomHero>
           </main>
           <ScreenActions>
-            <ResultLink link={<Link to="/" />}>
-              {m.receive_go_start()}
-            </ResultLink>
+            <HomeOrJoin />
           </ScreenActions>
         </Screen>
       ) : (
