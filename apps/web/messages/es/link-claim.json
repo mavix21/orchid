@@ -51,7 +51,6 @@
   "payout_step_processing_note": "El socio simulado procesa tu pago en soles.",
   "payout_step_completed": "Completado",
   "payout_step_completed_note": "Con un socio real, ya estaría en tu Yape.",
-  "payout_done": "Listo",
   "payout_failed_title": "No pudimos enviar a Yape",
   "payout_failed_note": "El cobro del link no se completó. Revisa el link para saber si el dinero sigue ahí.",
   "payout_unavailable_title": "Este link no se puede recibir en Yape",
