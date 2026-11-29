@@ -14,8 +14,8 @@ import * as Schema from "effect/Schema";
 
 import { Screen } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
-import { proposedSendOf } from "@/agent/proposal-handoff";
 import { SendFlow } from "@/send/send-flow";
+import { prefilledSendOf } from "@/send/send-prefill";
 import {
   SendUnavailable,
   type UnavailableOverview,
@@ -90,7 +90,7 @@ function SendAsset() {
               asset={balance.asset}
               available={balance.amount}
               transfer={Option.fromNullishOr(transfer)}
-              prefill={proposedSendOf(state)}
+              prefill={prefilledSendOf(state)}
               nav={nav}
               onTransfer={(id) =>
                 void navigate({

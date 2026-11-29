@@ -37,6 +37,7 @@
         "@workspace/ui": "workspace:*",
         "@workspace/wallet": "workspace:*",
         "ai": "7.0.183",
+        "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.5",
         "lucide-react": "^1.73.0",
         "react": "^19.3.1",

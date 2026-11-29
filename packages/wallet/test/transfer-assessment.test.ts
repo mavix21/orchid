@@ -7,6 +7,8 @@ import {
   AddressRecipient,
   ExternalRecipient,
   InvalidAddress,
+  PaymentLinkAssessment,
+  PaymentLinkFunding,
   PhoneNotSupported,
   PhoneRecipient,
   Profile,
@@ -16,6 +18,7 @@ import {
   UsernameRecipient,
 } from "../src/contract";
 import { Transfers } from "../src/server/Transfers.server";
+import { Wallet } from "../src/server/Wallet.server";
 import { assertTagged } from "./tagged";
 import {
   addressOf,
@@ -55,6 +58,25 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         expect(draft.recipient).toEqual(assessment.recipient);
         expect(draft.memoRequired).toBe(assessment.memoRequired);
       }),
+    );
+
+    it.effect(
+      "a payment link assessment needs no link address and stores nothing",
+      () =>
+        Effect.gen(function* () {
+          const key = yield* fundedWallet();
+          const { asset, amount } = selfOrder(key);
+
+          expect(
+            yield* Wallet.use((wallet) =>
+              wallet.assessPaymentLink(
+                addressOf(key),
+                new PaymentLinkFunding({ asset, amount }),
+              ),
+            ),
+          ).toEqual(new PaymentLinkAssessment());
+          expect(yield* storedTransfers(addressOf(key))).toEqual([]);
+        }),
     );
 
     it.effect(

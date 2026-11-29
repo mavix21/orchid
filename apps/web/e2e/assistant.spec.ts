@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fundWithUsdc, usdc } from "@workspace/wallet/testnet";
 import type { UIMessageChunk } from "ai";
 
-import { walletHeader } from "../src/agent/agent-turn";
+import { humanCheckHeader, walletHeader } from "../src/agent/agent-turn";
 import { enrollWallet, freshUsername } from "./device";
 
 const agentEndpoint = "**/api/agent";
@@ -39,10 +39,15 @@ test("opens the link review from an assistant proposal and creates the link with
 }) => {
   test.setTimeout(600_000);
 
-  const asked: Array<string> = [];
+  const asked: Array<{ wallet: string; humanChecked: boolean }> = [];
 
   await page.route(agentEndpoint, (route) => {
-    asked.push(route.request().headers()[walletHeader] ?? "");
+    const headers = route.request().headers();
+
+    asked.push({
+      wallet: headers[walletHeader] ?? "",
+      humanChecked: headers[humanCheckHeader] !== undefined,
+    });
 
     return route.fulfill({
       status: 200,
@@ -79,5 +84,5 @@ test("opens the link review from an assistant proposal and creates the link with
     timeout: 120_000,
   });
 
-  expect(asked).toEqual([address]);
+  expect(asked).toEqual([{ wallet: address, humanChecked: true }]);
 });

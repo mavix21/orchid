@@ -8,9 +8,9 @@ import {
   ExternalRecipient,
   Failed,
   Holding,
-  LinkRecipient,
   OpenPaymentLink,
   OpenPaymentLinks,
+  PaymentLinkAssessment,
   PositiveAmount,
   Profile,
   RecipientCheck,
@@ -23,6 +23,7 @@ import {
   baseAsset,
 } from "@workspace/wallet";
 import type { AgentWallet } from "@workspace/wallet/server";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,6 +32,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Response from "effect/ai/Response";
 
+import { TurnGate, TurnMeter } from "../src/agent/agent-admission.server";
 import { SessionWallet } from "../src/agent/session-wallet.server";
 
 const addressOf = () =>
@@ -44,6 +46,8 @@ export const ana = new Profile({
 });
 
 export const exchange = new ExternalRecipient({ address: addressOf() });
+
+export const otherExchange = new ExternalRecipient({ address: addressOf() });
 
 export const unheldAsset = Asset.make({
   id: Schema.decodeSync(Asset.fields.id)(`EURC:${addressOf()}`),
@@ -109,15 +113,12 @@ const fakeWallet: AgentWallet = {
             }),
         ),
         Match.tag(
-          "PaymentLink",
+          "Address",
           ({ value }) =>
             new TransferAssessment({
-              recipient: new LinkRecipient({
-                kind: "paymentLink",
-                address: value,
-              }),
-              memoRequired: false,
-              exchange: Option.none(),
+              recipient: new ExternalRecipient({ address: value }),
+              memoRequired: true,
+              exchange: Option.some("Binance"),
             }),
         ),
         Match.orElse(
@@ -130,6 +131,7 @@ const fakeWallet: AgentWallet = {
         ),
       ),
     ),
+  assessPaymentLink: () => Effect.succeed(new PaymentLinkAssessment()),
   checkRecipient: () =>
     Effect.succeed(
       new RecipientCheck({
@@ -142,6 +144,21 @@ const fakeWallet: AgentWallet = {
 
 export const sessionWallet = (overrides: Partial<AgentWallet> = {}) =>
   Layer.succeed(SessionWallet, { ...fakeWallet, ...overrides });
+
+export const openGate = (meter: Partial<TurnMeter["Service"]> = {}) =>
+  Layer.succeed(TurnGate, {
+    admit: () =>
+      Effect.succeed(
+        Context.make(SessionWallet, fakeWallet).pipe(
+          Context.add(TurnMeter, {
+            record: () => Effect.void,
+            failed: Effect.void,
+            completed: Effect.void,
+            ...meter,
+          }),
+        ),
+      ),
+  });
 
 export const finished = (
   reason: "tool-calls" | "stop" | "content-filter",

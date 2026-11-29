@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
   UnclaimedFundsLimitReached,
+  PaymentLinkFunding,
   PaymentLinkRecipient,
   baseAsset,
 } from "../src/contract";
@@ -176,6 +177,17 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(yield* assess(sender, sixth)).toEqual(
             new UnclaimedFundsLimitReached({ limit: 5 }),
           );
+          expect(
+            yield* Wallet.use((wallet) =>
+              wallet.assessPaymentLink(
+                senderAddr,
+                new PaymentLinkFunding({
+                  asset: sixth.asset,
+                  amount: sixth.amount,
+                }),
+              ),
+            ),
+          ).toEqual(new UnclaimedFundsLimitReached({ limit: 5 }));
           expect(
             yield* Transfers.use((transfers) =>
               transfers.openClaimables(senderAddr, "paymentLink"),

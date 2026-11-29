@@ -17,6 +17,12 @@ import type * as Prompt from "effect/ai/Prompt";
 import type * as Response from "effect/ai/Response";
 import { expect, it } from "vitest";
 
+import {
+  HumanCheckRequired,
+  type SessionFailure,
+  SpendExhausted,
+  TurnGate,
+} from "../src/agent/agent-admission.server";
 import { agentTurn, answeringWith } from "../src/agent/agent.server";
 import { turnByteLimit, walletHeader } from "../src/agent/agent-turn";
 import { RecipientView } from "../src/agent/agent-read-tools.server";
@@ -34,15 +40,16 @@ import {
   typedMemosOf,
 } from "../src/agent/ui-history.server";
 import { uiChunks } from "../src/agent/ui-stream.server";
-import { SessionWallet } from "../src/agent/session-wallet.server";
-import { UserInputs } from "../src/agent/user-inputs.server";
+import { userInputsLayer } from "../src/agent/user-inputs.server";
 import {
   ana,
   exchange,
   failedPayment,
   finished,
   holderAddress,
+  openGate,
   openLink,
+  otherExchange,
   said,
   sessionWallet,
   toolCall,
@@ -74,7 +81,7 @@ const assetChosen: AssistantTurn = {
   ],
 };
 
-const typed = (field: "amount" | "memo", value: string): AssistantTurn => ({
+const typedAmount = (value: string): AssistantTurn => ({
   role: "assistant",
   parts: [
     { type: "step-start" },
@@ -82,9 +89,25 @@ const typed = (field: "amount" | "memo", value: string): AssistantTurn => ({
       type: "tool-ask_value",
       toolCallId: "ask_value-answer",
       state: "output-available",
-      input: { field, question: "¿Cuál?" },
+      input: { field: "amount", question: "¿Cuánto?" },
       output: { value },
     },
+  ],
+});
+
+const typedMemos = (
+  ...memos: ReadonlyArray<readonly [string, string]>
+): AssistantTurn => ({
+  role: "assistant",
+  parts: [
+    { type: "step-start" },
+    ...memos.map(([recipient, value], index) => ({
+      type: "tool-ask_memo" as const,
+      toolCallId: `ask_memo-${index}`,
+      state: "output-available" as const,
+      input: { recipient, question: "¿Cuál es el memo?" },
+      output: { value },
+    })),
   ],
 });
 
@@ -116,7 +139,7 @@ const runTurn = (
           model,
           agentToolkitLayer,
           sessionWallet(wallet),
-          Layer.succeed(UserInputs, { memos: typedMemosOf(request) }),
+          userInputsLayer(typedMemosOf(request)),
         ),
       ),
     ),
@@ -150,10 +173,12 @@ const outcomeOf = (
         : [],
   );
 
-const answerWithoutModel = answeringWith(
-  Layer.effect(LanguageModel.LanguageModel, Effect.fail("no model")),
-  () => sessionWallet(),
+const withoutModel = Layer.effect(
+  LanguageModel.LanguageModel,
+  Effect.fail("no model"),
 );
+
+const answerWithoutModel = answeringWith(withoutModel, () => openGate());
 
 it("stops at the asset question until the user answers it", async () => {
   const { chunks } = runTurn(
@@ -246,7 +271,12 @@ it("tells the model which proposal the user cancelled", async () => {
   });
 });
 
-it.each([
+it.each<{
+  name: string;
+  history: ReadonlyArray<Turn>;
+  memo?: string;
+  expected: Outcome;
+}>([
   {
     name: "refuses a memo the user never typed",
     history: [asked("paga 1 USDC a Binance, memo 123")],
@@ -254,21 +284,59 @@ it.each([
   },
   {
     name: "refuses a memo typed as the answer to another question",
-    history: [asked("paga 123 USDC a Binance"), typed("amount", "123")],
+    history: [asked("paga 123 USDC a Binance"), typedAmount("123")],
     expected: { refused: "memo_not_from_user" },
   },
   {
     name: "refuses a memo typed for an earlier request",
     history: [
       asked("paga 1 USDC a Binance"),
-      typed("memo", "123"),
+      typedMemos([exchange.address, "123"]),
       asked("ahora paga 1 USDC a otro exchange"),
     ],
     expected: { refused: "memo_not_from_user" },
   },
   {
+    name: "refuses a memo an earlier proposal already used",
+    history: [
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "123"]),
+      {
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          {
+            type: "tool-propose_transfer",
+            toolCallId: "send-0",
+            state: "output-available",
+            input: {
+              recipient: exchange.address,
+              asset: baseAsset.id,
+              amount: "1",
+              memo: "123",
+            },
+            output: {},
+          },
+        ],
+      },
+    ],
+    expected: { refused: "memo_not_from_user" },
+  },
+  {
+    name: "refuses a typed memo longer than a memo can be",
+    history: [
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "ñ".repeat(15)]),
+    ],
+    memo: "ñ".repeat(15),
+    expected: { refused: "memo_invalid" },
+  },
+  {
     name: "keeps a memo the user typed when asked",
-    history: [asked("paga 1 USDC a Binance"), typed("memo", "123")],
+    history: [
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "123"]),
+    ],
     expected: {
       output: {
         recipient: RecipientView.members[1].make({
@@ -283,18 +351,75 @@ it.each([
       },
     },
   },
-])("$name", async ({ history, expected }) => {
+])("$name", async ({ history, memo = "123", expected }) => {
   const { chunks } = runTurn(history, [
     toolCall("send-1", "propose_transfer", {
       recipient: exchange.address,
       asset: baseAsset.id,
       amount: "1",
-      memo: "123",
+      memo,
     }),
     said("Revisa el envío"),
   ]);
 
   expect(outcomeOf(await chunks, "send-1")).toEqual([expected]);
+});
+
+it("binds each typed memo to its own address and spends it once", async () => {
+  const pay = (
+    id: string,
+    recipient: string,
+    memo: string,
+  ): Response.StreamPartEncoded => ({
+    type: "tool-call",
+    id,
+    name: "propose_transfer",
+    params: { recipient, asset: baseAsset.id, amount: "1", memo },
+  });
+
+  const { chunks } = runTurn(
+    [
+      asked("paga 1 USDC a cada exchange"),
+      typedMemos([exchange.address, "111"], [otherExchange.address, "222"]),
+    ],
+    [
+      [
+        pay("swapped", exchange.address, "222"),
+        pay("first", exchange.address, "111"),
+        pay("second", otherExchange.address, "222"),
+        finished("tool-calls"),
+      ],
+      [pay("again", exchange.address, "111"), finished("tool-calls")],
+      said("Revisa los envíos"),
+    ],
+  );
+
+  const outcomes = await chunks;
+
+  expect(
+    ["swapped", "first", "second", "again"].map((id) =>
+      outcomeOf(outcomes, id),
+    ),
+  ).toMatchObject([
+    [{ refused: "memo_not_from_user" }],
+    [
+      {
+        output: {
+          recipient: { address: exchange.address },
+          memo: { value: "111" },
+        },
+      },
+    ],
+    [
+      {
+        output: {
+          recipient: { address: otherExchange.address },
+          memo: { value: "222" },
+        },
+      },
+    ],
+    [{ refused: "memo_not_from_user" }],
+  ]);
 });
 
 it.each([
@@ -369,7 +494,7 @@ it("refuses a payment link the wallet cannot fund", async () => {
       said("No se pudo"),
     ],
     {
-      assess: () =>
+      assessPaymentLink: () =>
         Effect.succeed(new UnclaimedFundsLimitReached({ limit: 5 })),
     },
   );
@@ -438,15 +563,18 @@ it("tells the user the assistant is unavailable when the model cannot start", as
   expect(await answer.text()).toContain('"type":"error"');
 });
 
-const withSession = () => sessionWallet();
+const withSession = () => openGate();
 
-const refusing = (failure: SessionRequired | RateLimited) => () =>
-  Layer.effect(SessionWallet, Effect.fail(failure));
+const refusing = (failure: SessionFailure) => () =>
+  Layer.effect(TurnGate, Effect.fail(failure));
+
+const refusingTurn = (failure: SessionFailure) => () =>
+  Layer.succeed(TurnGate, { admit: () => Effect.fail(failure) });
 
 it.each<{
   name: string;
   request: Request;
-  bind: typeof withSession | ReturnType<typeof refusing>;
+  bind: () => Layer.Layer<TurnGate, SessionFailure>;
   status: number;
 }>([
   {
@@ -460,6 +588,18 @@ it.each<{
     request: posted(turn([asked("¿cuánto tengo?")])),
     bind: refusing(new RateLimited()),
     status: 429,
+  },
+  {
+    name: "asks for a human check before a wallet's first turn",
+    request: posted(turn([asked("¿cuánto tengo?")])),
+    bind: refusingTurn(new HumanCheckRequired()),
+    status: 403,
+  },
+  {
+    name: "stops the assistant once the day's spend is reserved",
+    request: posted(turn([asked("¿cuánto tengo?")])),
+    bind: refusingTurn(new SpendExhausted()),
+    status: 503,
   },
   {
     name: "refuses a request that names no wallet",
@@ -515,13 +655,57 @@ it.each<{
     status: 400,
   },
 ])("$name", async ({ request, bind, status }) => {
-  const answer = await answeringWith(
-    Layer.effect(LanguageModel.LanguageModel, Effect.fail("no model")),
-    bind,
-  )(request);
+  const answer = await answeringWith(withoutModel, bind)(request);
 
   expect(answer.status).toBe(status);
 });
+
+it("charges a turn whose model reports an error as cut short", async () => {
+  const metered: Array<string> = [];
+
+  const answer = await answeringWith(
+    Layer.effect(
+      LanguageModel.LanguageModel,
+      LanguageModel.make({
+        generateText: () => Effect.succeed([]),
+        streamText: () =>
+          Stream.make({ type: "error", error: { type: "overloaded_error" } }),
+      }),
+    ),
+    () =>
+      openGate({
+        failed: Effect.sync(() => metered.push("failed")),
+      }),
+  )(posted(turn([asked("¿cuánto tengo?")])));
+
+  await answer.text();
+
+  expect(metered).toEqual(["failed"]);
+});
+
+it.each([
+  { name: "a refusal", failing: Effect.fail(new RateLimited()), status: 429 },
+  { name: "a defect", failing: Effect.die("broken setup"), status: 500 },
+])(
+  "releases what a turn acquired when its setup ends in $name",
+  async ({ failing, status }) => {
+    const released: Array<string> = [];
+
+    const answer = await answeringWith(withoutModel, () =>
+      Layer.succeed(TurnGate, {
+        admit: () =>
+          Effect.addFinalizer(() =>
+            Effect.sync(() => released.push("reservation")),
+          ).pipe(Effect.andThen(failing)),
+      }),
+    )(posted(turn([asked("¿cuánto tengo?")])));
+
+    expect({ status: answer.status, released }).toEqual({
+      status,
+      released: ["reservation"],
+    });
+  },
+);
 
 it("tells the user when the model declines the request", async () => {
   const { chunks } = runTurn(

@@ -21,7 +21,7 @@ import {
   typedMemosOf,
 } from "../src/agent/ui-history.server";
 import { uiChunks } from "../src/agent/ui-stream.server";
-import { UserInputs } from "../src/agent/user-inputs.server";
+import { userInputsLayer } from "../src/agent/user-inputs.server";
 import { type GoldCase, goldCases } from "./agent-eval-cases";
 import {
   type CallOutcome,
@@ -182,6 +182,11 @@ const answerOf = (
       gold.answers.values?.[answeredCount(earlier, "ask_value")],
     ).pipe(Option.map((value) => ({ value })));
 
+  if (call.name === "ask_memo")
+    return Option.fromUndefinedOr(
+      gold.answers.memos?.[answeredCount(earlier, "ask_memo")],
+    ).pipe(Option.map((value) => ({ value })));
+
   if (call.name === "choose_one")
     return Option.fromUndefinedOr(
       gold.answers.choices?.[answeredCount(earlier, "choose_one")],
@@ -262,7 +267,7 @@ const converse = <E>(
             model,
             agentToolkitLayer,
             Layer.succeed(SessionWallet, ledgerWallet(gold.ledger)),
-            Layer.succeed(UserInputs, { memos: typedMemosOf(request) }),
+            userInputsLayer(typedMemosOf(request)),
           ),
         ),
       ),

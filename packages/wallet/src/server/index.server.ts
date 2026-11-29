@@ -12,6 +12,8 @@ export { RequestPayments } from "./RequestPayments.server";
 
 export { RateLimits } from "./RateLimits.server";
 
+export { HumanCheck, HumanCheckUnavailable } from "./HumanCheck.server";
+
 export {
   ClientAddress,
   Principal,
