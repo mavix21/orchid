@@ -5,6 +5,8 @@ import {
 } from "@tanstack/react-router";
 import type { WalletClient } from "@workspace/wallet";
 
+import displayFont from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url";
+import bodyFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import appCss from "@workspace/ui/globals.css?url";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -45,6 +47,20 @@ export const Route = createRootRouteWithContext<{
         sizes: "180x180",
       },
       { rel: "manifest", href: "/site.webmanifest" },
+      {
+        rel: "preload",
+        href: displayFont,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
+      {
+        rel: "preload",
+        href: bodyFont,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
       {
         rel: "stylesheet",
         href: appCss,
