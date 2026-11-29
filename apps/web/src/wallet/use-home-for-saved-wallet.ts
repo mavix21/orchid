@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { deviceMayHoldWallet } from "@workspace/wallet";
 import * as Predicate from "effect/Predicate";
 
 export function useHomeForSavedWallet() {
@@ -9,7 +10,11 @@ export function useHomeForSavedWallet() {
   useEffect(() => {
     let current = true;
 
-    void walletClient.saved().then((saved) => {
+    void deviceMayHoldWallet().then(async (mayHold) => {
+      if (!mayHold) return;
+
+      const saved = await walletClient.saved();
+
       if (current && Predicate.isTagged(saved, "SavedWallet"))
         void navigate({ to: "/home", replace: true });
     });

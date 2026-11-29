@@ -1,15 +1,33 @@
 import { useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { deviceMayHoldWallet } from "@workspace/wallet";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { useWalletTask } from "@/send/use-wallet-task";
+import { DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
 import { walletEffects } from "@/wallet";
 
 type SavedUsername = {
   readonly read: boolean;
   readonly username: Option.Option<string>;
 };
+
+const savedUsername = Effect.promise(deviceMayHoldWallet).pipe(
+  Effect.flatMap((mayHold) =>
+    mayHold
+      ? walletEffects
+          .saved()
+          .pipe(
+            Effect.map((answer) =>
+              Predicate.isTagged(answer, "SavedWallet")
+                ? Option.some(answer.username)
+                : Option.none<string>(),
+            ),
+          )
+      : Effect.succeed(Option.none<string>()),
+  ),
+);
 
 export function useSavedUsername() {
   const task = useWalletTask();
@@ -24,12 +42,10 @@ export function useSavedUsername() {
   });
 
   useEffect(() => {
-    task.run(walletEffects.saved(), (answer) =>
+    task.run(savedUsername, (answer) =>
       setSaved({
         read: true,
-        username: Predicate.isTagged(answer, "SavedWallet")
-          ? Option.some(answer.username)
-          : Option.none(),
+        username: answer instanceof DeviceFailure ? Option.none() : answer,
       }),
     );
   }, [pathname]);

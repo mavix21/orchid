@@ -89,6 +89,7 @@ const config = defineConfig(({ command, mode, isPreview }) => {
               ["pendingComponent"],
               ["errorComponent"],
               ["notFoundComponent"],
+              ["loader"],
             ],
           },
         },
