@@ -1,6 +1,10 @@
 import type { UIMessageChunk } from "ai";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
+import * as AiError from "effect/ai/AiError";
 import type * as Response from "effect/ai/Response";
 
 const unavailable = "The assistant is unavailable right now.";
@@ -63,6 +67,18 @@ const chunksOf = (part: Response.AnyPart): ReadonlyArray<UIMessageChunk> =>
     }),
   );
 
+const failureCategoryOf = <E>(cause: Cause.Cause<E>) => {
+  if (Cause.hasInterruptsOnly(cause)) return "Interrupted";
+
+  const found = Cause.findError(cause);
+
+  if (Result.isFailure(found)) return "Defect";
+
+  return AiError.isAiError(found.success)
+    ? found.success.reason._tag
+    : "Unexpected";
+};
+
 export const uiChunks = <E, R>(parts: Stream.Stream<Response.AnyPart, E, R>) =>
   parts.pipe(
     Stream.mapAccum(
@@ -79,11 +95,14 @@ export const uiChunks = <E, R>(parts: Stream.Stream<Response.AnyPart, E, R>) =>
         return [part.type !== "finish", [...opening, ...chunks]];
       },
     ),
-    Stream.catchCause(() =>
-      Stream.make<ReadonlyArray<UIMessageChunk>>({
-        type: "error",
-        errorText: unavailable,
-      }),
+    Stream.catchCause((cause) =>
+      Stream.fromEffect(
+        Effect.logError("Assistant model failed", {
+          category: failureCategoryOf(cause),
+        }).pipe(
+          Effect.as<UIMessageChunk>({ type: "error", errorText: unavailable }),
+        ),
+      ),
     ),
     (chunks) =>
       Stream.concat(

@@ -42,9 +42,12 @@ const ToolCallId = Schema.String.check(
   Schema.isMaxLength(toolCallIdLimit),
 );
 
-const withinToolPart = Schema.makeFilter(
-  (json: Schema.Json) => JSON.stringify(json).length <= toolPartLimit,
-);
+const encoder = new TextEncoder();
+
+const fitsToolPart = (json: Schema.Json) =>
+  encoder.encode(JSON.stringify(json)).byteLength <= toolPartLimit;
+
+const withinToolPart = Schema.makeFilter(fitsToolPart);
 
 const BoundedJson = Schema.Json.check(withinToolPart);
 
@@ -108,9 +111,7 @@ const AssetAnswer = partOf(
   ChooseAsset.successSchema,
 ).check(
   Schema.makeFilter(
-    (part) =>
-      part.state !== "output-available" ||
-      JSON.stringify(part.output).length <= toolPartLimit,
+    (part) => part.state !== "output-available" || fitsToolPart(part.output),
   ),
 );
 
