@@ -155,6 +155,7 @@ export const answeringWith =
               Stream.tap((part) =>
                 part.type === "finish" ? meter.record(part.usage) : Effect.void,
               ),
+              Stream.onEnd(meter.completed),
               Stream.provide(
                 Layer.mergeAll(
                   model,

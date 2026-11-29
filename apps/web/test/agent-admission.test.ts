@@ -18,10 +18,12 @@ import { beforeAll, beforeEach, expect, it } from "vitest";
 import {
   AgentAdmission,
   AssistantLimiter,
+  type TurnMeter,
   agentTurnsPerDay,
 } from "../src/agent/agent-admission.server";
 import {
   dailySpendMicrodollars,
+  roundSpendCeiling,
   turnSpendCeiling,
 } from "../src/agent/agent-spend.server";
 
@@ -66,7 +68,9 @@ const admitted = (
   humanCheck: Option.Option<HumanCheckToken> = verified,
 ) =>
   Effect.scoped(
-    AgentAdmission.use((admission) => admission.admit(address, humanCheck)),
+    AgentAdmission.use((admission) =>
+      admission.admit(address, humanCheck),
+    ).pipe(Effect.flatMap((meter) => meter.completed)),
   ).pipe(
     Effect.as("admitted"),
     Effect.catch((refusal) => Effect.succeed(refusal._tag)),
@@ -121,28 +125,38 @@ it("stops a wallet's turns at the daily cap until the next day", async () => {
   ).toEqual(["RateLimited", "admitted", "admitted"]);
 });
 
-it("reserves a turn's ceiling, keeps only what it spent, and stops every wallet once the day's budget is reserved", async () => {
+it("reserves a turn's ceiling, keeps what it spent plus a round when cut short, and stops every wallet once the day's budget is reserved", async () => {
   const usage = new Response.Usage({
     inputTokens: { total: 1000 },
     outputTokens: { total: 100 },
   });
 
+  const turn = (ending: (meter: TurnMeter["Service"]) => Effect.Effect<void>) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const meter = yield* AgentAdmission.use((admission) =>
+          admission.admit(addressOf(), verified),
+        );
+
+        yield* meter.record(usage);
+
+        yield* ending(meter);
+
+        return yield* reserved;
+      }),
+    );
+
+  const roundSpent = 1000 * 4 + 100 * 20;
+
   expect(
     await run(
       Effect.gen(function* () {
-        const during = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const meter = yield* AgentAdmission.use((admission) =>
-              admission.admit(addressOf(), verified),
-            );
+        const during = yield* turn((meter) => meter.completed);
+        const afterFinished = yield* reserved;
 
-            yield* meter.record(usage);
+        yield* turn(() => Effect.void);
 
-            return yield* reserved;
-          }),
-        );
-
-        const after = yield* reserved;
+        const afterCut = yield* reserved;
 
         yield* Database.use((db) =>
           db.execute(
@@ -150,12 +164,18 @@ it("reserves a turn's ceiling, keeps only what it spent, and stops every wallet 
           ),
         );
 
-        return { during, after, exhausted: yield* admitted(addressOf()) };
+        return {
+          during,
+          afterFinished,
+          afterCut,
+          exhausted: yield* admitted(addressOf()),
+        };
       }),
     ),
   ).toEqual({
     during: turnSpendCeiling,
-    after: 1000 * 4 + 100 * 20,
+    afterFinished: roundSpent,
+    afterCut: roundSpent * 2 + roundSpendCeiling,
     exhausted: "SpendExhausted",
   });
 });

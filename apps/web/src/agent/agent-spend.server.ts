@@ -15,7 +15,7 @@ const microdollarsPerCacheWriteSurcharge = 1;
 
 const microdollarsPerOutputToken = 20;
 
-const roundSpendCeiling =
+export const roundSpendCeiling =
   roundInputTokenCeiling * microdollarsPerInputToken +
   replyTokenLimit * microdollarsPerOutputToken;
 

@@ -150,7 +150,10 @@ export const openGate = () =>
     admit: () =>
       Effect.succeed(
         Context.make(SessionWallet, fakeWallet).pipe(
-          Context.add(TurnMeter, { record: () => Effect.void }),
+          Context.add(TurnMeter, {
+            record: () => Effect.void,
+            completed: Effect.void,
+          }),
         ),
       ),
   });

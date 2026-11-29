@@ -19,6 +19,7 @@ import type * as Scope from "effect/Scope";
 import type * as Response from "effect/ai/Response";
 import {
   dailySpendMicrodollars,
+  roundSpendCeiling,
   roundSpendOf,
   turnSpendCeiling,
 } from "./agent-spend.server";
@@ -55,8 +56,19 @@ export class AssistantLimiter extends Context.Service<
 
 export class TurnMeter extends Context.Service<
   TurnMeter,
-  { record(usage: Response.Usage): Effect.Effect<void> }
+  {
+    record(usage: Response.Usage): Effect.Effect<void>;
+    readonly completed: Effect.Effect<void>;
+  }
 >()("@web/agent/TurnMeter") {}
+
+interface Metered {
+  readonly spent: number;
+  readonly completed: boolean;
+}
+
+const settledSpend = ({ spent, completed }: Metered) =>
+  completed ? spent : spent + roundSpendCeiling;
 
 export class TurnGate extends Context.Service<
   TurnGate,
@@ -184,10 +196,15 @@ export class AgentAdmission extends Context.Service<
             return yield* new SpendExhausted();
           }
 
-          return { day: day.value, spent: yield* Ref.make(0) };
+          return {
+            day: day.value,
+            metered: yield* Ref.make<Metered>({ spent: 0, completed: false }),
+          };
         }),
-        ({ day, spent }) =>
-          Effect.flatMap(Ref.get(spent), (total) => settleTurn(day, total)),
+        ({ day, metered }) =>
+          Effect.flatMap(Ref.get(metered), (turn) =>
+            settleTurn(day, settledSpend(turn)),
+          ),
       );
 
       const admit = Effect.fn("AgentAdmission.admit")(function* (
@@ -208,11 +225,18 @@ export class AgentAdmission extends Context.Service<
           return yield* new RateLimited();
         }
 
-        const { spent } = yield* meteredTurn;
+        const { metered } = yield* meteredTurn;
 
         return TurnMeter.of({
           record: (usage) =>
-            Ref.update(spent, (total) => total + roundSpendOf(usage)),
+            Ref.update(metered, (turn) => ({
+              ...turn,
+              spent: turn.spent + roundSpendOf(usage),
+            })),
+          completed: Ref.update(metered, (turn) => ({
+            ...turn,
+            completed: true,
+          })),
         });
       });
 
