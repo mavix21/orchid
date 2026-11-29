@@ -5,23 +5,24 @@ const publicOrigin = createIsomorphicFn()
   .server(() => getRequestUrl().origin)
   .client(() => window.location.origin);
 
-export const linkPreviewMeta = ({
-  title,
-  description,
-  path,
-  image,
-}: {
+interface PagePreview {
   title: string;
   description: string;
   path: string;
   image: string;
-}) => {
+}
+
+export const pagePreviewMeta = ({
+  title,
+  description,
+  path,
+  image,
+}: PagePreview) => {
   const origin = publicOrigin();
 
   return [
     { title },
     { name: "description", content: description },
-    { name: "robots", content: "noindex, nofollow" },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: "Orchid" },
     { property: "og:title", content: title },
@@ -33,3 +34,8 @@ export const linkPreviewMeta = ({
     { name: "twitter:card", content: "summary_large_image" },
   ];
 };
+
+export const linkPreviewMeta = (preview: PagePreview) => [
+  ...pagePreviewMeta(preview),
+  { name: "robots", content: "noindex, nofollow" },
+];

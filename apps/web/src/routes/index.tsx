@@ -9,8 +9,10 @@ import { Button } from "@workspace/ui/components/button";
 import { lazy, Suspense, useCallback, useState } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { pagePreviewMeta } from "@/links/link-preview";
 import { LanguageSwitch } from "@/locale/language-switch";
 import { m } from "@/paraglide/messages";
+import { getLocale } from "@/paraglide/runtime";
 import { useHomeForSavedWallet } from "@/wallet/use-home-for-saved-wallet";
 import { deviceHoldsWallet } from "@/wallet/wallet-cookie";
 import { type CashOut, cashOutAt } from "@/welcome/cash-out-methods";
@@ -26,6 +28,14 @@ export const Route = createFileRoute("/")({
   beforeLoad: () => {
     if (deviceHoldsWallet()) throw redirect({ to: "/home" });
   },
+  head: () => ({
+    meta: pagePreviewMeta({
+      title: m.welcome_preview_title(),
+      description: m.welcome_preview_description(),
+      path: "/",
+      image: `/og-welcome-${getLocale()}.png`,
+    }),
+  }),
   component: Welcome,
 });
 
