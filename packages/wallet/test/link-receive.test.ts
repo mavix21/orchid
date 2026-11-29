@@ -282,7 +282,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           world.accounts.set(addressOf(link), accountState());
 
-          const quote = yield* wallet.quotePayout(addressOf(link));
+          const quote = yield* wallet.quotePayout(addressOf(link), "PEN");
 
           assertTagged(quote, "PayoutQuote");
           expect(quote.depositAddress).toBe(
