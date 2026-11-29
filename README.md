@@ -4,6 +4,8 @@
 
 Orchid is a self-custodial dollar account for Latin America, starting in Peru. Send dollars as a link in WhatsApp, or ask to be paid with one, and the person on the other side needs nothing: no app, no wallet and no KYC to start. They take the money however they want: soles in Yape, any wallet or exchange, or their own Orchid account in one tap. Your keys never leave your phone, and Orchid never holds your money.
 
+**Try it:** [orchid-testnet.getorchid.workers.dev](https://orchid-testnet.getorchid.workers.dev) runs on Stellar testnet. Create an account with a passkey, with no app or seed phrase to start.
+
 ## One link, straight to Yape
 
 > Rosa works in Madrid. She opens Orchid, types 50, taps **Crear link de pago** and sends it to her mother in Arequipa on WhatsApp.
@@ -37,7 +39,7 @@ Sending, receiving and asking to be paid are free; that is how Orchid spreads. R
 - **Cash-out to Yape, Plin and banks:** a small spread over the partner's rate.
 - **Later, savings and investing:** a share of yield earned and a small fee per trade.
 
-## Roadmap
+## What's Next
 
 | Stage                       | Features                                                                                                                                                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
