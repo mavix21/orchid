@@ -471,7 +471,7 @@ it("refuses a payment link the wallet cannot fund", async () => {
       said("No se pudo"),
     ],
     {
-      assess: () =>
+      assessPaymentLink: () =>
         Effect.succeed(new UnclaimedFundsLimitReached({ limit: 5 })),
     },
   );

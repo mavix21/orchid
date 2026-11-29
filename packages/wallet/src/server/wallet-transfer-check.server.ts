@@ -17,6 +17,9 @@ import {
   InvalidAddress,
   LinkRecipient,
   NotOpened,
+  PaymentLinkAssessment,
+  type PaymentLinkAssessmentStep,
+  type PaymentLinkFunding,
   PhoneNotSupported,
   type Profile,
   type Receipt,
@@ -26,11 +29,13 @@ import {
   type ResolvedRecipient,
   SenderBusy,
   TransferAssessment,
+  UnclaimedFundsLimitReached,
   UnknownRecipient,
   type UsernameRecipient,
   sameAsset,
   needsTrustline,
 } from "../contract";
+import { claimableQuota } from "../policy";
 import { Chain, type ChainUnreachable, MemoRule } from "./Chain.server";
 import { type QuotaCheck, claimableQuotaFlow } from "./claimable-quota.server";
 import {
@@ -38,6 +43,7 @@ import {
   type StoreFailure,
   type WalletRow,
 } from "./Directory.server";
+import type { Holdings } from "./holdings.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { type Authorized, Transfers, pending } from "./Transfers.server";
 import {
@@ -176,16 +182,16 @@ export const transferCheckFlow = Effect.gen(function* () {
       Phone: () => Effect.die("Phone was rejected before recipient resolution"),
     });
 
-  const examine = Effect.fn("Wallet.examineTransfer")(function* (
-    terms: TransferTerms,
+  const activeSender = Effect.fn("Wallet.activeSender")(function* (
+    from: AccountAddress,
     effects: TransferEffects,
   ) {
-    const sender = yield* directory.byAddress(terms.from);
+    const sender = yield* directory.byAddress(from);
 
     if (Option.isNone(sender) || sender.value.status !== "active")
       return new NotOpened();
 
-    const held = yield* transfers.latestFrom(terms.from);
+    const held = yield* transfers.latestFrom(from);
 
     if (Option.isSome(held) && Predicate.isTagged(held.value, "Authorized")) {
       const receipt = yield* effects.settle(held.value);
@@ -193,6 +199,45 @@ export const transferCheckFlow = Effect.gen(function* () {
       if (Predicate.isTagged(receipt, "Pending"))
         return new SenderBusy({ inFlight: receipt });
     }
+
+    return sender.value;
+  });
+
+  const senderHoldings = Effect.fn("Wallet.senderHoldings")(function* (
+    sender: WalletRow,
+    terms: Pick<TransferTerms, "from" | "asset">,
+    effects: TransferEffects,
+  ) {
+    const state = yield* chain.holdings(terms.from, [terms.asset]);
+
+    if (Option.isNone(state)) yield* effects.recover(sender);
+
+    return state;
+  });
+
+  const spendable = (
+    terms: Pick<TransferTerms, "asset" | "amount">,
+    holdings: Holdings,
+  ) => {
+    const balance = needsTrustline(terms.asset)
+      ? (holdings.lines.find(
+          (line) => sameAsset(line.asset, terms.asset) && line.authorized,
+        )?.spendable ?? Schema.decodeSync(Amount)("0"))
+      : holdings.native;
+
+    return balance < terms.amount
+      ? Option.some(new InsufficientBalance({ available: balance }))
+      : Option.none<InsufficientBalance>();
+  };
+
+  const examine = Effect.fn("Wallet.examineTransfer")(function* (
+    terms: TransferTerms,
+    effects: TransferEffects,
+  ) {
+    const sender = yield* activeSender(terms.from, effects);
+
+    if (sender instanceof NotOpened || sender instanceof SenderBusy)
+      return sender;
 
     const recipient = yield* resolveRecipient(terms.to);
 
@@ -203,13 +248,9 @@ export const transferCheckFlow = Effect.gen(function* () {
 
     if (Option.isSome(refusal)) return refusal.value;
 
-    const state = yield* chain.holdings(terms.from, [terms.asset]);
+    const state = yield* senderHoldings(sender, terms, effects);
 
-    if (Option.isNone(state)) {
-      yield* effects.recover(sender.value);
-
-      return new NotOpened();
-    }
+    if (Option.isNone(state)) return new NotOpened();
 
     if (recipient instanceof LinkRecipient) {
       const linkRefusal = yield* checkLinkAsset(terms, state.value);
@@ -217,14 +258,9 @@ export const transferCheckFlow = Effect.gen(function* () {
       if (Option.isSome(linkRefusal)) return linkRefusal.value;
     }
 
-    const balance = needsTrustline(terms.asset)
-      ? (state.value.lines.find(
-          (line) => sameAsset(line.asset, terms.asset) && line.authorized,
-        )?.spendable ?? Schema.decodeSync(Amount)("0"))
-      : state.value.native;
+    const shortfall = spendable(terms, state.value);
 
-    if (balance < terms.amount)
-      return new InsufficientBalance({ available: balance });
+    if (Option.isSome(shortfall)) return shortfall.value;
 
     const delivery = yield* route(terms, recipient, effects.quota, state.value);
 
@@ -254,6 +290,45 @@ export const transferCheckFlow = Effect.gen(function* () {
       : examined;
   });
 
+  const assessPaymentLink = Effect.fn("Wallet.assessPaymentLink")(function* (
+    from: AccountAddress,
+    funding: PaymentLinkFunding,
+  ): Effect.fn.Return<
+    PaymentLinkAssessmentStep,
+    StoreFailure | ChainUnreachable
+  > {
+    const terms = { from, asset: funding.asset, amount: funding.amount };
+
+    if (!chain.validAddress(from)) return new InvalidAddress({ address: from });
+
+    if (!chain.validAsset(terms.asset))
+      return new AssetUnsupported({ reason: "issuer_missing" });
+
+    const sender = yield* activeSender(from, observing);
+
+    if (sender instanceof NotOpened || sender instanceof SenderBusy)
+      return sender;
+
+    const state = yield* senderHoldings(sender, terms, observing);
+
+    if (Option.isNone(state)) return new NotOpened();
+
+    const linkRefusal = yield* checkLinkAsset(terms, state.value);
+
+    if (Option.isSome(linkRefusal)) return linkRefusal.value;
+
+    const shortfall = spendable(terms, state.value);
+
+    if (Option.isSome(shortfall)) return shortfall.value;
+
+    if (yield* observing.quota(from, "paymentLink"))
+      return new UnclaimedFundsLimitReached({
+        limit: claimableQuota.paymentLink,
+      });
+
+    return new PaymentLinkAssessment();
+  });
+
   const checkRecipient = Effect.fn("Wallet.checkRecipient")(function* (
     to: CheckedRecipient,
   ): Effect.fn.Return<RecipientStep, StoreFailure | ChainUnreachable> {
@@ -271,5 +346,12 @@ export const transferCheckFlow = Effect.gen(function* () {
     return new RecipientCheck({ recipient, ...memoDemand(requirement) });
   });
 
-  return { malformed, memoRequirement, examine, assess, checkRecipient };
+  return {
+    malformed,
+    memoRequirement,
+    examine,
+    assess,
+    assessPaymentLink,
+    checkRecipient,
+  };
 });

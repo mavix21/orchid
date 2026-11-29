@@ -8,6 +8,8 @@ import type {
   AssessmentStep,
   CheckedRecipient,
   Overview,
+  PaymentLinkAssessmentStep,
+  PaymentLinkFunding,
   PaymentLinksStep,
   RecipientStep,
   ServerFailure,
@@ -20,6 +22,9 @@ export interface AgentWallet {
   readonly paymentLinks: Effect.Effect<PaymentLinksStep, ServerFailure>;
   activity(before?: ActivityCursor): Effect.Effect<ActivityStep, ServerFailure>;
   assess(intent: TransferIntent): Effect.Effect<AssessmentStep, ServerFailure>;
+  assessPaymentLink(
+    funding: PaymentLinkFunding,
+  ): Effect.Effect<PaymentLinkAssessmentStep, ServerFailure>;
   checkRecipient(
     to: CheckedRecipient,
   ): Effect.Effect<RecipientStep, ServerFailure>;
@@ -40,6 +45,8 @@ export class AgentWallets extends Context.Service<
           paymentLinks: wallet.paymentLinks(address),
           activity: (before) => wallet.activity(address, before),
           assess: (intent) => wallet.assess(address, intent),
+          assessPaymentLink: (funding) =>
+            wallet.assessPaymentLink(address, funding),
           checkRecipient: wallet.checkRecipient,
         }),
       });

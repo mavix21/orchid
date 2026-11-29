@@ -8,14 +8,12 @@ import {
   type CheckedRecipient,
   type Holding,
   LinkRecipient,
-  PaymentLinkRecipient,
+  PaymentLinkFunding,
   PaymentMemo,
   Profile,
   TransferIntent,
   UnclaimedFundsId,
   baseAsset,
-  generateLinkCode,
-  linkAddressOf,
   parseAmount,
   precisionOf,
 } from "@workspace/wallet";
@@ -256,28 +254,25 @@ export const proposePaymentLink = Effect.fn("AgentTools.proposePaymentLink")(
     const held = yield* holding;
     const balance = yield* heldAsset(held, params.asset);
     const amount = yield* unitsOf(balance.asset, params.amount);
-    const link = linkAddressOf(generateLinkCode());
-
-    if (Option.isNone(link)) return yield* refused("wallet_unavailable");
 
     const step = yield* wallet
-      .assess(
-        new TransferIntent({
-          to: PaymentLinkRecipient.make({ value: link.value }),
-          asset: balance.asset,
-          amount,
-        }),
+      .assessPaymentLink(
+        new PaymentLinkFunding({ asset: balance.asset, amount }),
       )
       .pipe(unavailable);
 
-    if (!Predicate.isTagged(step, "TransferAssessment"))
-      return yield* assessmentRefusalOf(step);
-
-    return PaymentLinkProposal.make({
-      asset: balance.asset,
-      amount: decimalOf(balance.asset, amount),
-      risks: amountRisks(amount, balance.amount),
-    });
+    return yield* Match.value(step).pipe(
+      Match.tag("PaymentLinkAssessment", () =>
+        Effect.succeed(
+          PaymentLinkProposal.make({
+            asset: balance.asset,
+            amount: decimalOf(balance.asset, amount),
+            risks: amountRisks(amount, balance.amount),
+          }),
+        ),
+      ),
+      Match.orElse((refusal) => Effect.fail(assessmentRefusalOf(refusal))),
+    );
   },
 );
 

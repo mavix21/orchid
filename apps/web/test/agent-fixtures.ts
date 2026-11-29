@@ -8,9 +8,9 @@ import {
   ExternalRecipient,
   Failed,
   Holding,
-  LinkRecipient,
   OpenPaymentLink,
   OpenPaymentLinks,
+  PaymentLinkAssessment,
   PositiveAmount,
   Profile,
   RecipientCheck,
@@ -113,18 +113,6 @@ const fakeWallet: AgentWallet = {
             }),
         ),
         Match.tag(
-          "PaymentLink",
-          ({ value }) =>
-            new TransferAssessment({
-              recipient: new LinkRecipient({
-                kind: "paymentLink",
-                address: value,
-              }),
-              memoRequired: false,
-              exchange: Option.none(),
-            }),
-        ),
-        Match.tag(
           "Address",
           ({ value }) =>
             new TransferAssessment({
@@ -143,6 +131,7 @@ const fakeWallet: AgentWallet = {
         ),
       ),
     ),
+  assessPaymentLink: () => Effect.succeed(new PaymentLinkAssessment()),
   checkRecipient: () =>
     Effect.succeed(
       new RecipientCheck({

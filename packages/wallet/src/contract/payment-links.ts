@@ -2,6 +2,14 @@ import * as Schema from "effect/Schema";
 import { Asset, PositiveAmount, withinAssetMaximum } from "./assets";
 import { UnclaimedFundsId } from "./unclaimed-funds";
 import { AccountAddress, Profile } from "./identity";
+import type { AssetUnsupported } from "./asset-orders";
+import type {
+  InsufficientBalance,
+  InvalidAddress,
+  SenderBusy,
+  UnclaimedFundsLimitReached,
+} from "./index";
+import type { NotOpened } from "./standing";
 
 export const TransferId = Schema.String.check(Schema.isUUID(4)).pipe(
   Schema.brand("TransferId"),
@@ -102,3 +110,25 @@ export class PaymentLinkUnrecognized extends Schema.TaggedClass<PaymentLinkUnrec
   "PaymentLinkUnrecognized",
   {},
 ) {}
+
+export class PaymentLinkFunding extends Schema.Class<PaymentLinkFunding>(
+  "@workspace/wallet/PaymentLinkFunding",
+)(
+  Schema.Struct({ asset: Asset, amount: PositiveAmount }).check(
+    withinAssetMaximum,
+  ),
+) {}
+
+export class PaymentLinkAssessment extends Schema.TaggedClass<PaymentLinkAssessment>()(
+  "PaymentLinkAssessment",
+  {},
+) {}
+
+export type PaymentLinkAssessmentStep =
+  | PaymentLinkAssessment
+  | NotOpened
+  | InsufficientBalance
+  | SenderBusy
+  | InvalidAddress
+  | UnclaimedFundsLimitReached
+  | AssetUnsupported;

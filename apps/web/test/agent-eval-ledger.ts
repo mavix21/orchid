@@ -11,6 +11,8 @@ import {
   ExternalMemoRequired,
   ExternalRecipient,
   Holding,
+  PaymentLinkAssessment,
+  type PaymentLinkAssessmentStep,
   InsufficientBalance,
   LinkRecipient,
   OpenPaymentLink,
@@ -179,18 +181,30 @@ const recipientCheckOf = (
     }),
   );
 
+const shortfallOf = (
+  ledger: Ledger,
+  { asset, amount }: Pick<TransferIntent, "asset" | "amount">,
+) => {
+  const balance = ledger.balances.find(
+    (candidate) => candidate.asset.id === asset.id,
+  );
+
+  return balance === undefined || amount > balance.amount
+    ? Option.some(
+        new InsufficientBalance({
+          available: balance?.amount ?? Schema.decodeSync(Amount)("0"),
+        }),
+      )
+    : Option.none<InsufficientBalance>();
+};
+
 const assessmentOf = (
   ledger: Ledger,
   intent: TransferIntent,
 ): AssessmentStep => {
-  const balance = ledger.balances.find(
-    (candidate) => candidate.asset.id === intent.asset.id,
-  );
+  const shortfall = shortfallOf(ledger, intent);
 
-  if (balance === undefined || intent.amount > balance.amount)
-    return new InsufficientBalance({
-      available: balance?.amount ?? Schema.decodeSync(Amount)("0"),
-    });
+  if (Option.isSome(shortfall)) return shortfall.value;
 
   return Match.value(intent.to).pipe(
     Match.withReturnType<AssessmentStep>(),
@@ -254,5 +268,12 @@ export const ledgerWallet = (ledger: Ledger): AgentWallet => ({
   activity: () =>
     Effect.succeed(new ActivityPage({ entries: ledger.activity })),
   assess: (intent) => Effect.succeed(assessmentOf(ledger, intent)),
+  assessPaymentLink: (funding) =>
+    Effect.succeed(
+      Option.getOrElse(
+        shortfallOf(ledger, funding),
+        (): PaymentLinkAssessmentStep => new PaymentLinkAssessment(),
+      ),
+    ),
   checkRecipient: (to) => Effect.succeed(recipientCheckOf(ledger, to)),
 });
