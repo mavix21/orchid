@@ -452,7 +452,7 @@ export function AgentToolPart({
                 to: "/send/$asset",
                 params: { asset: output.asset.id },
                 state: {
-                  proposedSend: {
+                  prefilledSend: {
                     destination: Match.value(output.recipient).pipe(
                       Match.withReturnType<"username" | "address">(),
                       Match.tag("Wallet", () => "username"),
@@ -500,7 +500,7 @@ export function AgentToolPart({
               to: "/send/$asset",
               params: { asset: output.asset.id },
               state: {
-                proposedSend: {
+                prefilledSend: {
                   destination: "link",
                   amount: output.amount,
                   saveOnDevice,
@@ -526,7 +526,7 @@ export function AgentToolPart({
             onReview: () =>
               void navigate({
                 to: "/links",
-                state: { proposedRecovery: output.link },
+                state: { takeBack: output.link },
               }),
           }}
         >
