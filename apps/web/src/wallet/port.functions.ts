@@ -107,7 +107,26 @@ const RestoreCall = Schema.Struct({ assertion: PasskeyAssertion });
 
 const SessionChallengeCall = Schema.Struct({});
 
+const SessionAddressCall = Schema.Struct({});
+
+const SessionAddress = Schema.OptionFromNullOr(AccountAddress);
+
 const BeginSessionCall = Schema.Struct({ assertion: PasskeyAssertion });
+
+const sessionAddressFn = createServerFn({ method: "POST" })
+  .validator(accepted<typeof SessionAddressCall.Encoded>())
+  .handler(({ data }) =>
+    answerWallet(SessionAddressCall, data, SessionAddress, () =>
+      Principal.use((principal) => principal.sessionAddress),
+    ),
+  );
+
+export const sessionAddress = reach(
+  SessionAddress,
+  SessionAddressCall,
+  {},
+  sessionAddressFn,
+);
 
 const overviewFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof OverviewCall.Encoded>())

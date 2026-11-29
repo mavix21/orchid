@@ -22,7 +22,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { formattingLocale } from "@/locale/format";
+import { formattingLocale, formattingTimeZone } from "@/locale/format";
 import { amountLabel } from "@/send/money";
 import type { DeviceFailure } from "@/send/use-wallet-task";
 import { unavailableMessage } from "@/wallet/unavailable";
@@ -430,6 +430,7 @@ export const reclaimResult = (
                 date: DateTime.toDate(at).toLocaleString(formattingLocale(), {
                   dateStyle: "long",
                   timeStyle: "short",
+                  timeZone: formattingTimeZone(),
                 }),
               }),
             ),

@@ -9,28 +9,26 @@ import type {
   PaidRequest,
   RequestActivityPage,
 } from "@workspace/wallet";
-import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
+import { readActivity, useActivityRead } from "@/activity/activity-read";
 import { ActivityList } from "@/activity/activity-list";
 import { NoEntries } from "@/activity/recent-activity";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
+import type { ShownActivity } from "@/wallet/session-reads";
+import { rendersForSession } from "@/wallet/session-render";
 import { unavailableMessage } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/_app/activity")({
-  ssr: false,
+  ssr: rendersForSession,
   pendingMs: 0,
   pendingComponent: ActivitySkeleton,
-  loader: async () => {
-    return {
-      activity: await Effect.runPromise(paymentRequestEffects.activity()),
-    };
-  },
+  loader: () => readActivity(),
   component: AllActivity,
 });
 
@@ -88,7 +86,19 @@ const activityProblem = (
   });
 
 function AllActivity() {
-  const { activity } = Route.useLoaderData();
+  const shown = useActivityRead(Route.id, Route.useLoaderData());
+
+  return Option.match(shown, {
+    onNone: () => <ActivitySkeleton />,
+    onSome: (activity) => <ShownActivityList activity={activity} />,
+  });
+}
+
+function ShownActivityList({
+  activity,
+}: {
+  activity: typeof ShownActivity.Type;
+}) {
   const loadedAt = Route.useMatch({ select: (match) => match.updatedAt });
 
   if (!Predicate.isTagged(activity, "RequestActivityPage"))

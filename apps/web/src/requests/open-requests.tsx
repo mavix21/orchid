@@ -17,7 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
-import { formattingLocale } from "@/locale/format";
+import { formattingLocale, formattingTimeZone } from "@/locale/format";
 import { amountLabel } from "@/send/money";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
@@ -33,6 +33,7 @@ const createdOn = (request: PaymentRequestOpen) =>
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone: formattingTimeZone(),
   });
 
 export function OpenRequests({

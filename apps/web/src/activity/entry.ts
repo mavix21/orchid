@@ -17,7 +17,11 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { formattingLocale } from "@/locale/format";
+import {
+  formattingLocale,
+  formattingTimeZone,
+  inViewerTimeZone,
+} from "@/locale/format";
 import { amountLabel, shortAddress } from "@/send/money";
 import { m } from "@/paraglide/messages";
 
@@ -85,16 +89,17 @@ const notSent = (): EntryBadge => ({
 export const partyName = (party: Party) =>
   party instanceof Profile ? `@${party.username}` : shortAddress(party.address);
 
-export const closedOn = (closedAt: DateTime.Utc) => {
-  const closed = DateTime.toDate(closedAt);
+const sameYear = (at: DateTime.Utc) =>
+  DateTime.getPart(inViewerTimeZone(at), "year") ===
+  DateTime.getPart(inViewerTimeZone(DateTime.nowUnsafe()), "year");
 
-  return closed.toLocaleDateString(formattingLocale(), {
+export const closedOn = (closedAt: DateTime.Utc) =>
+  DateTime.toDate(closedAt).toLocaleDateString(formattingLocale(), {
     day: "numeric",
     month: "long",
-    year:
-      closed.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    year: sameYear(closedAt) ? undefined : "numeric",
+    timeZone: formattingTimeZone(),
   });
-};
 
 const signedAmount = (direction: Direction, amount: Amount, asset: Asset) =>
   Match.value(direction).pipe(
@@ -420,31 +425,30 @@ export const paidRequestOf = (
 export const entryKey = (entry: ActivityEntry) => `${entry._tag}:${entry.id}`;
 
 export const createdWhen = (createdAt: DateTime.Utc) => {
-  const created = DateTime.toDate(createdAt);
-  const today = new Date();
+  const created = DateTime.formatIsoDate(inViewerTimeZone(createdAt));
+  const today = inViewerTimeZone(DateTime.nowUnsafe());
 
-  const yesterday = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate() - 1,
+  const time = DateTime.toDate(createdAt).toLocaleTimeString(
+    formattingLocale(),
+    {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: formattingTimeZone(),
+    },
   );
 
-  const time = created.toLocaleTimeString(formattingLocale(), {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-
-  if (created.toDateString() === today.toDateString())
+  if (created === DateTime.formatIsoDate(today))
     return m.activity_today({ time });
 
-  if (created.toDateString() === yesterday.toDateString())
+  if (created === DateTime.formatIsoDate(DateTime.subtract(today, { days: 1 })))
     return m.activity_yesterday({ time });
 
-  return created.toLocaleDateString(formattingLocale(), {
+  return DateTime.toDate(createdAt).toLocaleDateString(formattingLocale(), {
     day: "numeric",
     month: "short",
-    year: created.getFullYear() === today.getFullYear() ? undefined : "numeric",
+    year: sameYear(createdAt) ? undefined : "numeric",
+    timeZone: formattingTimeZone(),
   });
 };
 
@@ -456,4 +460,5 @@ export const createdAtLabel = (createdAt: DateTime.Utc) =>
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone: formattingTimeZone(),
   });

@@ -12,6 +12,7 @@ import {
   PaymentRequestId,
   type PaymentRequestOpen,
   type PaymentRequestPort,
+  type RequestActivityStep,
   type RequestPaymentsPort,
   type TransferId,
   TransferIntent,
@@ -74,6 +75,10 @@ export interface PaymentRequestEffects {
   open(): Effect.Effect<OpenPaymentRequestsOutcome>;
   cancel(id: PaymentRequestId): Effect.Effect<CancelPaymentRequestOutcome>;
   activity(before?: ActivityCursor): Effect.Effect<ActivityOutcome>;
+  adoptActivity(
+    address: AccountAddress,
+    prefetched: RequestActivityStep,
+  ): Effect.Effect<ActivityOutcome>;
 }
 
 const settled = <A>(
@@ -110,6 +115,10 @@ export function makePaymentRequestEffects(
     cancel: (id) => asRequester((address) => port.cancel(address, id)),
     activity: (before) =>
       asRequester((address) => port.activity(address, before)),
+    adoptActivity: (address, prefetched) =>
+      asRequester((stored) =>
+        stored === address ? Effect.succeed(prefetched) : port.activity(stored),
+      ),
   };
 }
 
