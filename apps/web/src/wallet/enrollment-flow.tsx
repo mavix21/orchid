@@ -33,7 +33,7 @@ import { TopNav, type TopNavAction } from "@/components/top-nav";
 import { FlowerAvatar } from "@/components/flower-avatar";
 import { receiveRefusal } from "@/links/receive-outcomes";
 import { sessionLapse } from "@/wallet/session-lapse";
-import { enrollmentClient } from "@/wallet/enrollment";
+import { deviceIsFresh, enrollmentClient } from "@/wallet/enrollment";
 import {
   EnrollmentEvent,
   EnrollmentStep,
@@ -64,6 +64,28 @@ const issueMessage = (issue: UsernameIssue) =>
     UsernameTooLong: () => m.username_too_long({ max: usernameMaxLength }),
     UsernameTooShort: () => m.username_too_short({ min: usernameMinLength }),
   });
+
+const checkDevice = async (walletClient: Pick<WalletClient, "saved">) => {
+  if (await deviceIsFresh())
+    return {
+      saved: Option.none<string>(),
+      pending: Option.none<EnrollmentPending>(),
+      unsupported: false,
+    };
+
+  const [saved, pending] = await Promise.all([
+    walletClient.saved(),
+    enrollmentClient.pending(),
+  ]);
+
+  return {
+    saved: Predicate.isTagged(saved, "SavedWallet")
+      ? Option.some(saved.username)
+      : Option.none<string>(),
+    pending,
+    unsupported: Predicate.isTagged(saved, "UnsupportedDevice"),
+  };
+};
 
 interface EnrollmentFlowProps {
   title: string;
@@ -113,32 +135,26 @@ export function EnrollmentFlow({
   useEffect(() => {
     let current = true;
 
-    void Promise.all([walletClient.saved(), enrollmentClient.pending()]).then(
-      ([saved, pending]) => {
-        if (!current) return;
+    void checkDevice(walletClient).then(({ saved, pending, unsupported }) => {
+      if (!current) return;
 
-        const savedName = Predicate.isTagged(saved, "SavedWallet")
-          ? Option.some(saved.username)
-          : Option.none<string>();
+      setUsername(
+        Option.match(pending, {
+          onSome: (found) => found.username,
+          onNone: () => Option.getOrElse(saved, () => ""),
+        }),
+      );
 
-        setUsername(
-          Option.match(pending, {
-            onSome: (found) => found.username,
-            onNone: () => Option.getOrElse(savedName, () => ""),
-          }),
-        );
-
-        send(
-          EnrollmentEvent.Checked({
-            pending,
-            saved: Option.isNone(pending) ? savedName : Option.none(),
-            problem: Predicate.isTagged(saved, "UnsupportedDevice")
-              ? Option.some(unsupportedDeviceProblem())
-              : Option.none(),
-          }),
-        );
-      },
-    );
+      send(
+        EnrollmentEvent.Checked({
+          pending,
+          saved: Option.isNone(pending) ? saved : Option.none(),
+          problem: unsupported
+            ? Option.some(unsupportedDeviceProblem())
+            : Option.none(),
+        }),
+      );
+    });
 
     return () => {
       current = false;

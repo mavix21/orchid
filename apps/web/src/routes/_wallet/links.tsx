@@ -38,15 +38,22 @@ import {
   ScreenStatus,
 } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
+import { deferred } from "@/components/deferred";
 import type { RecoverableLink } from "@/links/outcomes";
 import { ResultButton } from "@/links/link-result";
-import { LinkShareModal, useLinkReveal } from "@/links/link-reveal";
+import { useLinkReveal } from "@/links/link-reveal";
 import { RecoveryAnswer, useRecovery } from "@/links/recovery";
 import { OpenRequests } from "@/requests/open-requests";
 import { amountLabel } from "@/send/money";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import { unavailableMessage } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
+
+const LinkShareModal = deferred(() =>
+  import("@/links/link-share-modal").then(
+    ({ LinkShareModal }) => LinkShareModal,
+  ),
+).Component;
 
 export const Route = createFileRoute("/_wallet/links")({
   ssr: false,

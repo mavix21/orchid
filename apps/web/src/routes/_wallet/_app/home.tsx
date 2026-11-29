@@ -15,13 +15,14 @@ import {
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
 import { RecentActivity } from "@/activity/recent-activity";
 import { BalanceHeader } from "@/components/balance-header";
+import { deferred } from "@/components/deferred";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
 import { arrivalOf } from "@/wallet/arrival";
-import { OpeningFlow } from "@/wallet/opening-flow";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import { shownOverview } from "@/wallet/shown-overview";
 import {
@@ -31,6 +32,12 @@ import {
 } from "@/wallet/unavailable";
 import { WaitingPayment } from "@/wallet/waiting-payment";
 import { m } from "@/paraglide/messages";
+
+const openingFlow = deferred(() =>
+  import("@/wallet/opening-flow").then(({ OpeningFlow }) => OpeningFlow),
+);
+
+const OpeningFlow = openingFlow.Component;
 
 export const Route = createFileRoute("/_wallet/_app/home")({
   ssr: false,
@@ -43,8 +50,13 @@ export const Route = createFileRoute("/_wallet/_app/home")({
       Effect.runPromise(paymentRequestEffects.activity()),
     ]);
 
+    const shown = shownOverview(overview);
+
+    if (Predicate.isTagged(shown, "NeedsReopening"))
+      await openingFlow.preload();
+
     return {
-      overview: shownOverview(overview),
+      overview: shown,
       arrival: arrivalOf(overview),
       backup: savedBackup(saved),
       activity,

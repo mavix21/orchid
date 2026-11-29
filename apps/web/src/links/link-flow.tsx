@@ -54,12 +54,8 @@ import {
   holdsUnsharedLink,
   reduceLinkFlow,
 } from "./link-flow-state";
-import {
-  DeliveryActions,
-  DeliveryNote,
-  LinkShareModal,
-  useLinkReveal,
-} from "./link-reveal";
+import { DeliveryActions, DeliveryNote, useLinkReveal } from "./link-reveal";
+import { LinkShareModal } from "./link-share-modal";
 import { type ShareResult, copyLink, shareLink } from "./share-link";
 
 import { m } from "@/paraglide/messages";

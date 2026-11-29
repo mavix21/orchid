@@ -1,10 +1,24 @@
 import {
   type EnrollmentClient,
   type EnrollmentEffects,
+  deviceMayHoldWallet,
   loadFromServer,
 } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+
+export const pendingStorageKey = "orchid-pending-enrollment";
+
+const holdsPendingEnrollment = () => {
+  try {
+    return sessionStorage.getItem(pendingStorageKey) !== null;
+  } catch {
+    return true;
+  }
+};
+
+export const deviceIsFresh = async () =>
+  !holdsPendingEnrollment() && !(await deviceMayHoldWallet());
 
 const loaded = loadFromServer(() => import("./enrollment-client")).pipe(
   Effect.map((client) => client.enrollmentEffects),

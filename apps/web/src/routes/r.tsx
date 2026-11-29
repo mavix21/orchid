@@ -22,9 +22,8 @@ import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
 import { GoHome, HomeOrJoin, ViewActivity } from "@/components/next-steps";
 import { BloomActions, BloomHero } from "@/components/orchid-bloom";
+import { deferred } from "@/components/deferred";
 import { Screen } from "@/components/screen";
-import { ExternalClaimFlow } from "@/links/external-claim-flow";
-import { PayoutFlow } from "@/links/payout-flow";
 import { linkPreviewMeta } from "@/links/link-preview";
 import { LanguageSwitch } from "@/locale/language-switch";
 import { senderLanguageQuery } from "@/locale/sender-language";
@@ -45,8 +44,41 @@ import { amountLabel } from "@/send/money";
 import { DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
 import { walletEffects } from "@/wallet";
 import { enrollmentEffects } from "@/wallet/enrollment";
-import { EnrollmentFlow } from "@/wallet/enrollment-flow";
-import { SessionConfirmation } from "@/wallet/session-confirmation";
+
+const externalClaimFlow = deferred(() =>
+  import("@/links/external-claim-flow").then(
+    ({ ExternalClaimFlow }) => ExternalClaimFlow,
+  ),
+);
+
+const payoutFlow = deferred(() =>
+  import("@/links/payout-flow").then(({ PayoutFlow }) => PayoutFlow),
+);
+
+const enrollmentFlow = deferred(() =>
+  import("@/wallet/enrollment-flow").then(
+    ({ EnrollmentFlow }) => EnrollmentFlow,
+  ),
+);
+
+const sessionConfirmation = deferred(() =>
+  import("@/wallet/session-confirmation").then(
+    ({ SessionConfirmation }) => SessionConfirmation,
+  ),
+);
+
+const ExternalClaimFlow = externalClaimFlow.Component;
+const PayoutFlow = payoutFlow.Component;
+const EnrollmentFlow = enrollmentFlow.Component;
+const SessionConfirmation = sessionConfirmation.Component;
+
+const preloadReceiveFlows = () =>
+  Promise.all([
+    externalClaimFlow.preload(),
+    payoutFlow.preload(),
+    enrollmentFlow.preload(),
+    sessionConfirmation.preload(),
+  ]);
 
 export const Route = createFileRoute("/r")({
   ssr: false,
@@ -159,6 +191,12 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
   };
 
   useEffect(read, []);
+
+  const offered = Predicate.isTagged(step, "Offered");
+
+  useEffect(() => {
+    if (offered) void preloadReceiveFlows();
+  }, [offered]);
 
   const review = (open: PaymentLinkOpen) => {
     const received = amountLabel(open.amount, open.asset);

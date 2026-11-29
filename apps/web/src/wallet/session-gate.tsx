@@ -4,9 +4,15 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 
-import { SessionConfirmation } from "./session-confirmation";
+import { deferred } from "@/components/deferred";
 import { sessionLapse, useSessionLapsed } from "./session-lapse";
 import { markWalletOnDevice } from "./wallet-cookie";
+
+const SessionConfirmation = deferred(() =>
+  import("./session-confirmation").then(
+    ({ SessionConfirmation }) => SessionConfirmation,
+  ),
+).Component;
 
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();

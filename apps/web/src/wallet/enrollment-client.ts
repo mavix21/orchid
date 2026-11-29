@@ -13,9 +13,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { port } from "./port.functions";
+import { pendingStorageKey } from "./enrollment";
 import { markWalletOnDevice } from "./wallet-cookie";
-
-const pendingStorageKey = "orchid-pending-enrollment";
 
 const pendingRecordJson = Schema.fromJsonString(PendingEnrollmentRecord);
 const decodePending = Schema.decodeUnknownOption(pendingRecordJson);
