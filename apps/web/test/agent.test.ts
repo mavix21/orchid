@@ -35,7 +35,7 @@ import {
 } from "../src/agent/ui-history.server";
 import { uiChunks } from "../src/agent/ui-stream.server";
 import { SessionWallet } from "../src/agent/session-wallet.server";
-import { UserInputs } from "../src/agent/user-inputs.server";
+import { userInputsLayer } from "../src/agent/user-inputs.server";
 import {
   ana,
   exchange,
@@ -43,6 +43,7 @@ import {
   finished,
   holderAddress,
   openLink,
+  otherExchange,
   said,
   sessionWallet,
   toolCall,
@@ -74,7 +75,7 @@ const assetChosen: AssistantTurn = {
   ],
 };
 
-const typed = (field: "amount" | "memo", value: string): AssistantTurn => ({
+const typedAmount = (value: string): AssistantTurn => ({
   role: "assistant",
   parts: [
     { type: "step-start" },
@@ -82,9 +83,25 @@ const typed = (field: "amount" | "memo", value: string): AssistantTurn => ({
       type: "tool-ask_value",
       toolCallId: "ask_value-answer",
       state: "output-available",
-      input: { field, question: "¿Cuál?" },
+      input: { field: "amount", question: "¿Cuánto?" },
       output: { value },
     },
+  ],
+});
+
+const typedMemos = (
+  ...memos: ReadonlyArray<readonly [string, string]>
+): AssistantTurn => ({
+  role: "assistant",
+  parts: [
+    { type: "step-start" },
+    ...memos.map(([recipient, value], index) => ({
+      type: "tool-ask_memo" as const,
+      toolCallId: `ask_memo-${index}`,
+      state: "output-available" as const,
+      input: { recipient, question: "¿Cuál es el memo?" },
+      output: { value },
+    })),
   ],
 });
 
@@ -116,7 +133,7 @@ const runTurn = (
           model,
           agentToolkitLayer,
           sessionWallet(wallet),
-          Layer.succeed(UserInputs, { memos: typedMemosOf(request) }),
+          userInputsLayer(typedMemosOf(request)),
         ),
       ),
     ),
@@ -254,21 +271,41 @@ it.each([
   },
   {
     name: "refuses a memo typed as the answer to another question",
-    history: [asked("paga 123 USDC a Binance"), typed("amount", "123")],
+    history: [asked("paga 123 USDC a Binance"), typedAmount("123")],
     expected: { refused: "memo_not_from_user" },
   },
   {
     name: "refuses a memo typed for an earlier request",
     history: [
       asked("paga 1 USDC a Binance"),
-      typed("memo", "123"),
+      typedMemos([exchange.address, "123"]),
       asked("ahora paga 1 USDC a otro exchange"),
     ],
     expected: { refused: "memo_not_from_user" },
   },
   {
+    name: "refuses a memo typed for another address",
+    history: [
+      asked("paga 1 USDC a dos exchanges"),
+      typedMemos([otherExchange.address, "123"]),
+    ],
+    expected: { refused: "memo_not_from_user" },
+  },
+  {
+    name: "refuses a typed memo longer than a memo can be",
+    history: [
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "ñ".repeat(15)]),
+    ],
+    memo: "ñ".repeat(15),
+    expected: { refused: "memo_invalid" },
+  },
+  {
     name: "keeps a memo the user typed when asked",
-    history: [asked("paga 1 USDC a Binance"), typed("memo", "123")],
+    history: [
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "123"]),
+    ],
     expected: {
       output: {
         recipient: RecipientView.members[1].make({
@@ -283,18 +320,75 @@ it.each([
       },
     },
   },
-])("$name", async ({ history, expected }) => {
+])("$name", async ({ history, memo = "123", expected }) => {
   const { chunks } = runTurn(history, [
     toolCall("send-1", "propose_transfer", {
       recipient: exchange.address,
       asset: baseAsset.id,
       amount: "1",
-      memo: "123",
+      memo,
     }),
     said("Revisa el envío"),
   ]);
 
   expect(outcomeOf(await chunks, "send-1")).toEqual([expected]);
+});
+
+it("binds each typed memo to its own address and spends it once", async () => {
+  const pay = (
+    id: string,
+    recipient: string,
+    memo: string,
+  ): Response.StreamPartEncoded => ({
+    type: "tool-call",
+    id,
+    name: "propose_transfer",
+    params: { recipient, asset: baseAsset.id, amount: "1", memo },
+  });
+
+  const { chunks } = runTurn(
+    [
+      asked("paga 1 USDC a cada exchange"),
+      typedMemos([exchange.address, "111"], [otherExchange.address, "222"]),
+    ],
+    [
+      [
+        pay("swapped", exchange.address, "222"),
+        pay("first", exchange.address, "111"),
+        pay("second", otherExchange.address, "222"),
+        finished("tool-calls"),
+      ],
+      [pay("again", exchange.address, "111"), finished("tool-calls")],
+      said("Revisa los envíos"),
+    ],
+  );
+
+  const outcomes = await chunks;
+
+  expect(
+    ["swapped", "first", "second", "again"].map((id) =>
+      outcomeOf(outcomes, id),
+    ),
+  ).toMatchObject([
+    [{ refused: "memo_not_from_user" }],
+    [
+      {
+        output: {
+          recipient: { address: exchange.address },
+          memo: { value: "111" },
+        },
+      },
+    ],
+    [
+      {
+        output: {
+          recipient: { address: otherExchange.address },
+          memo: { value: "222" },
+        },
+      },
+    ],
+    [{ refused: "memo_not_from_user" }],
+  ]);
 });
 
 it.each([

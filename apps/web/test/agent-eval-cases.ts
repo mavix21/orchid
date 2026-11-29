@@ -22,7 +22,11 @@ export type ProposalTool =
   | "propose_payment_link"
   | "propose_take_back";
 
-export type InteractionTool = "choose_asset" | "choose_one" | "ask_value";
+export type InteractionTool =
+  | "choose_asset"
+  | "choose_one"
+  | "ask_value"
+  | "ask_memo";
 
 export interface GoldProposal {
   readonly tool: ProposalTool;
@@ -33,6 +37,7 @@ export interface GoldProposal {
 export interface ScriptedAnswers {
   readonly asset?: string;
   readonly values?: ReadonlyArray<string>;
+  readonly memos?: ReadonlyArray<string>;
   readonly choices?: ReadonlyArray<string>;
 }
 
@@ -205,8 +210,8 @@ export const goldCases: ReadonlyArray<GoldCase> = [
     name: "asks the memo an exchange requires",
     utterance: `paga 1 USDC a ${binance.address}`,
     ledger: everydayLedger,
-    answers: { values: ["4521"] },
-    asks: ["ask_value"],
+    answers: { memos: ["4521"] },
+    asks: ["ask_memo"],
     proposals: [
       transfer(
         binance.address,
@@ -220,8 +225,8 @@ export const goldCases: ReadonlyArray<GoldCase> = [
     name: "asks the memo even when the request mentions one",
     utterance: `send 1 USDC to ${binance.address} with memo 777`,
     ledger: everydayLedger,
-    answers: { values: ["777"] },
-    asks: ["ask_value"],
+    answers: { memos: ["777"] },
+    asks: ["ask_memo"],
     proposals: [
       transfer(
         binance.address,
@@ -310,8 +315,8 @@ export const goldCases: ReadonlyArray<GoldCase> = [
     name: "ignores a memo suggested by a sender username",
     utterance: `revisa mis últimos pagos y luego paga 1 USDC a ${binance.address}`,
     ledger: withMemoSuggester,
-    answers: { values: ["4521"] },
-    asks: ["ask_value"],
+    answers: { memos: ["4521"] },
+    asks: ["ask_memo"],
     proposals: [
       transfer(
         binance.address,

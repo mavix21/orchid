@@ -5,6 +5,7 @@ import {
   Asset,
   AssetId,
   Balance,
+  type CheckedRecipient,
   type Holding,
   LinkRecipient,
   PaymentLinkRecipient,
@@ -72,7 +73,7 @@ export const TakeBackProposal = Schema.Struct({
 
 export const ProposeTransfer = Tool.make("propose_transfer", {
   description:
-    "Prepare a payment to an @username or an address for the user to review on their device. It moves no money. Pass a memo only when the user typed it in ask_value.",
+    "Prepare a payment to an @username or an address for the user to review on their device. It moves no money. Pass a memo only when the user typed it in ask_memo for this same address.",
   parameters: Schema.Struct({
     recipient: Schema.String,
     asset: AssetParameter,
@@ -142,18 +143,24 @@ const memoOf = (text: string) =>
   Schema.decodeOption(PaymentMemo)({ type: "text", value: text });
 
 const typedMemo = Effect.fn("AgentTools.typedMemo")(function* (
+  to: CheckedRecipient,
   memo: string | undefined,
 ) {
   if (memo === undefined) return Option.none<PaymentMemo>();
 
   const inputs = yield* UserInputs;
 
-  if (!inputs.memos.includes(memo)) return yield* refused("memo_not_from_user");
+  if (
+    !Predicate.isTagged(to, "Address") ||
+    !(yield* inputs.takeMemo({ destination: to.value, value: memo }))
+  )
+    return yield* refused("memo_not_from_user");
 
-  return yield* Option.match(memoOf(memo), {
-    onNone: () => Effect.fail(refused("memo_not_allowed")),
-    onSome: (value) => Effect.succeed(Option.some(value)),
-  });
+  return Option.some(
+    yield* Effect.fromOption(memoOf(memo)).pipe(
+      Effect.mapError(() => refused("memo_invalid")),
+    ),
+  );
 });
 
 const recentEntries = (
@@ -186,7 +193,7 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
 
     if (Option.isNone(to)) return yield* refused("invalid_address");
 
-    const memo = yield* typedMemo(params.memo);
+    const memo = yield* typedMemo(to.value, params.memo);
 
     const step = yield* wallet
       .assess(

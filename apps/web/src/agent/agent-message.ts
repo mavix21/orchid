@@ -26,7 +26,11 @@ type AgentTools = {
     output: { choice: string };
   };
   ask_value: {
-    input: { field: "amount" | "memo" | "recipient"; question: string };
+    input: { field: "amount" | "recipient"; question: string };
+    output: { value: string };
+  };
+  ask_memo: {
+    input: { recipient: string; question: string };
     output: { value: string };
   };
   propose_transfer: {
@@ -68,6 +72,7 @@ const clientTools = new Set([
   "tool-choose_asset",
   "tool-choose_one",
   "tool-ask_value",
+  "tool-ask_memo",
 ]);
 
 const lastStepOf = (message: AgentMessage) =>

@@ -45,6 +45,8 @@ export const ana = new Profile({
 
 export const exchange = new ExternalRecipient({ address: addressOf() });
 
+export const otherExchange = new ExternalRecipient({ address: addressOf() });
+
 export const unheldAsset = Asset.make({
   id: Schema.decodeSync(Asset.fields.id)(`EURC:${addressOf()}`),
   code: Schema.decodeSync(Asset.fields.code)("EURC"),
@@ -118,6 +120,15 @@ const fakeWallet: AgentWallet = {
               }),
               memoRequired: false,
               exchange: Option.none(),
+            }),
+        ),
+        Match.tag(
+          "Address",
+          ({ value }) =>
+            new TransferAssessment({
+              recipient: new ExternalRecipient({ address: value }),
+              memoRequired: true,
+              exchange: Option.some("Binance"),
             }),
         ),
         Match.orElse(

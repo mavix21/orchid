@@ -38,6 +38,7 @@
   "agent_conversation_full": "This conversation can't continue. Reload the page to start a new one.",
   "agent_session_required": "Confirm it's you, then send your request again.",
   "agent_field_amount": "Amount",
-  "agent_field_memo": "Memo",
-  "agent_field_recipient": "Recipient"
+  "agent_field_recipient": "Recipient",
+  "agent_memo_for": "The memo for this address",
+  "agent_read_failed": "Your wallet could not be read for this answer."
 }

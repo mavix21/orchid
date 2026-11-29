@@ -38,6 +38,7 @@
   "agent_conversation_full": "Esta conversación no puede continuar. Recarga la página para empezar una nueva.",
   "agent_session_required": "Confirma que eres tú y vuelve a enviar tu solicitud.",
   "agent_field_amount": "Monto",
-  "agent_field_memo": "Memo",
-  "agent_field_recipient": "Destinatario"
+  "agent_field_recipient": "Destinatario",
+  "agent_memo_for": "El memo para esta dirección",
+  "agent_read_failed": "No se pudo leer tu billetera para esta respuesta."
 }

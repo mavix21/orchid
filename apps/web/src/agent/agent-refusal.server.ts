@@ -13,6 +13,7 @@ export const RefusalReason = Schema.Literals([
   "insufficient_balance",
   "memo_required",
   "memo_not_from_user",
+  "memo_invalid",
   "memo_not_allowed",
   "recipient_cannot_receive",
   "sender_busy",
