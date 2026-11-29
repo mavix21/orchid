@@ -125,7 +125,7 @@ it("stops a wallet's turns at the daily cap until the next day", async () => {
   ).toEqual(["RateLimited", "admitted", "admitted"]);
 });
 
-it("reserves a turn's ceiling, keeps what it spent plus a round when cut short, and stops every wallet once the day's budget is reserved", async () => {
+it("reserves a turn's ceiling, keeps what it spent plus a round when cut short or failed, and stops every wallet once the day's budget is reserved", async () => {
   const usage = new Response.Usage({
     inputTokens: { total: 1000 },
     outputTokens: { total: 100 },
@@ -158,6 +158,10 @@ it("reserves a turn's ceiling, keeps what it spent plus a round when cut short, 
 
         const afterCut = yield* reserved;
 
+        yield* turn((meter) => Effect.andThen(meter.failed, meter.completed));
+
+        const afterFailed = yield* reserved;
+
         yield* Database.use((db) =>
           db.execute(
             sql`update agent_spend set "reservedMicrodollars" = ${dailySpendMicrodollars - turnSpendCeiling + 1}`,
@@ -168,6 +172,7 @@ it("reserves a turn's ceiling, keeps what it spent plus a round when cut short, 
           during,
           afterFinished,
           afterCut,
+          afterFailed,
           exhausted: yield* admitted(addressOf()),
         };
       }),
@@ -176,6 +181,7 @@ it("reserves a turn's ceiling, keeps what it spent plus a round when cut short, 
     during: turnSpendCeiling,
     afterFinished: roundSpent,
     afterCut: roundSpent * 2 + roundSpendCeiling,
+    afterFailed: roundSpent * 3 + roundSpendCeiling * 2,
     exhausted: "SpendExhausted",
   });
 });

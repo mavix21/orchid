@@ -178,7 +178,7 @@ const withoutModel = Layer.effect(
   Effect.fail("no model"),
 );
 
-const answerWithoutModel = answeringWith(withoutModel, openGate);
+const answerWithoutModel = answeringWith(withoutModel, () => openGate());
 
 it("stops at the asset question until the user answers it", async () => {
   const { chunks } = runTurn(
@@ -271,7 +271,12 @@ it("tells the model which proposal the user cancelled", async () => {
   });
 });
 
-it.each([
+it.each<{
+  name: string;
+  history: ReadonlyArray<Turn>;
+  memo?: string;
+  expected: Outcome;
+}>([
   {
     name: "refuses a memo the user never typed",
     history: [asked("paga 1 USDC a Binance, memo 123")],
@@ -292,10 +297,28 @@ it.each([
     expected: { refused: "memo_not_from_user" },
   },
   {
-    name: "refuses a memo typed for another address",
+    name: "refuses a memo an earlier proposal already used",
     history: [
-      asked("paga 1 USDC a dos exchanges"),
-      typedMemos([otherExchange.address, "123"]),
+      asked("paga 1 USDC a Binance"),
+      typedMemos([exchange.address, "123"]),
+      {
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          {
+            type: "tool-propose_transfer",
+            toolCallId: "send-0",
+            state: "output-available",
+            input: {
+              recipient: exchange.address,
+              asset: baseAsset.id,
+              amount: "1",
+              memo: "123",
+            },
+            output: {},
+          },
+        ],
+      },
     ],
     expected: { refused: "memo_not_from_user" },
   },
@@ -540,7 +563,7 @@ it("tells the user the assistant is unavailable when the model cannot start", as
   expect(await answer.text()).toContain('"type":"error"');
 });
 
-const withSession = openGate;
+const withSession = () => openGate();
 
 const refusing = (failure: SessionFailure) => () =>
   Layer.effect(TurnGate, Effect.fail(failure));
@@ -635,6 +658,29 @@ it.each<{
   const answer = await answeringWith(withoutModel, bind)(request);
 
   expect(answer.status).toBe(status);
+});
+
+it("charges a turn whose model reports an error as cut short", async () => {
+  const metered: Array<string> = [];
+
+  const answer = await answeringWith(
+    Layer.effect(
+      LanguageModel.LanguageModel,
+      LanguageModel.make({
+        generateText: () => Effect.succeed([]),
+        streamText: () =>
+          Stream.make({ type: "error", error: { type: "overloaded_error" } }),
+      }),
+    ),
+    () =>
+      openGate({
+        failed: Effect.sync(() => metered.push("failed")),
+      }),
+  )(posted(turn([asked("¿cuánto tengo?")])));
+
+  await answer.text();
+
+  expect(metered).toEqual(["failed"]);
 });
 
 it.each([

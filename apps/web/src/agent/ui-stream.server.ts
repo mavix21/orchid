@@ -2,7 +2,9 @@ import type { UIMessageChunk } from "ai";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AiError from "effect/ai/AiError";
 import type * as Response from "effect/ai/Response";
@@ -67,6 +69,14 @@ const chunksOf = (part: Response.AnyPart): ReadonlyArray<UIMessageChunk> =>
     }),
   );
 
+const ProviderError = Schema.Struct({ type: Schema.String });
+
+const providerErrorCategoryOf = (part: Response.ErrorPart) =>
+  Option.match(Schema.decodeUnknownOption(ProviderError)(part.error), {
+    onNone: () => "Unexpected",
+    onSome: ({ type }) => type,
+  });
+
 const failureCategoryOf = <E>(cause: Cause.Cause<E>) => {
   if (Cause.hasInterruptsOnly(cause)) return "Interrupted";
 
@@ -81,6 +91,13 @@ const failureCategoryOf = <E>(cause: Cause.Cause<E>) => {
 
 export const uiChunks = <E, R>(parts: Stream.Stream<Response.AnyPart, E, R>) =>
   parts.pipe(
+    Stream.tap((part) =>
+      part.type === "error"
+        ? Effect.logError("Assistant model failed", {
+            category: providerErrorCategoryOf(part),
+          })
+        : Effect.void,
+    ),
     Stream.mapAccum(
       () => false,
       (stepOpen, part): readonly [boolean, ReadonlyArray<UIMessageChunk>] => {

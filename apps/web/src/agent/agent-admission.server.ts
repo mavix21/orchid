@@ -58,17 +58,19 @@ export class TurnMeter extends Context.Service<
   TurnMeter,
   {
     record(usage: Response.Usage): Effect.Effect<void>;
+    readonly failed: Effect.Effect<void>;
     readonly completed: Effect.Effect<void>;
   }
 >()("@web/agent/TurnMeter") {}
 
 interface Metered {
   readonly spent: number;
+  readonly failed: boolean;
   readonly completed: boolean;
 }
 
-const settledSpend = ({ spent, completed }: Metered) =>
-  completed ? spent : spent + roundSpendCeiling;
+const settledSpend = ({ spent, failed, completed }: Metered) =>
+  completed && !failed ? spent : spent + roundSpendCeiling;
 
 export class TurnGate extends Context.Service<
   TurnGate,
@@ -198,7 +200,11 @@ export class AgentAdmission extends Context.Service<
 
           return {
             day: day.value,
-            metered: yield* Ref.make<Metered>({ spent: 0, completed: false }),
+            metered: yield* Ref.make<Metered>({
+              spent: 0,
+              failed: false,
+              completed: false,
+            }),
           };
         }),
         ({ day, metered }) =>
@@ -233,6 +239,7 @@ export class AgentAdmission extends Context.Service<
               ...turn,
               spent: turn.spent + roundSpendOf(usage),
             })),
+          failed: Ref.update(metered, (turn) => ({ ...turn, failed: true })),
           completed: Ref.update(metered, (turn) => ({
             ...turn,
             completed: true,

@@ -153,7 +153,13 @@ export const answeringWith =
           const stream = yield* uiChunks(
             agentTurn(promptOf(chat)).pipe(
               Stream.tap((part) =>
-                part.type === "finish" ? meter.record(part.usage) : Effect.void,
+                Match.value(part).pipe(
+                  Match.when({ type: "finish" }, ({ usage }) =>
+                    meter.record(usage),
+                  ),
+                  Match.when({ type: "error" }, () => meter.failed),
+                  Match.orElse(() => Effect.void),
+                ),
               ),
               Stream.onEnd(meter.completed),
               Stream.provide(

@@ -38,6 +38,12 @@ const proposalTypes = [
   "tool-propose_take_back",
 ] as const;
 
+const walletReadTypes = [
+  "tool-wallet_overview",
+  "tool-recent_activity",
+  "tool-payment_links",
+] as const;
+
 type Answer = ChatAddToolOutputFunction<AgentMessage>;
 
 const riskText: Readonly<Record<RiskFlag, () => string>> = {
@@ -540,9 +546,14 @@ export function AgentToolPart({
       { type: Match.is(...proposalTypes), state: "output-error" },
       () => <p>{m.agent_proposal_refused()}</p>,
     ),
-    Match.when({ state: "output-error" }, () => (
-      <p className="text-body text-muted-foreground">{m.agent_read_failed()}</p>
-    )),
+    Match.when(
+      { type: Match.is(...walletReadTypes), state: "output-error" },
+      () => (
+        <p className="text-body text-muted-foreground">
+          {m.agent_read_failed()}
+        </p>
+      ),
+    ),
     Match.orElse(() => null),
   );
 }

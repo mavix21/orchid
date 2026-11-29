@@ -145,14 +145,16 @@ const fakeWallet: AgentWallet = {
 export const sessionWallet = (overrides: Partial<AgentWallet> = {}) =>
   Layer.succeed(SessionWallet, { ...fakeWallet, ...overrides });
 
-export const openGate = () =>
+export const openGate = (meter: Partial<TurnMeter["Service"]> = {}) =>
   Layer.succeed(TurnGate, {
     admit: () =>
       Effect.succeed(
         Context.make(SessionWallet, fakeWallet).pipe(
           Context.add(TurnMeter, {
             record: () => Effect.void,
+            failed: Effect.void,
             completed: Effect.void,
+            ...meter,
           }),
         ),
       ),
