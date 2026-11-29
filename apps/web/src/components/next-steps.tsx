@@ -5,10 +5,15 @@ import * as Option from "effect/Option";
 import { m } from "@/paraglide/messages";
 import { useSavedUsername } from "@/wallet/use-saved-username";
 
-export function GoHome() {
+export function GoHome({
+  variant = "default",
+}: {
+  variant?: "default" | "secondary";
+}) {
   return (
     <Button
       className="w-full"
+      variant={variant}
       nativeButton={false}
       render={<Link to="/home" data-testid="go-home" />}
     >
