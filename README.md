@@ -38,7 +38,7 @@ Orchid lets anyone send USDC as a link in a chat message. The person who opens i
 - **Receive in a local wallet.** On the same link, the recipient taps **Local wallet**, picks Yape (Peru), Pix (Brazil), Nequi (Colombia) or Mercado Pago (Mexico), enters a phone number, Pix key or email, reviews the local-currency quote and follows the payout to completion. _On testnet a simulated payout partner receives the funds and nobody is paid; live payouts need a licensed partner._
 - **Payment requests.** Share a public `/pay/<id>` link for an exact USDC amount and an optional note. Anyone can pay it with Orchid, creating an account on the spot or signing in to the one they have.
 - **Activity in plain language.** Every payment reads in plain language, such as "Paid your request" or "You took the money back". When someone opens a new wallet by claiming your link, your activity welcomes them: "@lucia joined Orchid with your link".
-- **Money that doesn't get lost.** Orchid checks every destination before you sign: an outside account that can't receive USDC yet is refused, with the option to send a link instead, and an account that publishes SEP-29 `memo_required` needs a memo. An Orchid user who can't hold the asset yet receives it as a claimable balance, which the sender can take back after seven days.
+- **Money that doesn't get lost.** Orchid checks every destination before you sign: an outside account that can't receive USDC yet is refused, with the option to send a link instead, and an account that publishes SEP-29 `config.memo_required` needs a memo. An Orchid user who can't hold the asset yet receives it as a claimable balance, which the sender can take back after seven days.
 
 ## How It Works
 
@@ -90,11 +90,11 @@ Orchid deploys no smart contract: payment links are native Stellar claimable bal
 | Clean up    | The reserve sponsor merges the spent link account back into itself.                                                                                                                                                                                                |
 | Reclaim     | The sender claims the balance back with `claimClaimableBalance`, with no waiting period.                                                                                                                                                                           |
 
-| Account                | Derived from                       | Role                                                                             |
-| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------- |
-| Link account           | The link code in the URL fragment  | The claimant that receives a link; opened and merged within its receive          |
-| Channel accounts       | The fee payer's key, eight of them | Transaction source for wallet openings and link receives, leased per draft       |
-| Sandbox payout partner | The fee payer's key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline |
+| Account                | Derived from                       | Role                                                                                                             |
+| ---------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Link account           | The link code in the URL fragment  | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
+| Channel accounts       | The fee payer's key, eight of them | Transaction source for wallet openings and link receives, leased per draft                                       |
+| Sandbox payout partner | The fee payer's key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
 
 ## Tech Stack
 
@@ -134,7 +134,7 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 
 - **The link code never reaches the server.** The link code lives only in the URL fragment and on the devices. Browser tests assert that no request and no stored value ever contains it.
 - **Passkeys inside chat apps.** The in-app browsers of WhatsApp, Instagram, Facebook and TikTok cannot use passkeys, which is exactly where links get opened. Orchid detects them and hands the user off to their own browser before any passkey prompt.
-- **Honest settlement on Stellar.** Deciding that a transaction expired is unsafe when an RPC node lags or no longer holds the history. Settlement only reports expiry when the node has caught up with the sender's account, still holds the history from when the transaction was drafted, and has closed a ledger after its time bounds.
+- **Honest settlement on Stellar.** Deciding that a transaction expired is unsafe when an RPC node lags or no longer holds the history. Settlement only reports expiry when the sender's account, read no earlier than the node's latest ledger, has not used the transaction's sequence number, the node still holds the history from when the transaction was drafted, and a ledger has closed after its time bounds.
 - **Deposits from anywhere.** USDC sent from an exchange or another wallet is read from the USDC contract's transfer events on Stellar RPC, with a stored cursor that survives restarts.
 - **Real end-to-end coverage.** The whole app runs in Playwright tests against Stellar testnet, including passkey enrollment, sending, payment requests and claiming a link.
 
