@@ -1,6 +1,4 @@
 import { expect, layer } from "@effect/vitest";
-import { Database } from "@workspace/db";
-import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -16,8 +14,6 @@ import {
   CredentialId,
   ReceiveLink,
 } from "../src/contract";
-import { agentTurnsPerDay } from "../src/policy";
-import { AgentWallets } from "../src/server/AgentWallets.server";
 import {
   ClientAddress,
   Principal,
@@ -67,7 +63,6 @@ const budget = (allowed: number) => {
   return Layer.succeed(RateLimits, {
     admitsPrincipal: spendFrom(),
     admitsClient: spendFrom(),
-    admitsAgentTurn: spendFrom(),
   });
 };
 
@@ -91,6 +86,9 @@ const fromClient = <A, E, R>(
 
 const speaksFor = (address: AccountAddress) =>
   Principal.use((principal) => principal.speaksFor(address));
+
+const recognises = (address: AccountAddress) =>
+  Principal.use((principal) => principal.recognises(address));
 
 const order = (wallet: AccountAddress, action: AssetOrder["action"]) =>
   new AssetOrder({
@@ -147,11 +145,16 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const own = randomAddress();
           const presented = yield* cookie(own);
 
-          const refusal = yield* Effect.flip(
-            atRequest(Option.fromNullishOr(presented), speaksFor(asking(own))),
-          );
+          const sent = Option.fromNullishOr(presented);
 
-          assertTagged(refusal, "SessionRequired");
+          assertTagged(
+            yield* Effect.flip(atRequest(sent, speaksFor(asking(own)))),
+            "SessionRequired",
+          );
+          assertTagged(
+            yield* Effect.flip(atRequest(sent, recognises(asking(own)))),
+            "SessionRequired",
+          );
         }),
     );
 
@@ -222,6 +225,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         const busyCookie = Option.some(yield* tokenFor(busy));
         const quietCookie = Option.some(yield* tokenFor(quiet));
 
+        yield* Effect.repeat(atRequest(busyCookie, recognises(busy), limits), {
+          times: 2,
+        });
         yield* atRequest(busyCookie, speaksFor(busy), limits);
         yield* atRequest(
           busyCookie,
@@ -246,38 +252,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         yield* atRequest(quietCookie, speaksFor(quiet), limits);
         yield* atRequest(quietCookie, speaksFor(quiet), limits);
       }),
-    );
-
-    it.effect(
-      "stops a wallet's agent turns at the daily cap until the next day",
-      () =>
-        Effect.gen(function* () {
-          const agents = yield* AgentWallets;
-          const busy = randomAddress();
-
-          yield* Effect.forEach(
-            Array.from({ length: agentTurnsPerDay }),
-            () => agents.admitTurn(busy),
-            { discard: true },
-          );
-
-          assertTagged(
-            yield* Effect.flip(agents.admitTurn(busy)),
-            "RateLimited",
-          );
-
-          yield* agents.admitTurn(randomAddress());
-
-          yield* Database.use((db) =>
-            db.execute(sql`update agent_turns set day = day - 1`),
-          );
-
-          yield* agents.admitTurn(busy);
-        }).pipe(
-          Effect.provide(
-            AgentWallets.layer.pipe(Layer.provide(RateLimits.unlimited)),
-          ),
-        ),
     );
 
     it.effect("meters public calls per client and skips unknown clients", () =>

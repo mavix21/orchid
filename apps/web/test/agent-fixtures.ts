@@ -23,6 +23,7 @@ import {
   baseAsset,
 } from "@workspace/wallet";
 import type { AgentWallet } from "@workspace/wallet/server";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,6 +32,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Response from "effect/ai/Response";
 
+import { TurnGate, TurnMeter } from "../src/agent/agent-admission.server";
 import { SessionWallet } from "../src/agent/session-wallet.server";
 
 const addressOf = () =>
@@ -153,6 +155,16 @@ const fakeWallet: AgentWallet = {
 
 export const sessionWallet = (overrides: Partial<AgentWallet> = {}) =>
   Layer.succeed(SessionWallet, { ...fakeWallet, ...overrides });
+
+export const openGate = () =>
+  Layer.succeed(TurnGate, {
+    admit: () =>
+      Effect.succeed(
+        Context.make(SessionWallet, fakeWallet).pipe(
+          Context.add(TurnMeter, { record: () => Effect.void }),
+        ),
+      ),
+  });
 
 export const finished = (
   reason: "tool-calls" | "stop" | "content-filter",

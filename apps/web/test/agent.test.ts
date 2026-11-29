@@ -17,6 +17,12 @@ import type * as Prompt from "effect/ai/Prompt";
 import type * as Response from "effect/ai/Response";
 import { expect, it } from "vitest";
 
+import {
+  HumanCheckRequired,
+  type SessionFailure,
+  SpendExhausted,
+  TurnGate,
+} from "../src/agent/agent-admission.server";
 import { agentTurn, answeringWith } from "../src/agent/agent.server";
 import { turnByteLimit, walletHeader } from "../src/agent/agent-turn";
 import { RecipientView } from "../src/agent/agent-read-tools.server";
@@ -34,7 +40,6 @@ import {
   typedMemosOf,
 } from "../src/agent/ui-history.server";
 import { uiChunks } from "../src/agent/ui-stream.server";
-import { SessionWallet } from "../src/agent/session-wallet.server";
 import { userInputsLayer } from "../src/agent/user-inputs.server";
 import {
   ana,
@@ -42,6 +47,7 @@ import {
   failedPayment,
   finished,
   holderAddress,
+  openGate,
   openLink,
   otherExchange,
   said,
@@ -167,10 +173,12 @@ const outcomeOf = (
         : [],
   );
 
-const answerWithoutModel = answeringWith(
-  Layer.effect(LanguageModel.LanguageModel, Effect.fail("no model")),
-  () => sessionWallet(),
+const withoutModel = Layer.effect(
+  LanguageModel.LanguageModel,
+  Effect.fail("no model"),
 );
+
+const answerWithoutModel = answeringWith(withoutModel, openGate);
 
 it("stops at the asset question until the user answers it", async () => {
   const { chunks } = runTurn(
@@ -532,15 +540,18 @@ it("tells the user the assistant is unavailable when the model cannot start", as
   expect(await answer.text()).toContain('"type":"error"');
 });
 
-const withSession = () => sessionWallet();
+const withSession = openGate;
 
-const refusing = (failure: SessionRequired | RateLimited) => () =>
-  Layer.effect(SessionWallet, Effect.fail(failure));
+const refusing = (failure: SessionFailure) => () =>
+  Layer.effect(TurnGate, Effect.fail(failure));
+
+const refusingTurn = (failure: SessionFailure) => () =>
+  Layer.succeed(TurnGate, { admit: () => Effect.fail(failure) });
 
 it.each<{
   name: string;
   request: Request;
-  bind: typeof withSession | ReturnType<typeof refusing>;
+  bind: () => Layer.Layer<TurnGate, SessionFailure>;
   status: number;
 }>([
   {
@@ -554,6 +565,18 @@ it.each<{
     request: posted(turn([asked("¿cuánto tengo?")])),
     bind: refusing(new RateLimited()),
     status: 429,
+  },
+  {
+    name: "asks for a human check before a wallet's first turn",
+    request: posted(turn([asked("¿cuánto tengo?")])),
+    bind: refusingTurn(new HumanCheckRequired()),
+    status: 403,
+  },
+  {
+    name: "stops the assistant once the day's spend is reserved",
+    request: posted(turn([asked("¿cuánto tengo?")])),
+    bind: refusingTurn(new SpendExhausted()),
+    status: 503,
   },
   {
     name: "refuses a request that names no wallet",
@@ -609,13 +632,34 @@ it.each<{
     status: 400,
   },
 ])("$name", async ({ request, bind, status }) => {
-  const answer = await answeringWith(
-    Layer.effect(LanguageModel.LanguageModel, Effect.fail("no model")),
-    bind,
-  )(request);
+  const answer = await answeringWith(withoutModel, bind)(request);
 
   expect(answer.status).toBe(status);
 });
+
+it.each([
+  { name: "a refusal", failing: Effect.fail(new RateLimited()), status: 429 },
+  { name: "a defect", failing: Effect.die("broken setup"), status: 500 },
+])(
+  "releases what a turn acquired when its setup ends in $name",
+  async ({ failing, status }) => {
+    const released: Array<string> = [];
+
+    const answer = await answeringWith(withoutModel, () =>
+      Layer.succeed(TurnGate, {
+        admit: () =>
+          Effect.addFinalizer(() =>
+            Effect.sync(() => released.push("reservation")),
+          ).pipe(Effect.andThen(failing)),
+      }),
+    )(posted(turn([asked("¿cuánto tengo?")])));
+
+    expect({ status: answer.status, released }).toEqual({
+      status,
+      released: ["reservation"],
+    });
+  },
+);
 
 it("tells the user when the model declines the request", async () => {
   const { chunks } = runTurn(
