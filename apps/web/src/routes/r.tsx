@@ -417,7 +417,10 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
             </BloomHero>
           </main>
           <BloomActions>
-            <GoHome />
+            <ResultLink link={<Link to="/send" />}>
+              {m.claim_send_some()}
+            </ResultLink>
+            <GoHome variant="secondary" />
             <ViewActivity />
           </BloomActions>
         </Screen>
