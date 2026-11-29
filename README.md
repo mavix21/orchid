@@ -1,92 +1,158 @@
-# Orchid
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/orchid-logo-dark.png" />
+    <img src="docs/assets/orchid-logo-light.png" alt="Orchid" height="44" />
+  </picture>
+</p>
 
-**Dollars that move by link.**
+<h3 align="center">Dollars that move by link.</h3>
 
-Orchid is a self-custodial dollar account for Latin America, starting in Peru. Send dollars as a link in WhatsApp, or ask to be paid with one, and the person on the other side needs nothing: no app, no wallet and no KYC to start. They take the money however they want: soles in Yape, any wallet or exchange, or their own Orchid account in one tap. Your keys never leave your phone, and Orchid never holds your money.
+<p align="center">
+  Self-custodial USDC wallet on Stellar testnet for Latin America, starting in Peru.<br />
+  English &amp; Spanish
+</p>
 
-**Try it:** [orchid-testnet.getorchid.workers.dev](https://orchid-testnet.getorchid.workers.dev) runs on Stellar testnet. Create an account with a passkey, with no app or seed phrase to start.
+<p align="center">
+  <a href="https://orchid-testnet.getorchid.workers.dev"><img src="https://img.shields.io/badge/live_demo-try_it_on_testnet-c11ca6?style=for-the-badge" alt="Live demo on Stellar testnet" /></a>
+</p>
 
-## One link, straight to Yape
+<p align="center">
+  <sub>Testnet USDC: <a href="https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"><code>USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5</code></a></sub>
+</p>
 
-> Rosa works in Madrid. She opens Orchid, types 50, taps **Crear link de pago** and sends it to her mother in Arequipa on WhatsApp.
->
-> Her mother taps the link, enters her phone number, sees "Recibirás S/ 187.40" and taps **Recibir en Yape**. Seconds later, the soles are in her Yape. Or she keeps the dollars in an Orchid account of her own, protected by her fingerprint.
->
-> No app to install, no crypto to understand. Until the link is claimed, the money is held by the network for the link, never by Orchid.
+<p align="center">
+  <img src="docs/assets/payment-link-offer.png" alt="Payment link offer showing 50 USDC from @rosa with Receive in Orchid, Local wallet and Another wallet options" width="195" />
+</p>
 
-## Why Orchid
+## The Problem
 
-- **Every link brings someone new.** Whoever receives a payment link can keep the dollars in an account of their own, created in one step with a passkey, with no phrase to write down and no fees to pay. Every payment grows Orchid.
-- **Get paid with a link.** Ask for an amount, share the link, and anyone can pay it, with or without Orchid. You see it paid in your activity.
-- **Your money, your keys.** A standard recovery phrase stays on your device, sealed at rest by a passkey (Face ID or fingerprint) that every payment asks for again. The passkey proves it's you but never shows the payment, so Orchid's review screen is what tells you what you sign, and while you approve, the phrase sits in the app's memory, where code running on your phone could read it and the browser cannot promise to wipe it. Export it anytime and open the same wallet in other apps. When an exchange is hacked, its customers lose their money; nobody can empty an Orchid account without its owner.
-- **Nothing to learn.** No gas, no networks, no trustlines. Orchid sponsors every account and pays every network fee.
-- **Money that doesn't get lost.** Orchid checks every destination before you sign: exchanges that need a memo, accounts that can't receive yet, deposit addresses on the wrong network. The sender can take back a link nobody claimed. Every payment has a status you can follow, in plain Spanish or English, and a link opens in its sender's language until the recipient picks their own.
+Roughly 4 in 10 adults in Peru have no account at a bank or mobile-money provider: account ownership was 59.3% in 2024 ([World Bank Global Findex](https://data.worldbank.org/indicator/FX.OWN.TOTL.ZS?locations=PE)). At the same time, Latin America and the Caribbean received $170 billion in personal remittances in 2025 ([World Bank](https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT?locations=ZJ)). Stablecoins could carry that money cheaply, but the bottleneck is the first payment: before receiving a single dollar, a newcomer must install a wallet, guard a secret phrase, share an address, hold XLM for fees and reserves and add a USDC trustline.
 
-## How it works
+## Our Solution
 
-| Layer                                     | What Orchid does                                                                                                                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Payment links**                         | The link carries a code after the `#` that the server never receives. The device derives the link's key from it; only that key can claim the funds the network holds, and the sender can take them back anytime.       |
-| **Payment requests**                      | A public link with who is asking, how much and why. It holds no secret, so any way to pay can settle it: Orchid today, other wallets later.                                                                            |
-| **The phone approves everything**         | Orchid's server drafts each transaction; the phone checks that it does exactly what the user asked (recipient, asset, amount, memo), shows it, and signs only after a fresh passkey check.                             |
-| **Payments behind one seam**              | The wallet domain talks to the network through one interface. Stellar is the first implementation: usernames, USDC payments in seconds, sponsored accounts and fee bumps. Other networks plug in behind the same seam. |
-| **Local money through licensed partners** | A licensed payment partner turns USDC into soles and pays out to Yape, Plin and banks over Peru's interoperable payment network. Until one is signed, testnet payouts go through a clearly marked simulation.          |
+Orchid lets anyone send USDC as a link in a chat message. The person who opens it needs nothing in advance: a self-custodial wallet secured by a passkey is created on the spot, with fees and reserves paid by Orchid. If they would rather have local money, the same link pays out to the local wallet they already use, such as Yape in Peru. Every payment becomes a way in for a new user.
 
-## Business model
+## Key Features
 
-Sending, receiving and asking to be paid are free; that is how Orchid spreads. Revenue comes from what people do with their dollars:
+- **Payment links that onboard.** A Stellar claimable balance holds the unclaimed funds, and the link code stays in the URL `#fragment`, so the server never sees it. A recipient with no wallet receives straight into a new passkey wallet, with network fees and reserves sponsored. The sender can take the money back at any time; whichever of claim or reclaim lands first wins.
+- **Receive in a local wallet.** On the same link, the recipient taps **Local wallet**, picks Yape (Peru), Pix (Brazil), Nequi (Colombia) or Mercado Pago (Mexico), enters a phone number, Pix key or email, reviews the local-currency quote and follows the payout to completion. _On testnet a simulated payout partner receives the funds and nobody is paid; live payouts need a licensed partner._
+- **Payment requests.** Share a public `/pay/<id>` link for an exact USDC amount and an optional note. Anyone can pay it with Orchid, creating an account on the spot or signing in to the one they have.
+- **Activity in plain language.** Every payment reads in plain language, such as "Paid your request" or "You took the money back". When someone opens a new wallet by claiming your link, your activity welcomes them: "@lucia joined Orchid with your link".
+- **Money that doesn't get lost.** Orchid checks every destination before you sign: an outside account that can't receive USDC yet is refused, with the option to send a link instead, and an account that publishes SEP-29 `memo_required` needs a memo. An Orchid user who can't hold the asset yet receives it as a claimable balance, which the sender can take back after seven days.
 
-- **Cash-out to Yape, Plin and banks:** a small spread over the partner's rate.
-- **Later, savings and investing:** a share of yield earned and a small fee per trade.
+## How It Works
+
+The wallet's design and the platform constraints it relies on are in [docs/architecture](docs/architecture/wallet-testnet/rationale.md).
+
+```mermaid
+sequenceDiagram
+    actor Sender
+    participant Orchid as Orchid server<br/>(reserve sponsor, fee payer)
+    participant Stellar as Stellar network
+    actor Recipient
+    participant Partner as Payout partner<br/>(simulated on testnet)
+
+    Sender->>Sender: Generate link code, derive link key
+    Orchid-->>Sender: Draft claimable balance for link key and sender (no link code sent)
+    Sender->>Orchid: Approval (passkey-unlocked signature)
+    Orchid->>Stellar: Sponsor reserve, fee-bump, submit create
+    Sender-->>Recipient: Share "https://…/r#link-code" in any chat
+    Recipient->>Recipient: Derive link key from the fragment
+    alt Receive in Orchid
+        Recipient->>Orchid: Create passkey wallet, approve receive with the link key
+        Orchid->>Stellar: Co-sign, fee-bump, submit claim and payment to the new wallet
+    else Receive in a local wallet
+        Recipient->>Orchid: Pick Yape, Pix, Nequi or Mercado Pago, accept quote, approve receive
+        Orchid->>Stellar: Co-sign, fee-bump, submit claim and payment to the partner's deposit address
+        Partner-->>Recipient: Pay the local-currency amount
+    else Sender takes it back
+        Sender->>Orchid: Approve reclaim
+        Orchid->>Stellar: Fee-bump, submit the sender's claim of the balance
+    end
+```
+
+- **Self-custody:** each wallet's signing key derives from a secret phrase that stays on the device. Orchid stores only a backup encrypted with the passkey's PRF output, so only that passkey can restore it.
+- **Sponsorship:** Orchid's reserve sponsor carries the reserves of every account, trustline and claimable balance it drafts, and its fee payer pays every network fee through fee bumps. Users never need XLM.
+- **Settlement:** the server concludes a payment only from Stellar RPC results, looking up both the fee-bump and the inner hash, and tells an expired transaction apart from one the RPC node cannot show yet.
+
+## On-chain
+
+Orchid deploys no smart contract: payment links are native Stellar claimable balances, drafted in [asset-envelopes.ts](packages/wallet/src/stellar/asset-envelopes.ts) and [link-receive.ts](packages/wallet/src/stellar/link-receive.ts). Everything below can be checked on Stellar testnet.
+
+| Item                     | Testnet address                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| USDC asset Orchid trusts | [`USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`](https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5) |
+
+| Transaction | What it does                                                                                                                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Create      | The sender moves the amount into a `createClaimableBalance` with two unconditional claimants, the link key and the sender, inside the reserve sponsor's sponsorship sandwich.                                                                                      |
+| Receive     | On a channel account, the reserve sponsor opens the link key's account with no balance; the link account adds a USDC trustline for the amount, claims the balance, pays it to the destination, removes the trustline and hands its signing to the reserve sponsor. |
+| Clean up    | The reserve sponsor merges the spent link account back into itself.                                                                                                                                                                                                |
+| Reclaim     | The sender claims the balance back with `claimClaimableBalance`, with no waiting period.                                                                                                                                                                           |
+
+| Account                | Derived from                       | Role                                                                             |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------- |
+| Link account           | The link code in the URL fragment  | The claimant that receives a link; opened and merged within its receive          |
+| Channel accounts       | The fee payer's key, eight of them | Transaction source for wallet openings and link receives, leased per draft       |
+| Sandbox payout partner | The fee payer's key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline |
+
+## Tech Stack
+
+| Layer    | Technologies                                                                             |
+| -------- | ---------------------------------------------------------------------------------------- |
+| On-chain | Stellar classic accounts, claimable balances, sponsored reserves, fee bumps, Circle USDC |
+| Network  | Stellar RPC, Stellar SDK                                                                 |
+| Identity | WebAuthn passkeys with the PRF extension, Cloudflare Turnstile                           |
+| App      | TanStack Start, React, Tailwind CSS, shadcn, Base UI, Paraglide (English and Spanish)    |
+| Backend  | Effect, Drizzle, Postgres, Cloudflare Workers, Hyperdrive, Queues, Cron Triggers         |
+| Tooling  | Bun, Turborepo, Oxlint, Oxfmt, Vitest, Playwright                                        |
+
+## Quickstart
+
+Prerequisites: Bun, Node.js 22.12+ and Docker running.
+
+1. **Set up:** `bun run setup`
+2. **Run:** `bun run dev`
+3. **Open:** [localhost:3000](http://localhost:3000)
+
+Setup installs dependencies, starts the local Postgres container `orchid-postgres` on port `55432`, applies migrations and configures the gitignored `apps/web/.dev.vars`. It is safe to rerun: it keeps existing values and reuses the main checkout's config in a worktree.
+
+Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. A testnet reset wipes these accounts; rerun setup to fund and open them again.
+
+### Browser tests
+
+With Docker installed:
+
+```sh
+bun run setup --e2e
+bun run --cwd apps/web test:e2e
+```
+
+Playwright runs against Chromium with a virtual passkey authenticator, Stellar testnet and a disposable Postgres container.
+
+## Challenges and Accomplishments
+
+- **The link code never reaches the server.** The link code lives only in the URL fragment and on the devices. Browser tests assert that no request and no stored value ever contains it.
+- **Passkeys inside chat apps.** The in-app browsers of WhatsApp, Instagram, Facebook and TikTok cannot use passkeys, which is exactly where links get opened. Orchid detects them and hands the user off to their own browser before any passkey prompt.
+- **Honest settlement on Stellar.** Deciding that a transaction expired is unsafe when an RPC node lags or no longer holds the history. Settlement only reports expiry when the node has caught up with the sender's account, still holds the history from when the transaction was drafted, and has closed a ledger after its time bounds.
+- **Deposits from anywhere.** USDC sent from an exchange or another wallet is read from the USDC contract's transfer events on Stellar RPC, with a stored cursor that survives restarts.
+- **Real end-to-end coverage.** The whole app runs in Playwright tests against Stellar testnet, including passkey enrollment, sending, payment requests and claiming a link.
 
 ## What's Next
 
-| Stage                       | Features                                                                                                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Live on Stellar testnet** | Permanent usernames, sponsored accounts, passkey backup and restore, USDC payments with exchange memos checked against the ledger, payment links, activity, deposits from outside Orchid, Spanish and English throughout |
-| **Next**                    | Payment requests, keeping a received link in your own account as the main path, simulated Yape payouts                                                                                                                   |
-| **Then**                    | Payouts to Yape and Plin through a licensed partner, payment requests paid from other wallets, savings, swaps and tokenized stocks                                                                                       |
+- [x] Passkey wallets with sponsored fees and reserves on Stellar testnet
+- [x] Payment links backed by Stellar claimable balances, with reclaim at any time
+- [x] Payment requests payable with Orchid
+- [x] Local wallet payouts through a simulated payout partner
+- [ ] Licensed payout partners, starting with Yape in Peru
+- [ ] Payment requests payable from other Stellar wallets
+- [ ] Savings, swaps and tokenized stocks
+- [ ] Mainnet launch
 
-## Built with
+## The Team
 
-Stellar (classic accounts, sponsored reserves, fee bumps, claimable balances), Circle USDC, passkeys (WebAuthn PRF), Cloudflare Workers and Hyperdrive, Neon Postgres, TanStack Start, React, Effect, Drizzle, Bun, Tailwind CSS, shadcn, Base UI.
+| Name             | Role                            | GitHub                                 |
+| ---------------- | ------------------------------- | -------------------------------------- |
+| Marcelo Vizcarra | Founder and Full-Stack Engineer | [@mavix21](https://github.com/mavix21) |
 
-## Run it locally
-
-Install Bun, Node 22.12 or newer and Docker Desktop, then run:
-
-```sh
-bun run setup
-bun run dev
-```
-
-Open http://localhost:3000.
-
-`bun run setup` is safe to repeat. It installs dependencies, creates or starts the `orchid-postgres` container on port 55432, applies the migrations and fills the gitignored `apps/web/.dev.vars`. Add `--e2e` (`bun run setup --e2e`) to also install Playwright's Chromium.
-
-Creating an account opens it on the network, which needs two funded testnet accounts: the reserve sponsor and the fee payer. Setup creates both, funds them with Friendbot and writes their secret keys to `.dev.vars` as `RESERVE_SPONSOR_SECRET` and `FEE_PAYER_SECRET`, printing only the public keys. The reserve sponsor then opens the eight channel accounts derived from the fee payer, which openings and link receives use as their transaction source. Testnet resets wipe all of these accounts; running setup again funds and opens them anew. It also writes a random `SESSION_SECRET` and Cloudflare's documented Turnstile test pair, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, which override the real site key in `apps/web/wrangler.jsonc` locally. Keys already in `.dev.vars` are kept. In a worktree, setup links the main checkout's `.dev.vars` instead of creating new accounts.
-
-A deploy with new keys, or after a testnet reset, needs its channels and the sandbox payout partner opened once: `RESERVE_SPONSOR_SECRET=… FEE_PAYER_SECRET=… bun run --cwd packages/wallet channels:open`. Deploys use the real Turnstile pair: the site key in `wrangler.jsonc` and the secret with `wrangler secret put TURNSTILE_SECRET_KEY`. `STELLAR_RPC_URL` and `PASSKEY_ORIGINS` (the comma-separated origins whose passkeys the server accepts) are also set in `apps/web/wrangler.jsonc`.
-
-`bun run --cwd apps/web test:e2e` builds the app, serves it with `vite preview`, and creates and restores real testnet wallets in Chromium with a virtual passkey (`bun run setup --e2e` once). It needs Docker. If `apps/web/.dev.vars` exists, the run uses its reserve sponsor and fee payer: the build copies them into the gitignored `apps/web/dist/server/.dev.vars`, which `vite preview` reads. Otherwise it creates a fresh pair, funds both with Friendbot, opens their channels and passes them only to the `vite preview` process as environment variables, so no key is written to disk. It never touches the database above: it starts a throwaway `orchid-e2e-database` container on port 55434, applies the migrations, points the preview server at it, and removes it when the run ends. Restart the development database with `docker start orchid-postgres`.
-
-Wrangler config supplies `nodejs_compat` and the local Docker connection string. `bun run dev` uses Docker even when Neon credentials exist in the root `.env.local`. Override the local connection string if needed:
-
-```sh
-export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://orchid:orchid-local@127.0.0.1:55432/orchid'
-bun run dev
-```
-
-Local Hyperdrive connects directly to Postgres without production pooling or caching. The configured Hyperdrive ID is used for the deployed Worker.
-
-To develop against Neon, `bunx neon checkout dev` selects the database branch and pulls its credentials into the gitignored root `.env.local`. `bun run db:migrate` applies wallet migrations through `DATABASE_URL_UNPOOLED`. `bun run --cwd apps/web dev:neon` uses that URL for its local Hyperdrive connection; an explicit `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` takes precedence.
-
-`packages/db` exports `Database` and `databaseLayer`; the web server builds the layer from `env.HYPERDRIVE` inside each request. Wallet tables and their Drizzle migrations live in `packages/wallet`; see the [wallet README](packages/wallet/README.md) for its behaviour, tests and the Hyperdrive caching prerequisite for deployment. The design rationale is in [docs/architecture/wallet-testnet](docs/architecture/wallet-testnet/rationale.md).
-
-## Team
-
-Marcelo Vizcarra · https://mavix.dev
-
-## License
-
-[Apache License 2.0](LICENSE)
+More at [mavix.dev](https://mavix.dev). Licensed under the [Apache License 2.0](LICENSE).
