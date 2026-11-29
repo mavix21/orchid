@@ -3,7 +3,6 @@ import {
   bigint,
   boolean,
   check,
-  date,
   index,
   integer,
   pgTable,
@@ -218,16 +217,6 @@ export const channelLeases = pgTable("channel_leases", {
   sequence: bigint({ mode: "bigint" }).notNull(),
   leasedUntil: timestamp({ withTimezone: true }).notNull(),
 });
-
-export const agentTurns = pgTable(
-  "agent_turns",
-  {
-    address: text().primaryKey(),
-    day: date({ mode: "string" }).notNull(),
-    turns: integer().notNull(),
-  },
-  (table) => [check("agent_turns_positive", sql`${table.turns} > 0`)],
-);
 
 export const paymentRequests = pgTable(
   "payment_requests",

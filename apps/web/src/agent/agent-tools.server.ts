@@ -1,4 +1,4 @@
-import { Asset } from "@workspace/wallet";
+import { Asset, DestinationAddress } from "@workspace/wallet";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -55,19 +55,34 @@ export const ChooseOne = Tool.make("choose_one", {
   execution: "client",
 });
 
+const TypedAnswer = Schema.Struct({
+  value: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(answerLimit),
+  ),
+});
+
 export const AskValue = Tool.make("ask_value", {
   description:
-    "Ask the user to type one missing value, such as an amount or the memo an exchange requires. Never fill it in yourself.",
+    "Ask the user to type one missing value, such as an amount or a recipient. Never fill it in yourself.",
   parameters: Schema.Struct({
-    field: Schema.Literals(["amount", "memo", "recipient"]),
+    field: Schema.Literals(["amount", "recipient"]),
     question: Question,
   }),
-  success: Schema.Struct({
-    value: Schema.String.check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(answerLimit),
-    ),
+  success: TypedAnswer,
+  execution: "client",
+});
+
+export const AskMemo = Tool.make("ask_memo", {
+  description:
+    "Ask the user to type the memo one exchange address requires. Ask once for each address that needs a memo. Never fill it in yourself.",
+  parameters: Schema.Struct({
+    recipient: DestinationAddress.annotate({
+      description: "The exchange address this memo is for",
+    }),
+    question: Question,
   }),
+  success: TypedAnswer,
   execution: "client",
 });
 
@@ -82,6 +97,7 @@ export const AgentToolkit = Toolkit.make(
   ChooseAsset,
   ChooseOne,
   AskValue,
+  AskMemo,
 );
 
 export const agentToolkitLayer = AgentToolkit.toLayer({

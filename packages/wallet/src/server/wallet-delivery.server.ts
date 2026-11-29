@@ -50,7 +50,7 @@ export const paymentLinkAssetRefusal = Effect.gen(function* () {
   const chain = yield* Chain;
 
   return Effect.fn("Wallet.paymentLinkAssetRefusal")(function* (
-    order: TransferTerms,
+    order: Pick<TransferTerms, "from" | "asset">,
     senderHoldings?: Holdings,
   ) {
     const { asset } = order;

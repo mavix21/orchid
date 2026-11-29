@@ -22,6 +22,7 @@ import { Switch } from "@workspace/ui/components/switch";
 
 import { FullValue } from "@/links/recovery";
 import { formattingLocale } from "@/locale/format";
+import { memoByteLimit, memoBytes } from "@/send/intent";
 import { m } from "@/paraglide/messages";
 import type {
   AgentMessage,
@@ -30,6 +31,18 @@ import type {
   RiskFlag,
 } from "./agent-message";
 import { answerLimit } from "./agent-turn";
+
+const proposalTypes = [
+  "tool-propose_transfer",
+  "tool-propose_payment_link",
+  "tool-propose_take_back",
+] as const;
+
+const walletReadTypes = [
+  "tool-wallet_overview",
+  "tool-recent_activity",
+  "tool-payment_links",
+] as const;
 
 type Answer = ChatAddToolOutputFunction<AgentMessage>;
 
@@ -182,9 +195,62 @@ const createdOn = (createdAt: string) =>
 
 const fieldLabel = {
   amount: m.agent_field_amount,
-  memo: m.agent_field_memo,
   recipient: m.agent_field_recipient,
 };
+
+function AnswerForm({
+  problem,
+  onSubmit,
+  children,
+}: {
+  problem: (value: string) => string | undefined;
+  onSubmit: (value: string) => void;
+  children: React.ReactNode;
+}) {
+  const [value, setValue] = useState("");
+  const [shown, setShown] = useState<string>();
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        const typed = value.trim();
+        const found = problem(typed);
+
+        setShown(found);
+
+        if (typed !== "" && found === undefined) onSubmit(typed);
+      }}
+    >
+      {children}
+      <div className="flex gap-2">
+        <Input
+          value={value}
+          maxLength={answerLimit}
+          aria-label={m.agent_answer_placeholder()}
+          aria-invalid={shown !== undefined}
+          placeholder={m.agent_answer_placeholder()}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <Button type="submit" size="sm">
+          {m.agent_answer_send()}
+        </Button>
+      </div>
+      {shown === undefined ? null : (
+        <p role="alert" className="text-body text-destructive">
+          {shown}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const noProblem = () => undefined;
+
+const memoProblem = (memo: string) =>
+  memoBytes(memo) > memoByteLimit ? m.send_memo_too_long() : undefined;
 
 function ValueQuestion({
   field,
@@ -195,34 +261,30 @@ function ValueQuestion({
   question: string;
   onSubmit: (value: string) => void;
 }) {
-  const [value, setValue] = useState("");
-
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-
-        if (value.trim() !== "") onSubmit(value.trim());
-      }}
-    >
+    <AnswerForm problem={noProblem} onSubmit={onSubmit}>
       <p className="text-caption text-muted-foreground">
         {fieldLabel[field]()}
       </p>
       <p>{question}</p>
-      <div className="flex gap-2">
-        <Input
-          value={value}
-          maxLength={answerLimit}
-          aria-label={m.agent_answer_placeholder()}
-          placeholder={m.agent_answer_placeholder()}
-          onChange={(event) => setValue(event.target.value)}
-        />
-        <Button type="submit" size="sm">
-          {m.agent_answer_send()}
-        </Button>
-      </div>
-    </form>
+    </AnswerForm>
+  );
+}
+
+function MemoQuestion({
+  recipient,
+  question,
+  onSubmit,
+}: {
+  recipient: string;
+  question: string;
+  onSubmit: (value: string) => void;
+}) {
+  return (
+    <AnswerForm problem={memoProblem} onSubmit={onSubmit}>
+      <Detail label={m.agent_memo_for()}>{recipient}</Detail>
+      <p>{question}</p>
+    </AnswerForm>
   );
 }
 
@@ -361,6 +423,24 @@ export function AgentToolPart({
       ),
     ),
     Match.when(
+      { type: "tool-ask_memo", state: "output-available" },
+      ({ output }) => (
+        <Chosen>{m.agent_answered({ value: output.value })}</Chosen>
+      ),
+    ),
+    Match.when(
+      { type: "tool-ask_memo", state: "input-available" },
+      ({ toolCallId, input }) => (
+        <MemoQuestion
+          recipient={input.recipient}
+          question={input.question}
+          onSubmit={(value) =>
+            void answer({ tool: "ask_memo", toolCallId, output: { value } })
+          }
+        />
+      ),
+    ),
+    Match.when(
       { type: "tool-propose_transfer", state: "output-available" },
       ({ toolCallId, output }) => (
         <Proposal
@@ -378,7 +458,7 @@ export function AgentToolPart({
                 to: "/send/$asset",
                 params: { asset: output.asset.id },
                 state: {
-                  proposedSend: {
+                  prefilledSend: {
                     destination: Match.value(output.recipient).pipe(
                       Match.withReturnType<"username" | "address">(),
                       Match.tag("Wallet", () => "username"),
@@ -426,7 +506,7 @@ export function AgentToolPart({
               to: "/send/$asset",
               params: { asset: output.asset.id },
               state: {
-                proposedSend: {
+                prefilledSend: {
                   destination: "link",
                   amount: output.amount,
                   saveOnDevice,
@@ -452,7 +532,7 @@ export function AgentToolPart({
             onReview: () =>
               void navigate({
                 to: "/links",
-                state: { proposedRecovery: output.link },
+                state: { takeBack: output.link },
               }),
           }}
         >
@@ -462,9 +542,18 @@ export function AgentToolPart({
         </Proposal>
       ),
     ),
-    Match.when({ state: "output-error" }, () => (
-      <p>{m.agent_proposal_refused()}</p>
-    )),
+    Match.when(
+      { type: Match.is(...proposalTypes), state: "output-error" },
+      () => <p>{m.agent_proposal_refused()}</p>,
+    ),
+    Match.when(
+      { type: Match.is(...walletReadTypes), state: "output-error" },
+      () => (
+        <p className="text-body text-muted-foreground">
+          {m.agent_read_failed()}
+        </p>
+      ),
+    ),
     Match.orElse(() => null),
   );
 }

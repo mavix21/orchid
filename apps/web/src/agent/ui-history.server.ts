@@ -1,3 +1,5 @@
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
 import {
@@ -10,9 +12,16 @@ import {
   PaymentLinks,
   RecentActivity,
   WalletOverview,
+  recipientOf,
 } from "./agent-read-tools.server";
-import { AskValue, ChooseAsset, ChooseOne } from "./agent-tools.server";
+import {
+  AskMemo,
+  AskValue,
+  ChooseAsset,
+  ChooseOne,
+} from "./agent-tools.server";
 import { requestLimit } from "./agent-turn";
+import { type TypedMemo, withoutSpent } from "./user-inputs.server";
 
 const historyLimit = 40;
 
@@ -33,9 +42,12 @@ const ToolCallId = Schema.String.check(
   Schema.isMaxLength(toolCallIdLimit),
 );
 
-const withinToolPart = Schema.makeFilter(
-  (json: Schema.Json) => JSON.stringify(json).length <= toolPartLimit,
-);
+const encoder = new TextEncoder();
+
+const fitsToolPart = (json: Schema.Json) =>
+  encoder.encode(JSON.stringify(json)).byteLength <= toolPartLimit;
+
+const withinToolPart = Schema.makeFilter(fitsToolPart);
 
 const BoundedJson = Schema.Json.check(withinToolPart);
 
@@ -99,9 +111,7 @@ const AssetAnswer = partOf(
   ChooseAsset.successSchema,
 ).check(
   Schema.makeFilter(
-    (part) =>
-      part.state !== "output-available" ||
-      JSON.stringify(part.output).length <= toolPartLimit,
+    (part) => part.state !== "output-available" || fitsToolPart(part.output),
   ),
 );
 
@@ -117,12 +127,18 @@ const ChoiceAnswer = partOf(
   ),
 );
 
-const valueAnswerType = `tool-${AskValue.name}` as const;
-
 const ValueAnswer = partOf(
-  Schema.Literal(valueAnswerType),
+  Schema.Literal(`tool-${AskValue.name}`),
   AskValue.parametersSchema,
   AskValue.successSchema,
+);
+
+const memoAnswerType = `tool-${AskMemo.name}` as const;
+
+const MemoAnswer = partOf(
+  Schema.Literal(memoAnswerType),
+  AskMemo.parametersSchema,
+  AskMemo.successSchema,
 );
 
 const AssistantPart = Schema.Union([
@@ -132,6 +148,7 @@ const AssistantPart = Schema.Union([
   AssetAnswer,
   ChoiceAnswer,
   ValueAnswer,
+  MemoAnswer,
 ]);
 
 type AssistantPart = typeof AssistantPart.Type;
@@ -289,17 +306,58 @@ export const promptOf = (request: ChatRequest) =>
     ),
   );
 
-export const typedMemosOf = (request: ChatRequest) =>
-  request.messages
+const decodeTransferInput = Schema.decodeUnknownOption(
+  ProposeTransfer.parametersSchema,
+);
+
+const transferType = `tool-${ProposeTransfer.name}` as const;
+
+const memoAnswerOf = (part: AssistantPart): ReadonlyArray<TypedMemo> =>
+  part.type === memoAnswerType && part.state === "output-available"
+    ? [{ destination: part.input.recipient, value: part.output.value }]
+    : [];
+
+const spentMemoOf = (
+  part: AssistantPart,
+  dropped: DroppedProposals,
+): ReadonlyArray<TypedMemo> => {
+  if (
+    part.type !== transferType ||
+    part.state !== "output-available" ||
+    Object.hasOwn(dropped, part.toolCallId)
+  )
+    return [];
+
+  return Option.match(
+    decodeTransferInput(part.input).pipe(
+      Option.flatMap(({ recipient, memo }) =>
+        Option.all({
+          to: recipientOf(recipient),
+          value: Option.fromUndefinedOr(memo),
+        }),
+      ),
+    ),
+    {
+      onNone: () => [],
+      onSome: ({ to, value }) =>
+        Predicate.isTagged(to, "Address")
+          ? [{ destination: to.value, value }]
+          : [],
+    },
+  );
+};
+
+export const typedMemosOf = (request: ChatRequest) => {
+  const answered = request.messages
     .slice(request.messages.map((turn) => turn.role).lastIndexOf("user") + 1)
-    .flatMap((turn) =>
-      turn.role === "user"
-        ? []
-        : turn.parts.flatMap((part) =>
-            part.type === valueAnswerType &&
-            part.state === "output-available" &&
-            part.input.field === "memo"
-              ? [part.output.value]
-              : [],
-          ),
-    );
+    .flatMap((turn) => (turn.role === "assistant" ? [turn] : []));
+
+  return withoutSpent(
+    answered.flatMap((turn) => turn.parts.flatMap(memoAnswerOf)),
+    answered.flatMap((turn) =>
+      turn.parts.flatMap((part) =>
+        spentMemoOf(part, turn.metadata?.dropped ?? {}),
+      ),
+    ),
+  );
+};

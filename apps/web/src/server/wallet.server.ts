@@ -8,7 +8,6 @@ import {
 import { databaseLayer } from "@workspace/db";
 import { type AccountAddress, ServerFailure } from "@workspace/wallet";
 import {
-  AgentWallets,
   ClientAddress,
   PaymentRequests,
   PayoutPartner,
@@ -30,11 +29,10 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { SessionWallet } from "../agent/session-wallet.server";
 import { rateLimitsLayer } from "./rate-limits.server";
 import { workQueueLayer } from "./work-queue.server";
 
-const walletSettingsLayer = Layer.suspend(() =>
+export const walletSettingsLayer = Layer.suspend(() =>
   Layer.succeed(WalletSettings, {
     rpcUrl: env.STELLAR_RPC_URL,
     reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
@@ -60,13 +58,14 @@ const requestRateLimitsLayer = Layer.suspend(() =>
   rateLimitsLayer({
     principal: env.WALLET_RATE_LIMITER,
     client: env.PUBLIC_RATE_LIMITER,
-    agent: env.AGENT_RATE_LIMITER,
   }),
 );
 
-const requestDatabaseLayer = Layer.suspend(() => databaseLayer(env.HYPERDRIVE));
+export const requestDatabaseLayer = Layer.suspend(() =>
+  databaseLayer(env.HYPERDRIVE),
+);
 
-const requestWalletLayer = Layer.suspend(() =>
+export const requestWalletLayer = Layer.suspend(() =>
   Wallet.layer.pipe(
     Layer.provide(payoutPartnerLayer),
     Layer.provide(walletSettingsLayer),
@@ -111,6 +110,19 @@ const sessionCookieFor = (url: URL) =>
   url.protocol === "https:"
     ? ({ name: "__Host-orchid-session", secure: true } as const)
     : ({ name: "orchid-session", secure: false } as const);
+
+export const requestSessionLayer = Layer.suspend(() =>
+  Layer.mergeAll(
+    Layer.succeed(
+      SessionCookie,
+      Option.fromNullishOr(getCookie(sessionCookieFor(getRequestUrl()).name)),
+    ),
+    Layer.succeed(
+      ClientAddress,
+      Option.fromNullishOr(getRequestHeader("cf-connecting-ip")),
+    ),
+  ),
+);
 
 const grantCookie = (grant: SessionGrant, now: number) => {
   const { name, secure } = sessionCookieFor(getRequestUrl());
@@ -195,43 +207,10 @@ export const publicly = <A, E, R>(program: Effect.Effect<A, E, R>) =>
     Effect.andThen(program),
   );
 
-export const agentWalletLayer = (address: AccountAddress) =>
-  Layer.effect(
-    SessionWallet,
-    Effect.gen(function* () {
-      const agents = yield* AgentWallets;
+export const grantIssuedSession = Effect.gen(function* () {
+  const grant = yield* Principal.use((principal) => principal.issued);
+  const now = yield* Clock.currentTimeMillis;
 
-      yield* speakingFor(address, agents.admitTurn(address));
-
-      const grant = yield* Principal.use((principal) => principal.issued);
-      const now = yield* Clock.currentTimeMillis;
-
-      if (Option.isSome(grant))
-        yield* Effect.sync(() => grantCookie(grant.value, now));
-
-      return agents.bind(address);
-    }),
-  ).pipe(
-    Layer.provide(
-      AgentWallets.layer.pipe(
-        Layer.provide(requestRateLimitsLayer),
-        Layer.provide(requestDatabaseLayer),
-      ),
-    ),
-    Layer.provide(requestWalletLayer),
-    Layer.provide(
-      Layer.succeed(
-        SessionCookie,
-        Option.fromNullishOr(getCookie(sessionCookieFor(getRequestUrl()).name)),
-      ),
-    ),
-    Layer.provide(
-      Layer.succeed(
-        ClientAddress,
-        Option.fromNullishOr(getRequestHeader("cf-connecting-ip")),
-      ),
-    ),
-    Layer.catchCause((cause) =>
-      Layer.effect(SessionWallet, concealFailure(cause)),
-    ),
-  );
+  if (Option.isSome(grant))
+    yield* Effect.sync(() => grantCookie(grant.value, now));
+});

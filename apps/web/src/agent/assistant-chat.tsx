@@ -6,6 +6,7 @@ import { type Holding, baseAsset } from "@workspace/wallet";
 import * as Match from "effect/Match";
 
 import { Screen } from "@/components/screen";
+import { HumanCheckWidget } from "@/wallet/human-check-widget";
 import { m } from "@/paraglide/messages";
 import type { AgentMessage, AgentPart, DroppedProposal } from "./agent-message";
 import { AgentToolPart } from "./agent-parts";
@@ -28,6 +29,7 @@ const droppedText: Readonly<Record<DroppedProposal, () => string>> = {
 const failureText = (error: Error) =>
   Match.value(refusalStatusOf(error)).pipe(
     Match.when(401, () => m.agent_session_required()),
+    Match.when(403, () => m.human_check_refused()),
     Match.when(400, () => m.agent_conversation_full()),
     Match.when(413, () => m.agent_conversation_full()),
     Match.when(429, () => m.agent_rate_limited()),
@@ -135,6 +137,7 @@ export function AssistantChat({ holding }: { holding: Holding }) {
         ))}
         {error === undefined ? null : <p role="alert">{failureText(error)}</p>}
       </main>
+      <HumanCheckWidget quiet />
       <form className="flex gap-2 px-5 pb-30 md:pb-16" onSubmit={send}>
         <Input
           ref={request}

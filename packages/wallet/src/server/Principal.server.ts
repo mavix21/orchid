@@ -46,6 +46,7 @@ export class Principal extends Context.Service<
       address: AccountAddress,
       credentialId: CredentialId,
     ): Effect.Effect<void>;
+    recognises(address: AccountAddress): Effect.Effect<void, SessionRequired>;
     speaksFor(
       address: AccountAddress,
     ): Effect.Effect<void, SessionRequired | RateLimited>;
@@ -181,6 +182,7 @@ export class Principal extends Context.Service<
 
       return Principal.of({
         grant,
+        recognises,
         speaksFor,
         admitsDrafting,
         admitsPublicCall,

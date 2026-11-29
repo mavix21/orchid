@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { ChevronLeftIcon } from "lucide-react";
 import {
   Link,
@@ -29,7 +29,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { proposedRecoveryOf } from "@/agent/proposal-handoff";
+import { takeBackOf } from "@/links/take-back-handoff";
 import { formattingLocale } from "@/locale/format";
 import {
   Screen,
@@ -215,17 +215,23 @@ function PaymentLinks() {
   const { started, begin, confirm, reset } = useRecovery();
   const sharing = useLinkReveal();
 
-  const recoverProposed = useEffectEvent(() => {
-    if (!Predicate.isTagged(links, "ListedPaymentLinks")) return;
+  const handedOver = useRef(false);
 
-    const proposed = links.links.find((link) =>
-      Option.contains(proposedRecoveryOf(state), link.unclaimedFunds),
+  const takeBackHandedOver = useEffectEvent(() => {
+    if (handedOver.current || !Predicate.isTagged(links, "ListedPaymentLinks"))
+      return;
+
+    const target = links.links.find((link) =>
+      Option.contains(takeBackOf(state), link.unclaimedFunds),
     );
 
-    if (proposed !== undefined) begin(proposed, createdOn(proposed, false));
+    if (target === undefined) return;
+
+    begin(target, createdOn(target, false));
+    handedOver.current = true;
   });
 
-  useEffect(recoverProposed, []);
+  useEffect(takeBackHandedOver, [links]);
 
   if (Option.isSome(started))
     return (

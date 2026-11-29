@@ -21,6 +21,8 @@ import {
   AccountAddress,
   SigningRequest,
   AssessmentStep,
+  type PaymentLinkAssessmentStep,
+  PaymentLinkFunding,
   CheckedRecipient,
   RecipientStep,
   AssetBusy,
@@ -88,6 +90,10 @@ export class Wallet extends Context.Service<
       address: AccountAddress,
       intent: TransferIntent,
     ): Effect.Effect<AssessmentStep, ServerFailure>;
+    assessPaymentLink(
+      address: AccountAddress,
+      funding: PaymentLinkFunding,
+    ): Effect.Effect<PaymentLinkAssessmentStep, ServerFailure>;
     checkRecipient(
       to: CheckedRecipient,
     ): Effect.Effect<RecipientStep, ServerFailure>;
@@ -470,6 +476,8 @@ export class Wallet extends Context.Service<
         beginSession: (assertion) => wrap(backup.beginSession(assertion)),
         assess: (address, intent) =>
           wrap(check.assess({ from: address, ...intent })),
+        assessPaymentLink: (address, funding) =>
+          wrap(check.assessPaymentLink(address, funding)),
         checkRecipient: (to) => wrap(check.checkRecipient(to)),
         sweep: wrap(sweep),
         ingestDeposits: wrap(ingest()),
