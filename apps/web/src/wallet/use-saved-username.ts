@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { deviceMayHoldWallet } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
 import { walletEffects } from "@/wallet";
+import { mayHoldWallet } from "@/wallet/device-presence";
 
 type SavedUsername = {
   readonly read: boolean;
   readonly username: Option.Option<string>;
 };
 
-const savedUsername = Effect.promise(deviceMayHoldWallet).pipe(
+const savedUsername = Effect.promise(mayHoldWallet).pipe(
   Effect.flatMap((mayHold) =>
     mayHold
       ? walletEffects

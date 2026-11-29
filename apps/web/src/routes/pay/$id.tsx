@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, startTransition, useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
@@ -103,7 +103,7 @@ const payRequest = deferred(() =>
   import("@/requests/pay-request").then(({ PayRequest }) => PayRequest),
 );
 
-const PayRequest = payRequest.Component;
+const PayRequest = payRequest.Suspending;
 
 export const Route = createFileRoute("/pay/$id")({
   ssr: "data-only",
@@ -121,6 +121,14 @@ export const Route = createFileRoute("/pay/$id")({
 });
 
 function PaymentRequestPage() {
+  return (
+    <Suspense fallback={null}>
+      <PaymentRequest />
+    </Suspense>
+  );
+}
+
+function PaymentRequest() {
   const answer = decodeAnswer(Route.useLoaderData());
   const [paying, setPaying] = useState(false);
 
@@ -153,7 +161,10 @@ function PaymentRequestPage() {
                 {m.payment_request_status_open()}
               </Badge>,
             )}
-            <PayAction request={request} onPay={() => setPaying(true)} />
+            <PayAction
+              request={request}
+              onPay={() => startTransition(() => setPaying(true))}
+            />
           </>
         ),
         PaymentRequestPaid: (request) => (

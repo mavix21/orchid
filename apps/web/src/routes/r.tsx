@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  startTransition,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { BanknoteIcon, WalletIcon } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
@@ -67,13 +74,13 @@ const sessionConfirmation = deferred(() =>
   ),
 );
 
-const ExternalClaimFlow = externalClaimFlow.Component;
-const PayoutFlow = payoutFlow.Component;
-const EnrollmentFlow = enrollmentFlow.Component;
-const SessionConfirmation = sessionConfirmation.Component;
+const ExternalClaimFlow = externalClaimFlow.Suspending;
+const PayoutFlow = payoutFlow.Suspending;
+const EnrollmentFlow = enrollmentFlow.Suspending;
+const SessionConfirmation = sessionConfirmation.Suspending;
 
 const preloadReceiveFlows = () =>
-  Promise.all([
+  Promise.allSettled([
     externalClaimFlow.preload(),
     payoutFlow.preload(),
     enrollmentFlow.preload(),
@@ -169,14 +176,20 @@ function PaymentLinkPage() {
         </LinkResultScreen>
       </Screen>
     ),
-    onSome: (valid) => <ReceiveLink key={valid.code} opened={valid} />,
+    onSome: (valid) => (
+      <Suspense fallback={null}>
+        <ReceiveLink key={valid.code} opened={valid} />
+      </Suspense>
+    ),
   });
 }
 
 function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
   const { walletClient } = Route.useRouteContext();
   const task = useWalletTask();
-  const [step, setStep] = useState<ReceiveStep>(ReceiveStep.Reading());
+  const [step, showStep] = useState<ReceiveStep>(ReceiveStep.Reading());
+
+  const setStep = (next: ReceiveStep) => startTransition(() => showStep(next));
   const { code } = opened;
 
   const read = () => {

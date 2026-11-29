@@ -1,7 +1,8 @@
-import { type ComponentType, Suspense, createElement, lazy } from "react";
+import { type ComponentType, Suspense, createElement, use } from "react";
 
 export interface Deferred<P extends object> {
   readonly Component: ComponentType<P>;
+  readonly Suspending: ComponentType<P>;
   readonly preload: () => Promise<ComponentType<P>>;
 }
 
@@ -30,15 +31,17 @@ export function deferred<P extends object>(
     return attempt;
   };
 
-  const Lazy = lazy(() =>
-    preload().then((component) => ({ default: component })),
-  );
-
-  function Component(props: P) {
-    return loaded
-      ? createElement(loaded, props)
-      : createElement(Suspense, { fallback: null }, createElement(Lazy, props));
+  function Suspending(props: P) {
+    return createElement(loaded ?? use(preload()), props);
   }
 
-  return { Component, preload };
+  function Component(props: P) {
+    return createElement(
+      Suspense,
+      { fallback: null },
+      createElement(Suspending, props),
+    );
+  }
+
+  return { Component, Suspending, preload };
 }

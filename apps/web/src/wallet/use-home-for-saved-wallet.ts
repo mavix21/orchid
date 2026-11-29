@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
-import { deviceMayHoldWallet } from "@workspace/wallet";
 import * as Predicate from "effect/Predicate";
+
+import { mayHoldWallet } from "./device-presence";
 
 export function useHomeForSavedWallet() {
   const navigate = useNavigate();
@@ -10,7 +11,7 @@ export function useHomeForSavedWallet() {
   useEffect(() => {
     let current = true;
 
-    void deviceMayHoldWallet().then(async (mayHold) => {
+    void mayHoldWallet().then(async (mayHold) => {
       if (!mayHold) return;
 
       const saved = await walletClient.saved();
