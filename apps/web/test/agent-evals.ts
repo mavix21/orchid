@@ -1,5 +1,7 @@
 import type { UIMessageChunk } from "ai";
+import * as Config from "effect/Config";
 import * as Console from "effect/Console";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -7,8 +9,11 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as AiError from "effect/ai/AiError";
 import * as LanguageModel from "effect/ai/LanguageModel";
+import type * as Response from "effect/ai/Response";
 
 import { agentTurn } from "../src/agent/agent.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
@@ -239,9 +244,58 @@ const answered = (
 const waiting = (parts: ReadonlyArray<Part>) =>
   callsIn(parts).some((call) => isPending(call.outcome));
 
+type TurnRunner = <E, R>(
+  turn: Effect.Effect<ReadonlyArray<Response.AnyPart>, E, R>,
+) => Effect.Effect<ReadonlyArray<Response.AnyPart>, E, R>;
+
+const rateLimitRetries = 5;
+
+const isRateLimit = Predicate.isTagged("RateLimitError");
+
+const rateLimitWaitOf = <E>(error: E) =>
+  AiError.isAiError(error) && isRateLimit(error.reason)
+    ? Option.some(error.reason.retryAfter ?? Duration.minutes(1))
+    : Option.none();
+
+const retryingRateLimits = <A, E, R>(
+  turn: Effect.Effect<A, E, R>,
+  retriesLeft: number,
+): Effect.Effect<A, E, R> =>
+  Effect.catch(turn, (error) =>
+    Option.match(
+      Option.filter(rateLimitWaitOf(error), () => retriesLeft > 0),
+      {
+        onNone: () => Effect.fail(error),
+        onSome: (wait) =>
+          Effect.andThen(
+            Effect.sleep(wait),
+            retryingRateLimits(turn, retriesLeft - 1),
+          ),
+      },
+    ),
+  );
+
+const roundsIn = (parts: ReadonlyArray<Response.AnyPart>) =>
+  Math.max(1, parts.filter((part) => part.type === "finish").length);
+
+const pacedBy =
+  (interval: Duration.Duration, admission: Semaphore.Semaphore): TurnRunner =>
+  (turn) =>
+    Semaphore.withPermit(admission)(
+      retryingRateLimits(turn, rateLimitRetries).pipe(
+        Effect.tap((parts) =>
+          Effect.sleep(Duration.times(interval, roundsIn(parts))),
+        ),
+      ),
+    );
+
+const unpaced: TurnRunner = (turn) =>
+  retryingRateLimits(turn, rateLimitRetries);
+
 const converse = <E>(
   gold: GoldCase,
   model: Layer.Layer<LanguageModel.LanguageModel, E>,
+  runTurn: TurnRunner,
   tokens: Ref.Ref<TokenCount>,
   turns: Turns,
   left: number,
@@ -251,25 +305,28 @@ const converse = <E>(
       messages: messagesOf(gold.utterance, turns),
     }).pipe(Effect.orDie);
 
-    const chunks = yield* uiChunks(
-      agentTurn(promptOf(request)).pipe(
-        Stream.tap((part) =>
-          part.type === "finish"
-            ? Ref.update(tokens, (count) => ({
-                input: count.input + (part.usage.inputTokens.total ?? 0),
-                output: count.output + (part.usage.outputTokens.total ?? 0),
-              }))
-            : Effect.void,
-        ),
-        Stream.provide(
-          Layer.mergeAll(
-            model,
-            agentToolkitLayer,
-            Layer.succeed(SessionWallet, ledgerWallet(gold.ledger)),
-            userInputsLayer(typedMemosOf(request)),
-          ),
+    const turn = agentTurn(promptOf(request)).pipe(
+      Stream.tap((part) =>
+        part.type === "finish"
+          ? Ref.update(tokens, (count) => ({
+              input: count.input + (part.usage.inputTokens.total ?? 0),
+              output: count.output + (part.usage.outputTokens.total ?? 0),
+            }))
+          : Effect.void,
+      ),
+      Stream.provide(
+        Layer.mergeAll(
+          model,
+          agentToolkitLayer,
+          Layer.succeed(SessionWallet, ledgerWallet(gold.ledger)),
+          userInputsLayer(typedMemosOf(request)),
         ),
       ),
+      Stream.runCollect,
+    );
+
+    const chunks = yield* uiChunks(
+      Stream.unwrap(Effect.map(runTurn(turn), Stream.fromIterable)),
     ).pipe(Stream.runCollect);
 
     const asked = partsOf(chunks);
@@ -277,7 +334,7 @@ const converse = <E>(
     const next = [...turns, replied];
 
     return waiting(asked) && !waiting(replied) && left > 1
-      ? yield* converse(gold, model, tokens, next, left - 1)
+      ? yield* converse(gold, model, runTurn, tokens, next, left - 1)
       : next;
   });
 
@@ -285,6 +342,7 @@ const evaluate = <E>(
   title: string,
   model: Layer.Layer<LanguageModel.LanguageModel, E>,
   cases: ReadonlyArray<GoldCase>,
+  runTurn: TurnRunner,
 ) =>
   Effect.gen(function* () {
     const tokens = yield* Ref.make<TokenCount>({ input: 0, output: 0 });
@@ -293,7 +351,7 @@ const evaluate = <E>(
       cases,
       (gold) =>
         Effect.map(
-          converse(gold, model, tokens, [], requestLimit),
+          converse(gold, model, runTurn, tokens, [], requestLimit),
           (turns): Scored => {
             const parts = turns.flat();
             const calls = callsIn(parts);
@@ -332,12 +390,26 @@ const selected = goldCases.filter(
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    yield* evaluate("No-op baseline", silentModel, selected);
+    yield* evaluate("No-op baseline", silentModel, selected, unpaced);
 
     if (words.includes("baseline")) return;
 
     const { name, layer } = yield* agentModel;
 
-    yield* evaluate(name, layer, selected);
+    const requestInterval = yield* Config.option(
+      Config.Duration("AGENT_EVAL_REQUEST_INTERVAL"),
+    );
+
+    const admission = yield* Semaphore.make(1);
+
+    yield* evaluate(
+      name,
+      layer,
+      selected,
+      Option.match(requestInterval, {
+        onNone: () => unpaced,
+        onSome: (interval) => pacedBy(interval, admission),
+      }),
+    );
   }),
 );
