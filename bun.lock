@@ -28,6 +28,7 @@
         "@ai-sdk/react": "4.0.188",
         "@base-ui/react": "^1.9.0",
         "@effect/ai-anthropic": "4.1.5",
+        "@effect/ai-openai-compat": "4.1.5",
         "@tailwindcss/vite": "^4",
         "@tanstack/react-devtools": "latest",
         "@tanstack/react-router": "latest",
@@ -250,6 +251,8 @@
     "@dotenvx/primitives": ["@dotenvx/primitives@0.8.0", "", {}, "sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg=="],
 
     "@effect/ai-anthropic": ["@effect/ai-anthropic@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5" } }, "sha512-rLqL6hm/8J/CXJDNYhbF9g+isyZjiRNtiekL7iUxwflaEGLclXTP31/RxQwEzb6ihGeMMYmJz3yt6+besNaUzg=="],
+
+    "@effect/ai-openai-compat": ["@effect/ai-openai-compat@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5" } }, "sha512-FxPZzJTF5e6OxozN7s2BLrUJVpp8hZFmPEjtxV9W/VNMkcqC+9ortfZlAU8PLeuaPQwC1+tAN0fH5eB8kl1oZw=="],
 
     "@effect/sql-pg": ["@effect/sql-pg@4.1.5", "", { "peerDependencies": { "effect": "^4.1.5" } }, "sha512-Fs/5EmXykN4vKzWES54aRSLts0jBiQn65Y2jnGq//IX8Qj2McB7+WGYwaGNwxXUq4mXvagGWZPNMO0GefwDpQw=="],
 

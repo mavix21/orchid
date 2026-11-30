@@ -119,6 +119,13 @@ Setup installs dependencies, starts the local Postgres container `orchid-postgre
 
 Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. A testnet reset wipes these accounts; rerun setup to fund and open them again.
 
+### Payments assistant
+
+The assistant needs one model provider key in `apps/web/.dev.vars`, or as a Worker secret when deployed:
+
+- `ANTHROPIC_API_KEY` runs Claude through Anthropic directly and takes precedence when set.
+- `AI_GATEWAY_API_KEY` runs the model named by `AI_GATEWAY_MODEL` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). The slug has the form `provider/model`; `apps/web/wrangler.jsonc` sets a free model by default.
+
 ### Browser tests
 
 With Docker installed:

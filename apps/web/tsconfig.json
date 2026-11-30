@@ -42,7 +42,8 @@
               "allowedUnstableApis": [
                 "effect/http/FetchHttpClient#layer",
                 "effect/ai",
-                "@effect/ai-anthropic"
+                "@effect/ai-anthropic",
+                "@effect/ai-openai-compat"
               ]
             }
           }

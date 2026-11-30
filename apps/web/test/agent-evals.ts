@@ -1,5 +1,4 @@
 import type { UIMessageChunk } from "ai";
-import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,7 +12,7 @@ import * as LanguageModel from "effect/ai/LanguageModel";
 
 import { agentTurn } from "../src/agent/agent.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
-import { claudeModelLayer } from "../src/agent/claude-model.server";
+import { agentModel } from "../src/agent/agent-model.server";
 import { SessionWallet } from "../src/agent/session-wallet.server";
 import {
   ChatRequest,
@@ -337,8 +336,8 @@ await Effect.runPromise(
 
     if (words.includes("baseline")) return;
 
-    const apiKey = yield* Config.Redacted("ANTHROPIC_API_KEY");
+    const { name, layer } = yield* agentModel;
 
-    yield* evaluate("claude-opus-5-5", claudeModelLayer(apiKey), selected);
+    yield* evaluate(name, layer, selected);
   }),
 );
