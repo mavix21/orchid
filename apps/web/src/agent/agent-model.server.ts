@@ -35,7 +35,7 @@ const claudeModelLayer = (apiKey: Redacted.Redacted) =>
 const aiGatewayModelLayer = (apiKey: Redacted.Redacted, model: string) =>
   OpenAiLanguageModel.layer({
     model,
-    config: { max_output_tokens: replyTokenLimit },
+    config: { max_output_tokens: replyTokenLimit, strictJsonSchema: false },
   }).pipe(
     Layer.provide(OpenAiClient.layer({ apiKey, apiUrl: aiGatewayUrl })),
     Layer.provide(FetchHttpClient.layer),
