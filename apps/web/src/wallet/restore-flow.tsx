@@ -9,7 +9,12 @@ import type {
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 
-import { Screen, ScreenActions } from "@/components/screen";
+import {
+  Screen,
+  ScreenActions,
+  ScreenNote,
+  ScreenStatus,
+} from "@/components/screen";
 import { TopNav, type TopNavAction } from "@/components/top-nav";
 import { sessionLapse } from "@/wallet/session-lapse";
 import { retryable, unavailableMessage } from "@/wallet/unavailable";
@@ -110,15 +115,14 @@ export function RestoreFlow({
         icon={<ChevronLeftIcon />}
         {...back}
       />
-      <main className="flex flex-1 flex-col gap-2 px-5 pt-2">
-        <h1 className="font-display text-h1">{m.restore_title()}</h1>
-        <p className="text-body text-muted-foreground">{copy.description}</p>
+      <ScreenStatus title={m.restore_title()}>
+        <ScreenNote>{copy.description}</ScreenNote>
         {problem ? (
           <p role="alert" className="text-body text-destructive">
             {problem}
           </p>
         ) : null}
-      </main>
+      </ScreenStatus>
       <ScreenActions>
         <Button
           className="w-full"
