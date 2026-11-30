@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlowerAvatar } from "@/components/flower-avatar";
 
 import { type CashOut, cashOutAt, cashOuts } from "./cash-out-methods";
-import { type Palette, frameAt, paint } from "./globe-scene";
+import { type Palette, frameAt, paint, sceneKey } from "./globe-scene";
 
 type ReceiverStage = {
   turn: number;
@@ -79,6 +79,7 @@ export function PaymentLinkGlobe({
     ).matches;
 
     let size = frame.clientWidth;
+    let painted = "";
 
     const resize = () => {
       size = frame.clientWidth;
@@ -88,6 +89,7 @@ export function PaymentLinkGlobe({
       canvas.width = size * ratio;
       canvas.height = size * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      painted = "";
     };
 
     resize();
@@ -136,7 +138,12 @@ export function PaymentLinkGlobe({
         onCashOutRef.current(globe.turn, cashOutAt(globe.turn));
       }
 
-      paint(context, palette, globe.scene);
+      const shown = sceneKey(globe.scene, palette);
+
+      if (shown !== painted) {
+        painted = shown;
+        paint(context, palette, globe.scene);
+      }
 
       const linkPill = linkPillRef.current;
 

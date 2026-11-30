@@ -63,46 +63,74 @@ const blendViews = (from: View, to: View, progress: number): View => ({
   latitude: from.latitude + (to.latitude - from.latitude) * progress,
 });
 
+type Parallel = { readonly sine: number; readonly spread: number };
+
+const parallelOf = (latitude: number): Parallel => ({
+  sine: Math.sin(latitude * radians),
+  spread: Math.cos(latitude * radians),
+});
+
+const projector = (view: View, radius: number) => {
+  const tilt = view.latitude * radians;
+  const tiltCosine = Math.cos(tilt);
+  const tiltSine = Math.sin(tilt);
+
+  return (longitude: number, { sine, spread }: Parallel): Projected => {
+    const meridian = (longitude - view.longitude) * radians;
+    const meridianCosine = Math.cos(meridian);
+
+    return {
+      x: radius * spread * Math.sin(meridian),
+      y: -radius * (tiltCosine * sine - tiltSine * spread * meridianCosine),
+      depth: tiltSine * sine + tiltCosine * spread * meridianCosine,
+    };
+  };
+};
+
 const project = (
   view: View,
   longitude: number,
   latitude: number,
   radius: number,
-): Projected => {
-  const parallel = latitude * radians;
-  const meridian = (longitude - view.longitude) * radians;
-  const tilt = view.latitude * radians;
-  const spread = Math.cos(parallel);
-
-  return {
-    x: radius * spread * Math.sin(meridian),
-    y:
-      -radius *
-      (Math.cos(tilt) * Math.sin(parallel) -
-        Math.sin(tilt) * spread * Math.cos(meridian)),
-    depth:
-      Math.sin(tilt) * Math.sin(parallel) +
-      Math.cos(tilt) * spread * Math.cos(meridian),
-  };
-};
+): Projected => projector(view, radius)(longitude, parallelOf(latitude));
 
 const withAlpha = (color: string, alpha: number) =>
   color.replace(/\)\s*$/, ` / ${alpha})`);
 
-const graticule: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  ...Array.from({ length: 12 }, (_, index) =>
-    Array.from(
-      { length: 46 },
-      (_, step) => [index * 30 - 180, step * 4 - 90] as const,
+const alphaOf = (color: string) => {
+  const opened = color.replace(/\)\s*$/, "");
+
+  return opened === color
+    ? () => color
+    : (alpha: number) => `${opened} / ${alpha})`;
+};
+
+const landParallels = Array.from({ length: landDots.length / 2 }, (_, dot) =>
+  parallelOf(landDots[dot * 2 + 1] ?? 0),
+);
+
+const graticuleLines: ReadonlyArray<ReadonlyArray<readonly [number, number]>> =
+  [
+    ...Array.from({ length: 12 }, (_, index) =>
+      Array.from(
+        { length: 46 },
+        (_, step) => [index * 30 - 180, step * 4 - 90] as const,
+      ),
     ),
-  ),
-  ...[-60, -30, 0, 30, 60].map((latitude) =>
-    Array.from(
-      { length: 91 },
-      (_, step) => [step * 4 - 180, latitude] as const,
+    ...[-60, -30, 0, 30, 60].map((latitude) =>
+      Array.from(
+        { length: 91 },
+        (_, step) => [step * 4 - 180, latitude] as const,
+      ),
     ),
-  ),
-];
+  ];
+
+const graticule = graticuleLines.map((line) =>
+  line.map(([longitude, latitude]) => ({
+    longitude,
+    parallel: parallelOf(latitude),
+  })),
+);
 
 const bezierAt = (
   start: { x: number; y: number },
@@ -183,11 +211,13 @@ export function paint(
   const front = new Path2D();
   const limb = new Path2D();
 
+  const toScreen = projector(view, radius);
+
   for (const line of graticule) {
     let previous: Projected | undefined;
 
-    for (const [longitude, latitude] of line) {
-      const point = project(view, longitude, latitude, radius);
+    for (const { longitude, parallel } of line) {
+      const point = toScreen(longitude, parallel);
 
       if (previous) {
         const depth = (previous.depth + point.depth) / 2;
@@ -212,11 +242,9 @@ export function paint(
   const frontDots: Projected[] = [];
 
   for (let index = 0; index < landDots.length; index += 2) {
-    const point = project(
-      view,
+    const point = toScreen(
       landDots[index] ?? 0,
-      landDots[index + 1] ?? 0,
-      radius,
+      landParallels[index / 2] ?? parallelOf(0),
     );
 
     if (point.depth < 0)
@@ -252,8 +280,10 @@ export function paint(
   context.strokeStyle = withAlpha(palette.ink, 0.22);
   context.stroke(front);
 
+  const inkWithAlpha = alphaOf(palette.ink);
+
   for (const point of frontDots) {
-    context.fillStyle = withAlpha(palette.ink, 0.18 + point.depth * 0.5);
+    context.fillStyle = inkWithAlpha(0.18 + point.depth * 0.5);
     const dot = 1 + point.depth * 0.9;
 
     context.fillRect(
@@ -298,7 +328,7 @@ export function paint(
   }
 
   if (scene.sinceArrival >= 0) {
-    const ripple = clamp01(scene.sinceArrival / 950);
+    const ripple = clamp01(scene.sinceArrival / rippleMilliseconds);
 
     const city = {
       x: center.x + scene.destination.x,
@@ -317,6 +347,22 @@ export function paint(
     context.fill();
   }
 }
+
+const rippleMilliseconds = 950;
+
+export const sceneKey = (scene: Scene, palette: Palette) =>
+  [
+    scene.size,
+    scene.view.longitude,
+    scene.view.latitude,
+    scene.destination.x,
+    scene.destination.y,
+    scene.flight,
+    Math.min(scene.sinceArrival, rippleMilliseconds),
+    palette.surface,
+    palette.ink,
+    palette.accent,
+  ].join(" ");
 
 export type GlobeFrame = {
   turn: number;
