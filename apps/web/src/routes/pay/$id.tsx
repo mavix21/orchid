@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
-import { deferred } from "@/components/deferred";
+import { afterFirstPaint, deferred } from "@/components/deferred";
 import { FlowerAvatar } from "@/components/flower-avatar";
 import { GoHome, JoinOrchid, ViewActivity } from "@/components/next-steps";
 import {
@@ -218,7 +218,7 @@ function PayAction({
     saved.read && !Option.contains(saved.username, request.requester);
 
   useEffect(() => {
-    if (payable) void payRequest.preload();
+    if (payable) afterFirstPaint(() => void payRequest.preload());
   }, [payable]);
 
   if (!payable) return null;

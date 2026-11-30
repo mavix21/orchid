@@ -6,6 +6,14 @@ export interface Deferred<P extends object> {
   readonly preload: () => Promise<ComponentType<P>>;
 }
 
+export function afterFirstPaint(run: () => void) {
+  const schedule = () =>
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(run)));
+
+  if (document.readyState === "complete") schedule();
+  else window.addEventListener("load", schedule, { once: true });
+}
+
 export function deferred<P extends object>(
   load: () => Promise<ComponentType<P>>,
 ): Deferred<P> {

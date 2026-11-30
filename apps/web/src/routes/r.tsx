@@ -29,7 +29,7 @@ import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
 import { GoHome, HomeOrJoin, ViewActivity } from "@/components/next-steps";
 import { BloomActions, BloomHero } from "@/components/orchid-bloom";
-import { deferred } from "@/components/deferred";
+import { afterFirstPaint, deferred } from "@/components/deferred";
 import { Screen } from "@/components/screen";
 import { linkPreviewMeta } from "@/links/link-preview";
 import { LanguageSwitch } from "@/locale/language-switch";
@@ -208,7 +208,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
   const offered = Predicate.isTagged(step, "Offered");
 
   useEffect(() => {
-    if (offered) void preloadReceiveFlows();
+    if (offered) afterFirstPaint(() => void preloadReceiveFlows());
   }, [offered]);
 
   const review = (open: PaymentLinkOpen) => {
