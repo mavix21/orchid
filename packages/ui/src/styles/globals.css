@@ -112,6 +112,15 @@
   --text-caption--font-weight: 400;
 }
 
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
+}
+
 @utility pt-safe {
   padding-top: max(env(safe-area-inset-top), --spacing(4));
 }
@@ -414,15 +423,6 @@
 
 @utility welcome-word-window {
   clip-path: inset(-0.15em -20em -0.15em -0.5em);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background font-sans text-foreground;
-  }
 }
 
 @keyframes joined-burst {
