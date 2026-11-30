@@ -67,6 +67,10 @@ export function SessionConfirmation({
     ? held
     : undefined;
 
+  const notice = unreachable
+    ? unavailableMessage(unreachable.failure)
+    : problem;
+
   return (
     <Modal open dismissible={false}>
       <ModalContent testId="session-confirmation">
@@ -74,16 +78,13 @@ export function SessionConfirmation({
           <ModalTitle>{m.passkey_confirm_title()}</ModalTitle>
           <ModalDescription>{m.session_description()}</ModalDescription>
         </ModalHeader>
-        {unreachable ? (
-          <p role="alert" className="px-4 text-body text-destructive">
-            {unavailableMessage(unreachable.failure)}
-          </p>
-        ) : null}
-        {problem && !unreachable ? (
-          <p role="alert" className="px-4 text-body text-destructive">
-            {problem}
-          </p>
-        ) : null}
+        <div className="flex shrink-0 flex-col items-center px-4 py-4 text-center md:items-start md:text-left">
+          {notice ? (
+            <p role="alert" className="text-body text-destructive">
+              {notice}
+            </p>
+          ) : null}
+        </div>
         <ModalFooter>
           {unreachable ? (
             <Button
