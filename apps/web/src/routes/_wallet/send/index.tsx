@@ -2,8 +2,9 @@ import { XIcon } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
-import { type Holding } from "@workspace/wallet";
+import type { Holding } from "@workspace/wallet";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 
 import { OptionRow } from "@/components/option-row";
 import { Screen, ScreenActions } from "@/components/screen";
@@ -11,16 +12,16 @@ import { TokenIcon } from "@/components/token-icon";
 import { TopNav } from "@/components/top-nav";
 import { amountLabel } from "@/send/money";
 import { SendUnavailable } from "@/send/send-unavailable";
-import { shownOverview } from "@/wallet/shown-overview";
+import { readSend, useSendRead } from "@/send/send-read";
+import type { ShownOverview } from "@/wallet/session-reads";
+import { rendersForSession } from "@/wallet/session-render";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/send/")({
-  ssr: false,
+  ssr: rendersForSession,
   pendingMs: 0,
   pendingComponent: () => <ChooseAssetFrame loading />,
-  loader: async ({ context }) => {
-    return shownOverview(await context.walletClient.overview());
-  },
+  loader: () => readSend(),
   component: ChooseAsset,
 });
 
@@ -56,8 +57,15 @@ function ChooseAssetFrame({
 }
 
 function ChooseAsset() {
-  const overview = Route.useLoaderData();
+  const shown = useSendRead(Route.id, Route.useLoaderData());
 
+  return Option.match(shown, {
+    onNone: () => <ChooseAssetFrame loading />,
+    onSome: (overview) => <ShownAssets overview={overview} />,
+  });
+}
+
+function ShownAssets({ overview }: { overview: typeof ShownOverview.Type }) {
   return (
     <ChooseAssetFrame>
       {Match.valueTags(overview, {

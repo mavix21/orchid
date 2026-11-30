@@ -6,6 +6,21 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { mayHoldWallet } from "./device-presence";
+
+export const pendingStorageKey = "orchid-pending-enrollment";
+
+const holdsPendingEnrollment = () => {
+  try {
+    return sessionStorage.getItem(pendingStorageKey) !== null;
+  } catch {
+    return true;
+  }
+};
+
+export const deviceIsFresh = async () =>
+  !holdsPendingEnrollment() && !(await mayHoldWallet());
+
 const loaded = loadFromServer(() => import("./enrollment-client")).pipe(
   Effect.map((client) => client.enrollmentEffects),
 );

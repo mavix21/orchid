@@ -24,6 +24,8 @@ const withWallet = <A>(use: (wallet: WalletEffects) => Effect.Effect<A>) =>
 
 export const walletEffects: WalletEffects = {
   overview: () => withWallet((wallet) => wallet.overview()),
+  adoptOverview: (address, prefetched) =>
+    withWallet((wallet) => wallet.adoptOverview(address, prefetched)),
   saved: () => withWallet((wallet) => wallet.saved()),
   sessionChallenge: () => withWallet((wallet) => wallet.sessionChallenge()),
   confirmSession: (challenge) =>
@@ -70,6 +72,8 @@ export const walletEffects: WalletEffects = {
 
 export const walletClient: WalletClient = {
   overview: () => Effect.runPromise(walletEffects.overview()),
+  adoptOverview: (address, prefetched) =>
+    Effect.runPromise(walletEffects.adoptOverview(address, prefetched)),
   saved: () => Effect.runPromise(walletEffects.saved()),
   sessionChallenge: () => Effect.runPromise(walletEffects.sessionChallenge()),
   confirmSession: (challenge) =>

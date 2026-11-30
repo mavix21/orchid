@@ -7,12 +7,10 @@ import {
   type BackUpOutcome,
   type Holding,
   type SavedBackup,
-  type SavedOutcome,
   type UnclaimedFunds,
   type WalletUnavailable,
   baseAsset,
 } from "@workspace/wallet";
-import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
@@ -20,10 +18,13 @@ import { RecentActivity } from "@/activity/recent-activity";
 import { BalanceHeader } from "@/components/balance-header";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
-import { arrivalOf } from "@/wallet/arrival";
-import { OpeningFlow } from "@/wallet/opening-flow";
-import { paymentRequestEffects } from "@/wallet/payment-requests";
-import { shownOverview } from "@/wallet/shown-overview";
+import {
+  type DeviceHome,
+  OpeningFlow,
+  readHome,
+  useHomeRead,
+} from "@/home/home-read";
+import { rendersForSession } from "@/wallet/session-render";
 import {
   retryable,
   unavailableMessage,
@@ -33,39 +34,12 @@ import { WaitingPayment } from "@/wallet/waiting-payment";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/_app/home")({
-  ssr: false,
+  ssr: rendersForSession,
   pendingMs: 0,
   pendingComponent: HomeSkeleton,
-  loader: async ({ context }) => {
-    const [overview, saved, activity] = await Promise.all([
-      context.walletClient.overview(),
-      context.walletClient.saved(),
-      Effect.runPromise(paymentRequestEffects.activity()),
-    ]);
-
-    return {
-      overview: shownOverview(overview),
-      arrival: arrivalOf(overview),
-      backup: savedBackup(saved),
-      activity,
-    };
-  },
+  loader: () => readHome(),
   component: HomeScreen,
 });
-
-const savedBackup = (saved: SavedOutcome): Option.Option<SavedBackup> =>
-  Match.valueTags(saved, {
-    SavedWallet: ({ backup }) => Option.some(backup),
-    NoWallet: () => Option.some<SavedBackup>("none"),
-    UnsupportedDevice: () => Option.some<SavedBackup>("none"),
-    Offline: () => Option.none(),
-    ServerUnreachable: () => Option.none(),
-    LedgerUnreachable: () => Option.none(),
-    ServiceFailed: () => Option.none(),
-    SessionRequired: () => Option.none(),
-    RateLimited: () => Option.none(),
-    InvalidResponse: () => Option.none(),
-  });
 
 const backUpRefusal = (
   outcome: Exclude<BackUpOutcome, { _tag: "BackupStored" }>,
@@ -88,7 +62,16 @@ const backUpRefusal = (
   });
 
 function HomeScreen() {
-  const { overview, arrival, backup, activity } = Route.useLoaderData();
+  const shown = useHomeRead(Route.id, Route.useLoaderData());
+
+  return Option.match(shown, {
+    onNone: () => <HomeSkeleton />,
+    onSome: (home) => <HomeView home={home} />,
+  });
+}
+
+function HomeView({ home }: { home: DeviceHome }) {
+  const { overview, arrival, backup, activity } = home;
 
   return Match.valueTags(overview, {
     Holding: (holding) => (

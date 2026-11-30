@@ -21,7 +21,7 @@ import {
 import { Switch } from "@workspace/ui/components/switch";
 
 import { FullValue } from "@/links/recovery";
-import { formattingLocale } from "@/locale/format";
+import { formattingLocale, formattingTimeZone } from "@/locale/format";
 import { memoByteLimit, memoBytes } from "@/send/intent";
 import { m } from "@/paraglide/messages";
 import type {
@@ -191,6 +191,7 @@ const createdOn = (createdAt: string) =>
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone: formattingTimeZone(),
   });
 
 const fieldLabel = {

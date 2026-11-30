@@ -38,6 +38,10 @@ export const paymentRequestEffects: PaymentRequestEffects = {
   cancel: (id) => withPaymentRequests((requests) => requests.cancel(id)),
   activity: (before) =>
     withPaymentRequests((requests) => requests.activity(before)),
+  adoptActivity: (address, prefetched) =>
+    withPaymentRequests((requests) =>
+      requests.adoptActivity(address, prefetched),
+    ),
 };
 
 export const requestPaymentEffects: RequestPaymentEffects = {

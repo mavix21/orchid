@@ -6,6 +6,11 @@ export * from "./device/key-store";
 
 export { browserKeyStore } from "./device/browser-key-store";
 
+export {
+  deviceMayHoldWallet,
+  deviceStorageOpens,
+} from "./device/device-database";
+
 export * from "./device/assertion";
 
 export * from "./device/local-envelope";

@@ -13,9 +13,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { port } from "./port.functions";
-import { markWalletOnDevice } from "./wallet-cookie";
-
-const pendingStorageKey = "orchid-pending-enrollment";
+import { pendingStorageKey } from "./enrollment";
+import { markWalletOnDevice, rememberDeviceWallet } from "./wallet-cookie";
 
 const pendingRecordJson = Schema.fromJsonString(PendingEnrollmentRecord);
 const decodePending = Schema.decodeUnknownOption(pendingRecordJson);
@@ -56,18 +55,21 @@ const sessionPendingEnrollment: PendingEnrollmentStorage = {
 
 const webSealedKeyStore: SealedKeyStore = {
   readPublic: () =>
-    browserKeyStore
-      .readPublic()
-      .pipe(
-        Effect.tap((stored) =>
-          Effect.sync(() => markWalletOnDevice(Option.isSome(stored))),
+    browserKeyStore.readPublic().pipe(
+      Effect.tap((stored) =>
+        Effect.sync(() =>
+          Option.match(stored, {
+            onNone: () => markWalletOnDevice(false),
+            onSome: rememberDeviceWallet,
+          }),
         ),
       ),
+    ),
   updatePublic: (update) =>
     browserKeyStore.updatePublic(update).pipe(
       Effect.tap((result) =>
         Effect.sync(() => {
-          if (Option.isSome(result)) markWalletOnDevice(true);
+          if (Option.isSome(result)) rememberDeviceWallet(result.value.wallet);
         }),
       ),
     ),

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { network } from "../device-network";
+import { deviceDatabaseName } from "./device-database";
 import {
   CorruptDeviceWallet,
   type DeviceRecords,
@@ -15,7 +16,6 @@ import {
 import { SealedLinkCode } from "./link-seal";
 import { localEnvelopeVersion, matchesEnvelopeContext } from "./local-envelope";
 
-const databaseName = "orchid-device";
 const entries = "entries";
 const walletEntry = "wallet";
 const linksEntry = "payment-links";
@@ -42,7 +42,7 @@ function settle<A>(request: IDBRequest<A>): Promise<A> {
 }
 
 function openDatabase(): Promise<IDBDatabase> {
-  const request = indexedDB.open(databaseName, 1);
+  const request = indexedDB.open(deviceDatabaseName, 1);
 
   request.addEventListener("upgradeneeded", () => {
     if (!request.result.objectStoreNames.contains(entries))

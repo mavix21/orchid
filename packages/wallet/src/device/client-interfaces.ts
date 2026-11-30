@@ -1,6 +1,8 @@
 import type * as Effect from "effect/Effect";
 import type {
+  AccountAddress,
   AssetOrderId,
+  Overview,
   PasskeyChallenge,
   LocalCurrency,
   PayoutDestination,
@@ -51,6 +53,10 @@ import type {
 
 export interface WalletClient {
   overview(): Promise<DeviceOverview>;
+  adoptOverview(
+    address: AccountAddress,
+    prefetched: Overview,
+  ): Promise<DeviceOverview>;
   saved(): Promise<SavedOutcome>;
   sessionChallenge(): Promise<SessionChallengeOutcome>;
   confirmSession(challenge: PasskeyChallenge): Promise<ConfirmSessionOutcome>;
@@ -103,6 +109,10 @@ export interface WalletClient {
 
 export interface WalletEffects {
   overview(): Effect.Effect<DeviceOverview>;
+  adoptOverview(
+    address: AccountAddress,
+    prefetched: Overview,
+  ): Effect.Effect<DeviceOverview>;
   saved(): Effect.Effect<SavedOutcome>;
   sessionChallenge(): Effect.Effect<SessionChallengeOutcome>;
   confirmSession(

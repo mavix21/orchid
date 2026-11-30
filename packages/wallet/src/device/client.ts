@@ -4,7 +4,9 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import {
+  type AccountAddress,
   BackupStored,
+  type Overview,
   type WalletPort,
   type WalletUnavailable,
 } from "../contract";
@@ -147,19 +149,16 @@ export function makeWalletEffects(
   const serializedRestore = () =>
     restoreProgress.lock.withPermits(1)(restore());
 
-  const overview = Effect.fn("Device.overview")(function* () {
-    const stored = yield* store.readPublic();
-
-    if (Option.isNone(stored)) return new NoWallet();
-
-    const overview = yield* port.overview(stored.value.address);
-
+  const reconcile = Effect.fn("Device.reconcile")(function* (
+    address: AccountAddress,
+    overview: Overview,
+  ) {
     if (
       Predicate.isTagged(overview, "Holding") ||
       Predicate.isTagged(overview, "NeedsReopening")
     )
       yield* store.updatePublic((current) => {
-        if (current.address !== stored.value.address) return Option.none();
+        if (current.address !== address) return Option.none();
 
         const reserveSponsor =
           Predicate.isTagged(overview, "Holding") &&
@@ -186,6 +185,29 @@ export function makeWalletEffects(
       });
 
     return overview;
+  });
+
+  const overview = Effect.fn("Device.overview")(function* () {
+    const stored = yield* store.readPublic();
+
+    if (Option.isNone(stored)) return new NoWallet();
+
+    const { address } = stored.value;
+
+    return yield* reconcile(address, yield* port.overview(address));
+  });
+
+  const adoptOverview = Effect.fn("Device.adoptOverview")(function* (
+    address: AccountAddress,
+    prefetched: Overview,
+  ) {
+    const stored = yield* store.readPublic();
+
+    if (Option.isNone(stored)) return new NoWallet();
+
+    if (stored.value.address !== address) return yield* overview();
+
+    return yield* reconcile(address, prefetched);
   });
 
   const saved = Effect.fn("Device.saved")(function* () {
@@ -260,6 +282,19 @@ export function makeWalletEffects(
         Effect.catchTag("KeyStoreUnavailable", () =>
           Effect.succeed(new UnsupportedDevice()),
         ),
+      ),
+    adoptOverview: (address, prefetched) =>
+      adoptOverview(address, prefetched).pipe(
+        Effect.catchTags({
+          KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
+          Offline: (failure) => Effect.succeed(failure),
+          ServerUnreachable: (failure) => Effect.succeed(failure),
+          LedgerUnreachable: (failure) => Effect.succeed(failure),
+          ServiceFailed: (failure) => Effect.succeed(failure),
+          SessionRequired: (failure) => Effect.succeed(failure),
+          RateLimited: (failure) => Effect.succeed(failure),
+          InvalidResponse: (failure) => Effect.succeed(failure),
+        }),
       ),
     overview: () =>
       overview().pipe(
@@ -419,6 +454,8 @@ export function makeWalletClient(
 
   return {
     overview: () => Effect.runPromise(effects.overview()),
+    adoptOverview: (address, prefetched) =>
+      Effect.runPromise(effects.adoptOverview(address, prefetched)),
     saved: () => Effect.runPromise(effects.saved()),
     sessionChallenge: () => Effect.runPromise(effects.sessionChallenge()),
     confirmSession: (challenge) =>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, startTransition, useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
+import { afterFirstPaint, deferred } from "@/components/deferred";
 import { FlowerAvatar } from "@/components/flower-avatar";
 import { GoHome, JoinOrchid, ViewActivity } from "@/components/next-steps";
 import {
@@ -28,7 +29,6 @@ import {
   ScreenStatus,
 } from "@/components/screen";
 import { linkPreviewMeta } from "@/links/link-preview";
-import { PayRequest } from "@/requests/pay-request";
 import { paymentRequestPort } from "@/requests/payment-requests.functions";
 import { amountLabel } from "@/send/money";
 import { retryable, unavailableMessage } from "@/wallet/unavailable";
@@ -99,6 +99,12 @@ const previewOf = (answer: PaymentRequestAnswer) =>
     InvalidResponse: unavailablePreview,
   });
 
+const payRequest = deferred(() =>
+  import("@/requests/pay-request").then(({ PayRequest }) => PayRequest),
+);
+
+const PayRequest = payRequest.Suspending;
+
 export const Route = createFileRoute("/pay/$id")({
   ssr: "data-only",
   loader: ({ params }) => Effect.runPromise(readRequest(params.id)),
@@ -115,6 +121,14 @@ export const Route = createFileRoute("/pay/$id")({
 });
 
 function PaymentRequestPage() {
+  return (
+    <Suspense fallback={null}>
+      <PaymentRequest />
+    </Suspense>
+  );
+}
+
+function PaymentRequest() {
   const answer = decodeAnswer(Route.useLoaderData());
   const [paying, setPaying] = useState(false);
 
@@ -147,7 +161,10 @@ function PaymentRequestPage() {
                 {m.payment_request_status_open()}
               </Badge>,
             )}
-            <PayAction request={request} onPay={() => setPaying(true)} />
+            <PayAction
+              request={request}
+              onPay={() => startTransition(() => setPaying(true))}
+            />
           </>
         ),
         PaymentRequestPaid: (request) => (
@@ -197,8 +214,14 @@ function PayAction({
 }) {
   const saved = useSavedUsername();
 
-  if (!saved.read || Option.contains(saved.username, request.requester))
-    return null;
+  const payable =
+    saved.read && !Option.contains(saved.username, request.requester);
+
+  useEffect(() => {
+    if (payable) afterFirstPaint(() => void payRequest.preload());
+  }, [payable]);
+
+  if (!payable) return null;
 
   return (
     <ScreenActions>
