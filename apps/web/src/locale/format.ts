@@ -1,5 +1,5 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
+import { getCookie, getRequest } from "@tanstack/react-start/server";
 import * as DateTime from "effect/DateTime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -17,13 +17,30 @@ export const formattingLocale = () =>
 
 let renderedTimeZone = Option.none<DateTime.TimeZone.Named>();
 
-export const holdRenderedTimeZone = (zone: string) => {
+let renderedAt = Option.none<DateTime.Utc>();
+
+const requestMoments = new WeakMap<Request, DateTime.Utc>();
+
+export const holdRenderedView = (zone: string, at: number) => {
   renderedTimeZone = DateTime.zoneMakeNamed(zone);
+  renderedAt = Option.some(DateTime.makeUnsafe(at));
 };
 
-export const releaseRenderedTimeZone = () => {
+export const releaseRenderedView = () => {
   renderedTimeZone = Option.none();
+  renderedAt = Option.none();
 };
+
+export const viewerNow = createIsomorphicFn()
+  .server(() => {
+    const request = getRequest();
+    const moment = requestMoments.get(request) ?? DateTime.nowUnsafe();
+
+    requestMoments.set(request, moment);
+
+    return moment;
+  })
+  .client(() => Option.getOrElse(renderedAt, DateTime.nowUnsafe));
 
 export const viewerTimeZone = createIsomorphicFn()
   .server(() =>

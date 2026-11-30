@@ -6,6 +6,7 @@ import {
   type SavedOutcome,
   UnclaimedFunds,
 } from "@workspace/wallet";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -15,8 +16,9 @@ import * as Schema from "effect/Schema";
 import { deferred } from "@/components/deferred";
 import {
   formattingTimeZone,
-  holdRenderedTimeZone,
-  releaseRenderedTimeZone,
+  viewerNow,
+  holdRenderedView,
+  releaseRenderedView,
 } from "@/locale/format";
 import { arrivalOf } from "@/wallet/arrival";
 import { walletClient } from "@/wallet";
@@ -78,6 +80,7 @@ export type DeviceHome = typeof DeviceHome.Type;
 
 const SessionHome = Schema.TaggedStruct("SessionHome", {
   timeZone: Schema.String,
+  renderedAt: Schema.Number,
   prefetched: Schema.OptionFromNullOr(HomePrefetch),
   shown: Schema.OptionFromNullOr(DeviceHome),
 });
@@ -108,7 +111,7 @@ const shownPrefetch = ({
     : Option.none();
 
 const readOnDevice = async () => {
-  releaseRenderedTimeZone();
+  releaseRenderedView();
 
   const prefetched = prefetchedHome.take();
 
@@ -153,6 +156,7 @@ const readForSession = async () => {
   return encodeHomeRead(
     SessionHome.make({
       timeZone: formattingTimeZone(),
+      renderedAt: DateTime.toEpochMillis(viewerNow()),
       prefetched,
       shown: Option.flatMap(prefetched, shownPrefetch),
     }),
@@ -171,7 +175,7 @@ export function useHomeRead(
     const decoded = decodeHomeRead(loaded);
 
     if (Predicate.isTagged(decoded, "SessionHome"))
-      holdRenderedTimeZone(decoded.timeZone);
+      holdRenderedView(decoded.timeZone, decoded.renderedAt);
 
     return decoded;
   }, [loaded]);

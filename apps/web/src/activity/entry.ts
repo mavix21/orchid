@@ -21,6 +21,7 @@ import {
   formattingLocale,
   formattingTimeZone,
   inViewerTimeZone,
+  viewerNow,
 } from "@/locale/format";
 import { amountLabel, shortAddress } from "@/send/money";
 import { m } from "@/paraglide/messages";
@@ -91,7 +92,7 @@ export const partyName = (party: Party) =>
 
 const sameYear = (at: DateTime.Utc) =>
   DateTime.getPart(inViewerTimeZone(at), "year") ===
-  DateTime.getPart(inViewerTimeZone(DateTime.nowUnsafe()), "year");
+  DateTime.getPart(inViewerTimeZone(viewerNow()), "year");
 
 export const closedOn = (closedAt: DateTime.Utc) =>
   DateTime.toDate(closedAt).toLocaleDateString(formattingLocale(), {
@@ -426,7 +427,7 @@ export const entryKey = (entry: ActivityEntry) => `${entry._tag}:${entry.id}`;
 
 export const createdWhen = (createdAt: DateTime.Utc) => {
   const created = DateTime.formatIsoDate(inViewerTimeZone(createdAt));
-  const today = inViewerTimeZone(DateTime.nowUnsafe());
+  const today = inViewerTimeZone(viewerNow());
 
   const time = DateTime.toDate(createdAt).toLocaleTimeString(
     formattingLocale(),

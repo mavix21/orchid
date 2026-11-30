@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { AccountAddress, RequestActivityStep } from "@workspace/wallet";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -8,8 +9,9 @@ import * as Schema from "effect/Schema";
 
 import {
   formattingTimeZone,
-  holdRenderedTimeZone,
-  releaseRenderedTimeZone,
+  viewerNow,
+  holdRenderedView,
+  releaseRenderedView,
 } from "@/locale/format";
 import {
   sessionPrefetch,
@@ -37,6 +39,7 @@ const DeviceActivity = Schema.TaggedStruct("DeviceActivity", {
 
 const SessionActivity = Schema.TaggedStruct("SessionActivity", {
   timeZone: Schema.String,
+  renderedAt: Schema.Number,
   prefetched: Schema.OptionFromNullOr(ActivityPrefetch),
   shown: Schema.OptionFromNullOr(RequestActivityStep),
 });
@@ -54,7 +57,7 @@ export const activitySnapshot = (activity: typeof ShownActivity.Type) =>
   JSON.stringify(encodeShownActivity(activity));
 
 const readOnDevice = async () => {
-  releaseRenderedTimeZone();
+  releaseRenderedView();
 
   return encodeActivityRead(
     DeviceActivity.make({
@@ -81,7 +84,12 @@ const readForSession = async () => {
   );
 
   return encodeActivityRead(
-    SessionActivity.make({ timeZone: formattingTimeZone(), prefetched, shown }),
+    SessionActivity.make({
+      timeZone: formattingTimeZone(),
+      renderedAt: DateTime.toEpochMillis(viewerNow()),
+      prefetched,
+      shown,
+    }),
   );
 };
 
@@ -97,7 +105,7 @@ export function useActivityRead(
     const decoded = decodeActivityRead(loaded);
 
     if (Predicate.isTagged(decoded, "SessionActivity"))
-      holdRenderedTimeZone(decoded.timeZone);
+      holdRenderedView(decoded.timeZone, decoded.renderedAt);
 
     return decoded;
   }, [loaded]);
