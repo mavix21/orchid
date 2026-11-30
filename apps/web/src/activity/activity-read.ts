@@ -7,6 +7,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
+  formattingTimeZone,
+  holdRenderedTimeZone,
+  releaseRenderedTimeZone,
+} from "@/locale/format";
+import {
   sessionPrefetch,
   sessionWallet,
   useDeviceRead,
@@ -31,6 +36,7 @@ const DeviceActivity = Schema.TaggedStruct("DeviceActivity", {
 });
 
 const SessionActivity = Schema.TaggedStruct("SessionActivity", {
+  timeZone: Schema.String,
   prefetched: Schema.OptionFromNullOr(ActivityPrefetch),
   shown: Schema.OptionFromNullOr(RequestActivityStep),
 });
@@ -42,17 +48,25 @@ const decodeActivityRead = Schema.decodeSync(ActivityRead);
 
 const prefetchedActivity = sessionPrefetch<ActivityPrefetch>();
 
-const readOnDevice = async () =>
-  encodeActivityRead(
+const encodeShownActivity = Schema.encodeSync(ShownActivity);
+
+export const activitySnapshot = (activity: typeof ShownActivity.Type) =>
+  JSON.stringify(encodeShownActivity(activity));
+
+const readOnDevice = async () => {
+  releaseRenderedTimeZone();
+
+  return encodeActivityRead(
     DeviceActivity.make({
       activity: await activityOnDevice(prefetchedActivity.take()),
     }),
   );
+};
 
 const readForSession = async () => {
   const prefetched = await Effect.runPromise(
     sessionWallet.pipe(
-      Effect.flatMap((address) =>
+      Effect.flatMap(({ address }) =>
         prefetchActivity(address).pipe(
           Effect.map((activity) => ({ address, activity })),
         ),
@@ -66,7 +80,9 @@ const readForSession = async () => {
     isActivity,
   );
 
-  return encodeActivityRead(SessionActivity.make({ prefetched, shown }));
+  return encodeActivityRead(
+    SessionActivity.make({ timeZone: formattingTimeZone(), prefetched, shown }),
+  );
 };
 
 export const readActivity = createIsomorphicFn()
@@ -77,7 +93,14 @@ export function useActivityRead(
   routeId: string,
   loaded: typeof ActivityRead.Encoded,
 ): Option.Option<typeof ShownActivity.Type> {
-  const read = useMemo(() => decodeActivityRead(loaded), [loaded]);
+  const read = useMemo(() => {
+    const decoded = decodeActivityRead(loaded);
+
+    if (Predicate.isTagged(decoded, "SessionActivity"))
+      holdRenderedTimeZone(decoded.timeZone);
+
+    return decoded;
+  }, [loaded]);
 
   const pending = useMemo(
     () =>

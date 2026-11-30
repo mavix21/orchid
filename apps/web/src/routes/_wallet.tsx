@@ -4,6 +4,7 @@ import { SessionGate } from "@/wallet/session-gate";
 import { deviceHoldsWallet } from "@/wallet/wallet-cookie";
 
 export const Route = createFileRoute("/_wallet")({
+  headers: () => ({ "Cache-Control": "private, no-store" }),
   beforeLoad: () => {
     if (!deviceHoldsWallet()) throw redirect({ to: "/" });
   },

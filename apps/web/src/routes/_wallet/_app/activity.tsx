@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -13,7 +13,11 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { readActivity, useActivityRead } from "@/activity/activity-read";
+import {
+  activitySnapshot,
+  readActivity,
+  useActivityRead,
+} from "@/activity/activity-read";
 import { ActivityList } from "@/activity/activity-list";
 import { NoEntries } from "@/activity/recent-activity";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
@@ -99,7 +103,7 @@ function ShownActivityList({
 }: {
   activity: typeof ShownActivity.Type;
 }) {
-  const loadedAt = Route.useMatch({ select: (match) => match.updatedAt });
+  const snapshot = useMemo(() => activitySnapshot(activity), [activity]);
 
   if (!Predicate.isTagged(activity, "RequestActivityPage"))
     return <ActivityProblem message={activityProblem(activity)} />;
@@ -109,7 +113,7 @@ function ShownActivityList({
       {activity.page.entries.length === 0 ? (
         <NoEntries />
       ) : (
-        <ActivityPages key={loadedAt} first={activity} />
+        <ActivityPages key={snapshot} first={activity} />
       )}
     </ActivityFrame>
   );

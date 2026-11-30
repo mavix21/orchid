@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getCookie } from "@tanstack/react-start/server";
 import {
   AccountAddress,
   ActivityCursor,
@@ -18,6 +19,7 @@ import {
   PasskeyAssertion,
   PasskeyChallenge,
   RestoreStep,
+  SavedBackup,
   SessionStep,
   OpenStep,
   Overview,
@@ -41,6 +43,7 @@ import * as Schema from "effect/Schema";
 import { answerWallet, publicly, speakingFor } from "../server/wallet.server";
 import { accepted, reach } from "./reach";
 import { takeHumanCheck } from "./human-check";
+import { walletHintCookie } from "./wallet-cookie";
 
 const OverviewCall = Schema.Struct({ address: AccountAddress });
 
@@ -107,25 +110,45 @@ const RestoreCall = Schema.Struct({ assertion: PasskeyAssertion });
 
 const SessionChallengeCall = Schema.Struct({});
 
-const SessionAddressCall = Schema.Struct({});
+const RenderedWalletCall = Schema.Struct({});
 
-const SessionAddress = Schema.OptionFromNullOr(AccountAddress);
+const RenderedWallet = Schema.Struct({
+  address: AccountAddress,
+  backup: SavedBackup,
+});
+
+const RenderedWalletAnswer = Schema.OptionFromNullOr(RenderedWallet);
+
+const decodeHint = Schema.decodeUnknownOption(RenderedWallet);
+
+const deviceHint = () =>
+  Option.flatMap(Option.fromNullishOr(getCookie(walletHintCookie)), (hint) => {
+    const [address, backup] = hint.split(".");
+
+    return decodeHint({ address, backup });
+  });
 
 const BeginSessionCall = Schema.Struct({ assertion: PasskeyAssertion });
 
-const sessionAddressFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof SessionAddressCall.Encoded>())
+const renderedWalletFn = createServerFn({ method: "POST" })
+  .validator(accepted<typeof RenderedWalletCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(SessionAddressCall, data, SessionAddress, () =>
-      Principal.use((principal) => principal.sessionAddress),
+    answerWallet(RenderedWalletCall, data, RenderedWalletAnswer, () =>
+      Principal.use((principal) => principal.sessionAddress).pipe(
+        Effect.map((session) =>
+          Option.filter(deviceHint(), ({ address }) =>
+            Option.contains(session, address),
+          ),
+        ),
+      ),
     ),
   );
 
-export const sessionAddress = reach(
-  SessionAddress,
-  SessionAddressCall,
+export const renderedWallet = reach(
+  RenderedWalletAnswer,
+  RenderedWalletCall,
   {},
-  sessionAddressFn,
+  renderedWalletFn,
 );
 
 const overviewFn = createServerFn({ method: "POST" })

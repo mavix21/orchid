@@ -13,6 +13,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { deferred } from "@/components/deferred";
+import {
+  formattingTimeZone,
+  holdRenderedTimeZone,
+  releaseRenderedTimeZone,
+} from "@/locale/format";
 import { arrivalOf } from "@/wallet/arrival";
 import { walletClient } from "@/wallet";
 import {
@@ -27,7 +32,6 @@ import {
   ShownOverview,
   activityOnDevice,
   isActivity,
-  isOverview,
   overviewOnDevice,
   prefetchActivity,
   prefetchOverview,
@@ -56,6 +60,7 @@ export const OpeningFlow = openingFlow.Component;
 
 const HomePrefetch = Schema.Struct({
   address: AccountAddress,
+  backup: SavedBackup,
   overview: PrefetchedOverview,
   activity: PrefetchedActivity,
 });
@@ -72,6 +77,7 @@ const DeviceHome = Schema.TaggedStruct("DeviceHome", {
 export type DeviceHome = typeof DeviceHome.Type;
 
 const SessionHome = Schema.TaggedStruct("SessionHome", {
+  timeZone: Schema.String,
   prefetched: Schema.OptionFromNullOr(HomePrefetch),
   shown: Schema.OptionFromNullOr(DeviceHome),
 });
@@ -86,19 +92,24 @@ const prefetchedHome = sessionPrefetch<HomePrefetch>();
 const shownPrefetch = ({
   overview,
   activity,
+  backup,
 }: HomePrefetch): Option.Option<DeviceHome> =>
-  isOverview(overview) && isActivity(activity)
+  Predicate.isTagged(overview, "Holding") &&
+  isActivity(activity) &&
+  Option.isNone(arrivalOf(overview))
     ? Option.some(
         DeviceHome.make({
-          overview: shownOverview(overview),
-          arrival: arrivalOf(overview),
-          backup: Option.none(),
+          overview,
+          arrival: Option.none(),
+          backup: Option.some(backup),
           activity,
         }),
       )
     : Option.none();
 
 const readOnDevice = async () => {
+  releaseRenderedTimeZone();
+
   const prefetched = prefetchedHome.take();
 
   const [overview, saved, activity] = await Promise.all([
@@ -122,10 +133,11 @@ const readOnDevice = async () => {
 };
 
 const prefetchForSession = sessionWallet.pipe(
-  Effect.flatMap((address) =>
+  Effect.flatMap(({ address, backup }) =>
     Effect.all(
       {
         address: Effect.succeed(address),
+        backup: Effect.succeed(backup),
         overview: prefetchOverview(address),
         activity: prefetchActivity(address),
       },
@@ -138,9 +150,13 @@ const prefetchForSession = sessionWallet.pipe(
 const readForSession = async () => {
   const prefetched = await Effect.runPromise(prefetchForSession);
 
-  const shown = Option.flatMap(prefetched, shownPrefetch);
-
-  return encodeHomeRead(SessionHome.make({ prefetched, shown }));
+  return encodeHomeRead(
+    SessionHome.make({
+      timeZone: formattingTimeZone(),
+      prefetched,
+      shown: Option.flatMap(prefetched, shownPrefetch),
+    }),
+  );
 };
 
 export const readHome = createIsomorphicFn()
@@ -151,7 +167,14 @@ export function useHomeRead(
   routeId: string,
   loaded: typeof HomeRead.Encoded,
 ): Option.Option<DeviceHome> {
-  const read = useMemo(() => decodeHomeRead(loaded), [loaded]);
+  const read = useMemo(() => {
+    const decoded = decodeHomeRead(loaded);
+
+    if (Predicate.isTagged(decoded, "SessionHome"))
+      holdRenderedTimeZone(decoded.timeZone);
+
+    return decoded;
+  }, [loaded]);
 
   const pending = useMemo(
     () =>

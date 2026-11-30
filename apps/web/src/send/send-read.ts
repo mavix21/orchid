@@ -14,7 +14,6 @@ import {
 import {
   PrefetchedOverview,
   ShownOverview,
-  isOverview,
   overviewOnDevice,
   prefetchOverview,
 } from "@/wallet/session-reads";
@@ -53,7 +52,7 @@ const readOnDevice = async () =>
 const readForSession = async () => {
   const prefetched = await Effect.runPromise(
     sessionWallet.pipe(
-      Effect.flatMap((address) =>
+      Effect.flatMap(({ address }) =>
         prefetchOverview(address).pipe(
           Effect.map((overview) => ({ address, overview })),
         ),
@@ -62,8 +61,9 @@ const readForSession = async () => {
     ),
   );
 
-  const shown = Option.flatMap(prefetched, ({ overview }) =>
-    isOverview(overview) ? Option.some(shownOverview(overview)) : Option.none(),
+  const shown = Option.filter(
+    Option.map(prefetched, ({ overview }) => overview),
+    (overview) => Predicate.isTagged(overview, "Holding"),
   );
 
   return encodeSendRead(SessionSend.make({ prefetched, shown }));

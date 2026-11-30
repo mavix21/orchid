@@ -1,16 +1,16 @@
 import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { type AccountAddress, SessionRequired } from "@workspace/wallet";
+import { SessionRequired } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { sessionAddress } from "./port.functions";
+import { renderedWallet } from "./port.functions";
 
-export const sessionWallet = sessionAddress.pipe(
+export const sessionWallet = renderedWallet.pipe(
   Effect.flatMap(
     Option.match({
       onNone: () => Effect.fail(new SessionRequired()),
-      onSome: (address: AccountAddress) => Effect.succeed(address),
+      onSome: Effect.succeed,
     }),
   ),
 );

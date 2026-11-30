@@ -11,6 +11,7 @@ import {
 } from "@workspace/ui/components/input-group";
 import {
   currentUntil,
+  deviceStorageOpens,
   type EnrollWalletOutcome,
   type EnrollmentPending,
   type ReadLinkCode,
@@ -70,7 +71,7 @@ const checkDevice = async (walletClient: Pick<WalletClient, "saved">) => {
     return {
       saved: Option.none<string>(),
       pending: Option.none<EnrollmentPending>(),
-      unsupported: false,
+      unsupported: !(await deviceStorageOpens()),
     };
 
   const [saved, pending] = await Promise.all([

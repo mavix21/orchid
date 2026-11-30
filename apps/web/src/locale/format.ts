@@ -15,6 +15,16 @@ export const formattingLocale = () =>
     Match.exhaustive,
   );
 
+let renderedTimeZone = Option.none<DateTime.TimeZone.Named>();
+
+export const holdRenderedTimeZone = (zone: string) => {
+  renderedTimeZone = DateTime.zoneMakeNamed(zone);
+};
+
+export const releaseRenderedTimeZone = () => {
+  renderedTimeZone = Option.none();
+};
+
 export const viewerTimeZone = createIsomorphicFn()
   .server(() =>
     Option.flatMap(
@@ -22,7 +32,11 @@ export const viewerTimeZone = createIsomorphicFn()
       DateTime.zoneMakeNamed,
     ),
   )
-  .client(() => Option.some(DateTime.zoneMakeLocal()));
+  .client(() =>
+    Option.orElse(renderedTimeZone, () =>
+      Option.some(DateTime.zoneMakeLocal()),
+    ),
+  );
 
 export const formattingTimeZone = () =>
   Option.getOrElse(
