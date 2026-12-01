@@ -18,7 +18,10 @@ export type ProtocolTarget =
   | typeof discoveryPaths;
 
 export const pageAt = (pathname: string) =>
-  pathname.toLowerCase().replace(/\/+$/u, "");
+  pathname
+    .replace(/%[0-7][0-9a-f]/giu, (encoded) => decodeURI(encoded))
+    .toLowerCase()
+    .replace(/\/+$/u, "");
 
 export const protocolTargetOf = (
   pathname: string,

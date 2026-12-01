@@ -56,21 +56,27 @@ it("sends an authorization request to the consent page in the fragment", async (
   ]);
 });
 
-it("forbids framing the consent page and keeps the app's policy and cookies", async () => {
-  const { headers } = await dispatched(`${origin}/CONNECT/`);
+it.each([
+  ["in another case with a trailing slash", "/CONNECT/"],
+  ["with encoded letters", "/%63%4Fnnect"],
+])(
+  "forbids framing the consent page %s and keeps the app's policy and cookies",
+  async (_, path) => {
+    const { headers } = await dispatched(`${origin}${path}`);
 
-  expect({
-    policy: headers.get("content-security-policy"),
-    frame: headers.get("x-frame-options"),
-    referrer: headers.get("referrer-policy"),
-    cookies: headers.getSetCookie(),
-  }).toEqual({
-    policy: "script-src 'self', frame-ancestors 'none'",
-    frame: "DENY",
-    referrer: "no-referrer",
-    cookies: ["a=1", "b=2"],
-  });
-});
+    expect({
+      policy: headers.get("content-security-policy"),
+      frame: headers.get("x-frame-options"),
+      referrer: headers.get("referrer-policy"),
+      cookies: headers.getSetCookie(),
+    }).toEqual({
+      policy: "script-src 'self', frame-ancestors 'none'",
+      frame: "DENY",
+      referrer: "no-referrer",
+      cookies: ["a=1", "b=2"],
+    });
+  },
+);
 
 const refusal = (
   request: Request,
