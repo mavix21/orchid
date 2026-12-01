@@ -382,6 +382,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             before.map((row) => row.cursor),
           );
 
+          ledgers.latestLedger = 210;
           paymentEvent(outsider(), alice, 5_000_000n);
           expect(yield* listedDeposits(alice)).toHaveLength(1);
 
