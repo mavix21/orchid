@@ -173,7 +173,7 @@ export function ConnectedAppsList() {
           <Item key={app.id} variant="outline">
             <ItemContent>
               <ItemTitle>{app.name}</ItemTitle>
-              <ItemDescription>{connection(app)}</ItemDescription>
+              <ItemDescription wrap>{connection(app)}</ItemDescription>
             </ItemContent>
             <ItemActions>
               <Button
