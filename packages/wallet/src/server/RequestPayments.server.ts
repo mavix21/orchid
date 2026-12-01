@@ -413,9 +413,10 @@ export class RequestPayments extends Context.Service<
     }),
   );
   static readonly layer = RequestPayments.serviceLayer.pipe(
-    Layer.provide([PaymentRequests.serviceLayer, Wallet.layer]),
+    Layer.provide(PaymentRequests.serviceLayer),
+    Layer.provideMerge(Wallet.layer),
     Layer.provide(Transfers.layer),
-    Layer.provideMerge(Principal.layer),
+    Layer.provideMerge(Principal.serviceLayer),
     Layer.provide(Directory.layer),
   );
 }

@@ -59,7 +59,7 @@ export class Principal extends Context.Service<
     readonly sessionAddress: Effect.Effect<Option.Option<AccountAddress>>;
   }
 >()("@workspace/wallet/server/Principal") {
-  static readonly layer = Layer.effect(
+  static readonly serviceLayer = Layer.effect(
     Principal,
     Effect.gen(function* () {
       const settings = yield* WalletSettings;
@@ -195,5 +195,8 @@ export class Principal extends Context.Service<
         sessionAddress,
       });
     }),
+  );
+  static readonly layer = Principal.serviceLayer.pipe(
+    Layer.provide(Directory.layer),
   );
 }

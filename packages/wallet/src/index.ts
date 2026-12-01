@@ -13,6 +13,8 @@ export {
 
 export * from "./device/assertion";
 
+export { confirmPasskeyConsent } from "./device/passkey-consent";
+
 export * from "./device/local-envelope";
 
 export { SavedLinkCorrupt, SealedLinkCode } from "./device/link-seal";
@@ -20,6 +22,8 @@ export { SavedLinkCorrupt, SealedLinkCode } from "./device/link-seal";
 export * from "./device/enrollment";
 
 export * from "./device/payment-requests";
+
+export { type WalletPorts, freshReads } from "./device/fresh-reads";
 
 export { currentUntil } from "./device/opening-drafts";
 

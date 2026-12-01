@@ -24,6 +24,8 @@ export const wallets = pgTable("wallets", {
   attemptHash: text(),
   attemptExpiresAt: timestamp({ withTimezone: true }),
   sweepCheckedAt: timestamp({ withTimezone: true }),
+  depositCheckLedger: integer(),
+  depositCheckClosedAt: timestamp({ withTimezone: true }),
 });
 
 export const usernames = pgTable("usernames", {
@@ -208,7 +210,9 @@ export const backups = pgTable("backups", {
 
 export const passkeyChallenges = pgTable("passkey_challenges", {
   challenge: text().primaryKey(),
-  purpose: text({ enum: ["enrollment", "restore", "session"] }).notNull(),
+  purpose: text({
+    enum: ["enrollment", "restore", "session", "consent"],
+  }).notNull(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 

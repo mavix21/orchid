@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as WalletRouteImport } from "./routes/_wallet";
+import { Route as ConnectRouteImport } from "./routes/connect";
 import { Route as CreateAccountRouteImport } from "./routes/create-account";
 import { Route as RRouteImport } from "./routes/r";
 import { Route as RestoreRouteImport } from "./routes/restore";
@@ -34,6 +35,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any);
 const WalletRoute = WalletRouteImport.update({
   id: "/_wallet",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ConnectRoute = ConnectRouteImport.update({
+  id: "/connect",
+  path: "/connect",
   getParentRoute: () => rootRouteImport,
 } as any);
 const CreateAccountRoute = CreateAccountRouteImport.update({
@@ -113,6 +119,7 @@ const WalletSendAssetRoute = WalletSendAssetRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
+  "/connect": typeof ConnectRoute;
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
@@ -130,6 +137,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
+  "/connect": typeof ConnectRoute;
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/_wallet": typeof WalletRouteWithChildren;
+  "/connect": typeof ConnectRoute;
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
+    | "/connect"
     | "/create-account"
     | "/r"
     | "/restore"
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
+    | "/connect"
     | "/create-account"
     | "/r"
     | "/restore"
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | "__root__"
     | "/"
     | "/_wallet"
+    | "/connect"
     | "/create-account"
     | "/r"
     | "/restore"
@@ -224,6 +236,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   WalletRoute: typeof WalletRouteWithChildren;
+  ConnectRoute: typeof ConnectRoute;
   CreateAccountRoute: typeof CreateAccountRoute;
   RRoute: typeof RRoute;
   RestoreRoute: typeof RestoreRoute;
@@ -245,6 +258,13 @@ declare module "@tanstack/react-router" {
       path: "";
       fullPath: "/";
       preLoaderRoute: typeof WalletRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/connect": {
+      id: "/connect";
+      path: "/connect";
+      fullPath: "/connect";
+      preLoaderRoute: typeof ConnectRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/create-account": {
@@ -397,6 +417,7 @@ const WalletRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WalletRoute: WalletRouteWithChildren,
+  ConnectRoute: ConnectRoute,
   CreateAccountRoute: CreateAccountRoute,
   RRoute: RRoute,
   RestoreRoute: RestoreRoute,

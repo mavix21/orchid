@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { type Page, expect } from "@playwright/test";
 import {
   Keypair,
@@ -113,11 +113,31 @@ export const countPasskeyPrompts = async (page: Page) => {
 export const freshUsername = () =>
   `e2e_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 
-export const usernameInput = (page: Page) => page.getByRole("textbox");
+export const usernameInput = (page: Page) => page.getByTestId("username-input");
 
 export const submitButton = (page: Page) => page.getByTestId("create-submit");
 
 export const serverFunction = "/_serverFn/";
+
+export const serverFunctionPath = (file: string, name: string) =>
+  `${serverFunction}${createHash("sha256")
+    .update(`${file}--${name}_createServerFn_handler`)
+    .digest("hex")}`;
+
+export const calledAt = (path: string) => (url: string) =>
+  new URL(url).pathname === path;
+
+export const countPosts = (page: Page, path: string) => {
+  const matches = calledAt(path);
+
+  let posts = 0;
+
+  page.on("request", (request) => {
+    if (request.method() === "POST" && matches(request.url())) posts += 1;
+  });
+
+  return () => posts;
+};
 
 const e2eContainer = "orchid-e2e-database";
 const testnetReset = Date.UTC(2026, 11, 16);

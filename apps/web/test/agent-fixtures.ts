@@ -33,7 +33,7 @@ import * as Schema from "effect/Schema";
 import type * as Response from "effect/ai/Response";
 
 import { TurnGate, TurnMeter } from "../src/agent/agent-admission.server";
-import { SessionWallet } from "../src/agent/session-wallet.server";
+import { BoundWallet } from "../src/agent/operations/bound-wallet.server";
 
 const addressOf = () =>
   Schema.decodeSync(AccountAddress)(Keypair.random().publicKey());
@@ -143,13 +143,13 @@ const fakeWallet: AgentWallet = {
 };
 
 export const sessionWallet = (overrides: Partial<AgentWallet> = {}) =>
-  Layer.succeed(SessionWallet, { ...fakeWallet, ...overrides });
+  Layer.succeed(BoundWallet, { ...fakeWallet, ...overrides });
 
 export const openGate = (meter: Partial<TurnMeter["Service"]> = {}) =>
   Layer.succeed(TurnGate, {
     admit: () =>
       Effect.succeed(
-        Context.make(SessionWallet, fakeWallet).pipe(
+        Context.make(BoundWallet, fakeWallet).pipe(
           Context.add(TurnMeter, {
             record: () => Effect.void,
             failed: Effect.void,

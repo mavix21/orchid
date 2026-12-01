@@ -121,10 +121,9 @@ Setup also creates the testnet reserve sponsor and fee payer, funds both with Fr
 
 ### Payments assistant
 
-The assistant runs on Vercel AI Gateway by default:
+The assistant runs on Vercel AI Gateway:
 
 - `AI_GATEWAY_API_KEY` in `apps/web/.dev.vars` is a required Worker secret. It runs `openai/gpt-5-mini` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), or the `provider/model` slug set in `AI_GATEWAY_MODEL`.
-- `ANTHROPIC_API_KEY` is an optional Worker secret that runs Claude through Anthropic directly when the gateway key is empty. Wrangler loads only required secrets into a local Worker, so this fallback works on a deployed Worker and in the agent evals, not in `bun run dev`.
 
 ### Browser tests
 

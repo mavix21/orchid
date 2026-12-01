@@ -61,7 +61,7 @@ export interface DepositChain {
     cursor: Effect.Effect<Option.Option<DepositPosition>, E>,
   ): Effect.Effect<EventsStart, ChainUnreachable | E>;
   catchUpDeposits(
-    recent: Option.Option<DepositPosition>,
+    scannedLedger: Option.Option<number>,
   ): Effect.Effect<EventsStart, ChainUnreachable>;
   assetEvents(query: EventsQuery): Effect.Effect<EventsPage, ChainUnreachable>;
 }
@@ -244,10 +244,10 @@ const resumeDeposits = (rpc: StellarRpc) =>
 
 const catchUpDeposits = (rpc: StellarRpc) =>
   Effect.fn("Chain.catchUpDeposits")(function* (
-    recent: Option.Option<DepositPosition>,
+    scannedLedger: Option.Option<number>,
   ) {
-    if (Option.isSome(recent))
-      return EventsStart.FromLedger({ ledger: recent.value.ledger });
+    if (Option.isSome(scannedLedger))
+      return EventsStart.FromLedger({ ledger: scannedLedger.value });
 
     const window = yield* rpc.call("getHealth", {}, RawHealth);
 

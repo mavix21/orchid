@@ -11,6 +11,7 @@ export const ChallengePurpose = Schema.Literals([
   "enrollment",
   "restore",
   "session",
+  "consent",
 ]);
 
 export type ChallengePurpose = typeof ChallengePurpose.Type;

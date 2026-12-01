@@ -14,7 +14,8 @@
       "./messages/{locale}/payment-links.json",
       "./messages/{locale}/link-claim.json",
       "./messages/{locale}/payment-requests.json",
-      "./messages/{locale}/agent.json"
+      "./messages/{locale}/agent.json",
+      "./messages/{locale}/connect.json"
     ]
   }
 }

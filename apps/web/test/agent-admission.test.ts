@@ -1,5 +1,5 @@
 import { Keypair } from "@stellar/stellar-sdk";
-import { Database, databaseLayer } from "@workspace/db";
+import { Database } from "@workspace/db";
 import {
   AccountAddress,
   HumanCheckRefused,
@@ -7,13 +7,12 @@ import {
 } from "@workspace/wallet";
 import { HumanCheck } from "@workspace/wallet/server";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/effect-postgres/migrator";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Response from "effect/ai/Response";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 
 import {
   AgentAdmission,
@@ -26,11 +25,7 @@ import {
   roundSpendCeiling,
   turnSpendCeiling,
 } from "../src/agent/agent-spend.server";
-
-const dbLayer = databaseLayer({
-  connectionString:
-    "postgres://orchid:orchid-local@127.0.0.1:55433/wallet_test",
-});
+import { dbLayer } from "./test-database";
 
 const admissionLayer = AgentAdmission.layer.pipe(
   Layer.provide(
@@ -75,16 +70,6 @@ const admitted = (
     Effect.as("admitted"),
     Effect.catch((refusal) => Effect.succeed(refusal._tag)),
   );
-
-beforeAll(() =>
-  run(
-    Database.use((db) =>
-      migrate(db, {
-        migrationsFolder: `${import.meta.dirname}/../../../packages/wallet/drizzle`,
-      }),
-    ),
-  ),
-);
 
 beforeEach(() =>
   run(Database.use((db) => db.execute(sql`truncate agent_turns, agent_spend`))),

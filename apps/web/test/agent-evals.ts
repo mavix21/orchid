@@ -18,7 +18,7 @@ import type * as Response from "effect/ai/Response";
 import { agentTurn } from "../src/agent/agent.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
 import { agentModel } from "../src/agent/agent-model.server";
-import { SessionWallet } from "../src/agent/session-wallet.server";
+import { BoundWallet } from "../src/agent/operations/bound-wallet.server";
 import {
   ChatRequest,
   promptOf,
@@ -318,7 +318,7 @@ const converse = <E>(
         Layer.mergeAll(
           model,
           agentToolkitLayer,
-          Layer.succeed(SessionWallet, ledgerWallet(gold.ledger)),
+          Layer.succeed(BoundWallet, ledgerWallet(gold.ledger)),
           userInputsLayer(typedMemosOf(request)),
         ),
       ),

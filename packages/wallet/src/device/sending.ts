@@ -43,7 +43,7 @@ import {
   type ObserveDraft,
   observeDraft,
 } from "./draft-handlers";
-import { pendingSteps, pollSchedule } from "./polling";
+import { pollSchedule } from "./polling";
 import {
   draftTiming,
   reviewFromJson,
@@ -115,15 +115,12 @@ export function sendTransfer<R>(
       let wallet = initial;
       let approval = released;
       let refreshed = false;
-      let attempts = 0;
 
       const step: Effect.Effect<
         SendTurn<D | R>,
         WalletUnavailable | KeyStoreUnavailable
       > = Effect.gen(function* () {
         const submitted = Option.isSome(approval);
-
-        attempts++;
 
         const attempt = route.transfer(order, approval);
 
@@ -146,13 +143,7 @@ export function sendTransfer<R>(
 
         return yield* Match.valueTags(answered.success, {
           TransferDraft: (draft) =>
-            onDraft(
-              wallet,
-              order,
-              draft,
-              attempts >= pendingSteps,
-              refreshed,
-            ).pipe(
+            onDraft(wallet, order, draft, refreshed).pipe(
               Effect.map((decision): SendTurn<D> => {
                 if (decision.next) {
                   wallet = decision.next.wallet;
@@ -165,8 +156,7 @@ export function sendTransfer<R>(
             ),
           Pending: (pending) =>
             Effect.succeed<SendTurn<D>>({
-              done:
-                attempts >= pendingSteps ? Option.some(pending) : Option.none(),
+              done: Option.some(pending),
               pause: !submitted,
             }),
           Settled: (settled) =>
@@ -212,7 +202,11 @@ export function sendTransfer<R>(
 
       const last = yield* Effect.repeat(step, {
         schedule: pollSchedule<SendTurn<D | R>>(
-          (turn) => Option.isNone(turn.done),
+          (turn) =>
+            Option.isNone(turn.done) ||
+            Option.exists(turn.done, (done) =>
+              Predicate.isTagged(done, "Pending"),
+            ),
           (turn) => turn.pause,
         ),
       });
@@ -222,7 +216,7 @@ export function sendTransfer<R>(
 
   const presenting =
     (redrafted: boolean): DraftHandler<PaymentReview | DraftRejected> =>
-    (wallet, order, draft, _finalStep, refreshed) =>
+    (wallet, order, draft, refreshed) =>
       Effect.gen(function* () {
         const fresh = redrafted || refreshed;
         const derived = reviewOf(wallet, order, draft, fresh);

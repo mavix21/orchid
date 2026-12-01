@@ -28,7 +28,7 @@ import {
   TurnGate,
   TurnMeter,
 } from "./agent-admission.server";
-import { SessionWallet } from "./session-wallet.server";
+import { BoundWallet } from "./operations/bound-wallet.server";
 
 const assistantLimiterLayer = Layer.suspend(() =>
   Layer.succeed(AssistantLimiter, {
@@ -86,7 +86,7 @@ export const turnGateLayer = (address: AccountAddress) =>
         admit: (humanCheck) =>
           admission.admit(address, humanCheck).pipe(
             Effect.map((meter) =>
-              Context.make(SessionWallet, wallet).pipe(
+              Context.make(BoundWallet, wallet).pipe(
                 Context.add(TurnMeter, meter),
               ),
             ),

@@ -169,6 +169,59 @@ it.effect(
 );
 
 it.effect(
+  "reports an opening still settling as pending 20 seconds after its submission",
+  () =>
+    Effect.gen(function* () {
+      const { auth } = yield* installSealedWallet(enrolledDeviceWallet());
+      const submitted = yield* Latch.make();
+      let submittedAt = Option.none<number>();
+
+      const port = unusedPort({
+        open: (claim, approvals) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+
+            if (Option.isSome(approvals)) {
+              submittedAt = Option.some(now);
+              yield* submitted.open;
+
+              return new OpeningPending();
+            }
+
+            return Option.isNone(submittedAt)
+              ? openingAt(now, { address: claim.address })
+              : new OpeningPending();
+          }),
+      });
+
+      const client = makeWalletEffects(
+        port,
+        sealedKeyStore,
+        passkeys,
+        approvingDevice(auth),
+      );
+
+      const review = yield* client.reviewOpening("maria");
+
+      assertTagged(review, "OpeningReview");
+
+      const confirming = yield* Effect.forkChild(
+        client.confirmOpening(review).pipe(Effect.zip(Clock.currentTimeMillis)),
+      );
+
+      yield* submitted.await;
+      yield* TestClock.adjust("1 minute");
+
+      const [outcome, reportedAt] = yield* Fiber.join(confirming);
+
+      expect(outcome).toBeInstanceOf(OpeningPending);
+      expect(Option.map(submittedAt, (at) => reportedAt - at)).toEqual(
+        Option.some(20_000),
+      );
+    }),
+);
+
+it.effect(
   "releases no signature when another tab renamed the wallet after the review was read",
   () =>
     Effect.gen(function* () {

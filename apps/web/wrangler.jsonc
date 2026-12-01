@@ -1,12 +1,18 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "orchid-testnet",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
       "id": "1381cfaf001c43ff8df6860ed15e1071",
       "localConnectionString": "postgres://orchid:orchid-local@127.0.0.1:55432/orchid",
+    },
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "d5539603e41a49118a8aca573168ea6a",
     },
   ],
   "compatibility_date": "2026-11-15",
@@ -31,22 +37,46 @@
     {
       "name": "WALLET_RATE_LIMITER",
       "namespace_id": "4801",
-      "simple": { "limit": 120, "period": 60 },
+      "simple": {
+        "limit": 120,
+        "period": 60,
+      },
     },
     {
       "name": "PUBLIC_RATE_LIMITER",
       "namespace_id": "4802",
-      "simple": { "limit": 300, "period": 60 },
+      "simple": {
+        "limit": 300,
+        "period": 60,
+      },
     },
     {
       "name": "AGENT_RATE_LIMITER",
       "namespace_id": "4803",
-      "simple": { "limit": 10, "period": 60 },
+      "simple": {
+        "limit": 10,
+        "period": 60,
+      },
+    },
+    {
+      "name": "CONNECTED_APP_RATE_LIMITER",
+      "namespace_id": "4804",
+      "simple": {
+        "limit": 30,
+        "period": 60,
+      },
     },
   ],
-  "triggers": { "crons": ["0 * * * *"] },
+  "triggers": {
+    "crons": ["0 * * * *"],
+  },
   "queues": {
-    "producers": [{ "binding": "WALLET_WORK", "queue": "orchid-testnet-work" }],
+    "producers": [
+      {
+        "binding": "WALLET_WORK",
+        "queue": "orchid-testnet-work",
+      },
+    ],
     "consumers": [
       {
         "queue": "orchid-testnet-work",
