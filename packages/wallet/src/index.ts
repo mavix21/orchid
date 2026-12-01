@@ -13,6 +13,8 @@ export {
 
 export * from "./device/assertion";
 
+export { settledEntry } from "./device/session";
+
 export * from "./device/local-envelope";
 
 export { SavedLinkCorrupt, SealedLinkCode } from "./device/link-seal";
@@ -20,8 +22,6 @@ export { SavedLinkCorrupt, SealedLinkCode } from "./device/link-seal";
 export * from "./device/enrollment";
 
 export * from "./device/payment-requests";
-
-export { settledEntry } from "./device/session";
 
 export { currentUntil } from "./device/opening-drafts";
 
