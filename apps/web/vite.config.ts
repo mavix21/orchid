@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as Match from "effect/Match";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -34,6 +35,41 @@ function walletBoundaryProbe(): Plugin {
   };
 }
 
+const builtServerFnIdsModule = "virtual:orchid/built-server-fn-ids";
+
+function builtServerFnIds() {
+  const ids = new Set<string>();
+
+  const plugin: Plugin = {
+    name: "built-server-fn-ids",
+    resolveId(id) {
+      if (id === builtServerFnIdsModule) return `\0${builtServerFnIdsModule}`;
+    },
+    load(id) {
+      if (id === `\0${builtServerFnIdsModule}`)
+        return `export const builtServerFnIds = new Set(${JSON.stringify([...ids])});`;
+    },
+  };
+
+  const generateFunctionId = ({
+    filename,
+    functionName,
+  }: {
+    filename: string;
+    functionName: string;
+  }) => {
+    const id = createHash("sha256")
+      .update(`${filename}--${functionName}`)
+      .digest("hex");
+
+    ids.add(id);
+
+    return id;
+  };
+
+  return { plugin, generateFunctionId };
+}
+
 const config = defineConfig(({ command, mode, isPreview }) => {
   if (command === "serve" && mode === "neon") {
     const { DATABASE_URL_UNPOOLED } = loadEnv(
@@ -56,6 +92,8 @@ const config = defineConfig(({ command, mode, isPreview }) => {
       ? new URL(process.env.ORCHID_PHONE_ORIGIN)
       : undefined;
 
+  const serverFnIds = builtServerFnIds();
+
   return {
     resolve: { tsconfigPaths: true },
     ...(phoneOrigin && {
@@ -66,6 +104,7 @@ const config = defineConfig(({ command, mode, isPreview }) => {
     }),
     plugins: [
       walletBoundaryProbe(),
+      serverFnIds.plugin,
       paraglideVitePlugin({ project: "./project.inlang" }),
       cloudflare({
         viteEnvironment: { name: "ssr" },
@@ -79,6 +118,7 @@ const config = defineConfig(({ command, mode, isPreview }) => {
       }),
       tailwindcss(),
       tanstackStart({
+        serverFns: { generateFunctionId: serverFnIds.generateFunctionId },
         importProtection: { include: ["src/**", "**/packages/wallet/src/**"] },
         router: {
           quoteStyle: "double",
