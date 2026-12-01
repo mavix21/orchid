@@ -26,7 +26,7 @@ import {
   UnsupportedDevice,
 } from "./outcomes";
 import { type DraftTiming, draftTiming } from "./payment-reviews";
-import { pendingSteps, pollSchedule } from "./polling";
+import { pollSchedule } from "./polling";
 import {
   type ApprovalWithheld,
   Reserved,
@@ -119,13 +119,10 @@ export function reviewedClaims<T, V extends ShownClaim>(
   ): Effect.Effect<Outcome, WalletUnavailable | KeyStoreUnavailable> =>
     Effect.gen(function* () {
       let approval = released;
-      let attempts = 0;
 
       const step: Effect.Effect<ClaimTurn<V>, WalletUnavailable> = Effect.gen(
         function* () {
           const submitted = Option.isSome(approval);
-
-          attempts++;
 
           const response = yield* port.manage(order, approval);
 
@@ -140,10 +137,7 @@ export function reviewedClaims<T, V extends ShownClaim>(
             ),
             Match.tag("AssetPending", (pending) =>
               Effect.succeed<ClaimTurn<V>>({
-                done:
-                  attempts >= pendingSteps
-                    ? Option.some(pending)
-                    : Option.none(),
+                done: Option.some(pending),
                 pause: !submitted,
               }),
             ),
@@ -159,7 +153,11 @@ export function reviewedClaims<T, V extends ShownClaim>(
 
       const last = yield* Effect.repeat(step, {
         schedule: pollSchedule<ClaimTurn<V>>(
-          (turn) => Option.isNone(turn.done),
+          (turn) =>
+            Option.isNone(turn.done) ||
+            Option.exists(turn.done, (done) =>
+              Predicate.isTagged(done, "AssetPending"),
+            ),
           (turn) => turn.pause,
         ),
       });
