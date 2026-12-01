@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "7ae35c63-3616-49af-b88a-b618878cca07",
+  "prevIds": ["5a250ed1-e0f0-491e-9ebd-b91a358a04c1"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "wallets", "depositCheckLedger"],
+      "writes": [
+        "s|col|public.wallets.depositCheckLedger",
+        "n|col|public.wallets.depositCheckLedger",
+        "e|col|public.wallets.depositCheckLedger"
+      ],
+      "reads": ["n|tbl|public.wallets", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "wallets",
+        "depositCheckClosedAt"
+      ],
+      "writes": [
+        "s|col|public.wallets.depositCheckClosedAt",
+        "n|col|public.wallets.depositCheckClosedAt",
+        "e|col|public.wallets.depositCheckClosedAt"
+      ],
+      "reads": ["n|tbl|public.wallets", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "wallets",
+        "name": "depositCheckLedger",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "wallets",
+        "name": "depositCheckClosedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
