@@ -87,6 +87,9 @@ _Avoid_: Submission acknowledgement.
 **Wallet session**: Orchid's proof, given after the wallet's passkey is verified, that requests come from the wallet's holder. It lets the device read the wallet and request **Drafts**; it never authorizes an **Approval**.
 _Avoid_: Login when talking to users.
 
+**Connected app**: An app outside Orchid, such as an AI assistant, that the holder allowed with a fresh passkey to read the wallet over MCP. It never sends, signs or moves funds, and the holder can disconnect it in Settings.
+_Avoid_: Integration, OAuth client, grant when talking to users.
+
 **Embedded browser**: The in-app browser of an app such as Instagram, Facebook, TikTok or WhatsApp. It cannot evaluate a passkey's PRF, so Orchid hands the user off to their own browser before any passkey ceremony.
 _Avoid_: Webview when talking to users.
 
@@ -108,6 +111,7 @@ Product names in English:
 | Pendiente       | Open            |
 | Pagado          | Paid            |
 | Cancelado       | Cancelled       |
+| Apps conectadas | Connected apps  |
 | Inicio          | Home            |
 | Actividad       | Activity        |
 | Enviar          | Send            |

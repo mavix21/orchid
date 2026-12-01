@@ -1,9 +1,7 @@
 import {
-  Profile,
   RateLimited,
   SessionRequired,
   UnclaimedFundsLimitReached,
-  Username,
   baseAsset,
 } from "@workspace/wallet";
 import type { AgentWallet } from "@workspace/wallet/server";
@@ -27,12 +25,6 @@ import { agentTurn, answeringWith } from "../src/agent/agent.server";
 import { turnByteLimit, walletHeader } from "../src/agent/agent-turn";
 import { RecipientView } from "../src/agent/agent-read-tools.server";
 import { RefusalReason } from "../src/agent/agent-refusal.server";
-import {
-  PaidCounterparts,
-  type RiskFlag,
-  paidCounterpartsOf,
-  recipientRisks,
-} from "../src/agent/agent-risks.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
 import {
   ChatRequest,
@@ -44,7 +36,6 @@ import { userInputsLayer } from "../src/agent/user-inputs.server";
 import {
   ana,
   exchange,
-  failedPayment,
   finished,
   holderAddress,
   openGate,
@@ -365,6 +356,57 @@ it.each<{
   expect(outcomeOf(await chunks, "send-1")).toEqual([expected]);
 });
 
+it.each<{ name: string; memo: string; expected: Outcome }>([
+  {
+    name: "assesses a payment with a memo the user never typed",
+    memo: "123",
+    expected: {
+      output: {
+        recipient: RecipientView.members[1].make({
+          address: exchange.address,
+          exchange: "Binance",
+          memoRequired: true,
+        }),
+        asset: usdc,
+        amount: "1",
+        memo: { type: "text", value: "123" },
+        risks: ["first_payment", "external_address", "memo_required"],
+      },
+    },
+  },
+  {
+    name: "assesses a placeholder memo as no memo",
+    memo: "None",
+    expected: {
+      output: {
+        recipient: RecipientView.members[1].make({
+          address: exchange.address,
+          exchange: "Binance",
+          memoRequired: true,
+        }),
+        asset: usdc,
+        amount: "1",
+        risks: ["first_payment", "external_address", "memo_required"],
+      },
+    },
+  },
+])("$name", async ({ memo, expected }) => {
+  const { chunks } = runTurn(
+    [asked("¿puedo pagar 1 USDC a Binance?")],
+    [
+      toolCall("assess-1", "assess_transfer", {
+        recipient: exchange.address,
+        asset: baseAsset.id,
+        amount: "1",
+        memo,
+      }),
+      said("Listo"),
+    ],
+  );
+
+  expect(outcomeOf(await chunks, "assess-1")).toEqual([expected]);
+});
+
 it("binds each typed memo to its own address and spends it once", async () => {
   const pay = (
     id: string,
@@ -481,8 +523,6 @@ it.each([
   expect(outcomeOf(await chunks, id)).toEqual([expected]);
 });
 
-const paidAna = new PaidCounterparts({ usernames: ["ana"], addresses: [] });
-
 it("refuses a payment link the wallet cannot fund", async () => {
   const { chunks } = runTurn(
     [asked("crea un link de 5 USDC")],
@@ -502,48 +542,6 @@ it("refuses a payment link the wallet cannot fund", async () => {
   expect(outcomeOf(await chunks, "link-3")).toEqual([
     { refused: "link_limit_reached" },
   ]);
-});
-
-it.each<{
-  name: string;
-  username: string;
-  paid: PaidCounterparts;
-  risks: ReadonlyArray<RiskFlag>;
-}>([
-  {
-    name: "trusts a recipient paid before",
-    username: "ana",
-    paid: paidAna,
-    risks: [],
-  },
-  {
-    name: "flags a username one letter away from one paid before",
-    username: "ana_",
-    paid: paidAna,
-    risks: ["first_payment", "lookalike_username"],
-  },
-  {
-    name: "flags a new recipient",
-    username: "pedro",
-    paid: paidAna,
-    risks: ["first_payment"],
-  },
-  {
-    name: "flags a recipient whose only payment failed",
-    username: "ana",
-    paid: paidCounterpartsOf([failedPayment]),
-    risks: ["first_payment"],
-  },
-])("$name", ({ username, paid, risks }) => {
-  expect(
-    recipientRisks(
-      new Profile({
-        username: Schema.decodeSync(Username)(username),
-        address: ana.address,
-      }),
-      paid,
-    ),
-  ).toEqual(risks);
 });
 
 const posted = (

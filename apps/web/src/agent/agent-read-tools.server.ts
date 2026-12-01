@@ -65,7 +65,7 @@ export const CheckRecipient = Tool.make("check_recipient", {
   description:
     "Check an Orchid @username or a Stellar address before proposing a payment. Tells whether an exchange needs a memo.",
   parameters: Schema.Struct({
-    recipient: Schema.String.annotate({
+    recipient: Schema.String.check(Schema.isMaxLength(128)).annotate({
       description:
         "An @username or a Stellar address, exactly as the user gave it",
     }),

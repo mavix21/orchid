@@ -28,6 +28,7 @@ import {
   RegistrationRefused,
   SealedPhrase,
   SessionBegun,
+  ConsentVerified,
   WalletClaim,
 } from "../contract";
 import { Backups, type StoredBackup } from "./Backups.server";
@@ -300,15 +301,29 @@ export const backupFlow = Effect.gen(function* () {
     if (Option.isNone(verified)) return Result.fail(new AssertionRefused());
 
     yield* backups.advance(backup.credentialId, verified.value.counter);
-    yield* principal.grant(backup.profile.address, backup.credentialId);
 
     return Result.succeed(backup);
+  });
+
+  const signedIn = Effect.fn("Wallet.signedIn")(function* (
+    assertion: PasskeyAssertion,
+    purpose: "restore" | "session",
+  ) {
+    const asserted = yield* assertedBackup(assertion, purpose);
+
+    yield* Result.match(asserted, {
+      onFailure: () => Effect.void,
+      onSuccess: (backup) =>
+        principal.grant(backup.profile.address, backup.credentialId),
+    });
+
+    return asserted;
   });
 
   const restore = Effect.fn("Wallet.restore")(function* (
     assertion: PasskeyAssertion,
   ) {
-    return Result.match(yield* assertedBackup(assertion, "restore"), {
+    return Result.match(yield* signedIn(assertion, "restore"), {
       onFailure: (refusal) => refusal,
       onSuccess: (backup) =>
         new BackupFound({
@@ -323,15 +338,27 @@ export const backupFlow = Effect.gen(function* () {
   const beginSession = Effect.fn("Wallet.beginSession")(function* (
     assertion: PasskeyAssertion,
   ) {
-    return Result.match(yield* assertedBackup(assertion, "session"), {
+    return Result.match(yield* signedIn(assertion, "session"), {
       onFailure: (refusal) => refusal,
       onSuccess: () => new SessionBegun(),
+    });
+  });
+
+  const verifyConsent = Effect.fn("Wallet.verifyConsent")(function* (
+    assertion: PasskeyAssertion,
+  ) {
+    return Result.match(yield* assertedBackup(assertion, "consent"), {
+      onFailure: (refusal) => refusal,
+      onSuccess: (backup) =>
+        new ConsentVerified({ address: backup.profile.address }),
     });
   });
 
   return {
     restoreChallenge: () => backups.issue("restore"),
     sessionChallenge: () => backups.issue("session"),
+    consentChallenge: () => backups.issue("consent"),
+    verifyConsent,
     enrollmentChallenge,
     enroll,
     restore,

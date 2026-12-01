@@ -48,7 +48,7 @@ const AssetParameter = AssetId.annotate({
   description: "The asset id from wallet_overview or choose_asset",
 });
 
-export const TransferProposal = Schema.Struct({
+export const TransferView = Schema.Struct({
   recipient: RecipientView,
   asset: Asset,
   amount: Schema.String,
@@ -78,10 +78,25 @@ export const ProposeTransfer = Tool.make("propose_transfer", {
     amount: DecimalAmount,
     memo: Schema.optional(Schema.String),
   }),
-  success: TransferProposal,
+  success: TransferView,
   failure: Refusal,
   failureMode: "return",
   dependencies: [SessionWallet, UserInputs],
+});
+
+export const AssessTransfer = Tool.make("assess_transfer", {
+  description:
+    "Check whether a payment to an @username or an address could be made: who would receive it, whether an exchange needs a memo, and its risk flags. It prepares nothing and moves no money.",
+  parameters: Schema.Struct({
+    recipient: Schema.String.check(Schema.isMaxLength(128)),
+    asset: AssetParameter,
+    amount: DecimalAmount,
+    memo: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
+  }),
+  success: TransferView,
+  failure: Refusal,
+  failureMode: "return",
+  dependencies: [SessionWallet],
 });
 
 export const ProposePaymentLink = Tool.make("propose_payment_link", {
@@ -137,6 +152,13 @@ const unitsOf = (asset: Asset, amount: string) =>
     onSome: Effect.succeed,
   });
 
+const placeholderMemos = new Set(["", "null", "none", "undefined", "nil"]);
+
+const statedMemo = (memo: string | undefined) =>
+  Option.fromUndefinedOr(memo).pipe(
+    Option.filter((text) => !placeholderMemos.has(text.trim().toLowerCase())),
+  );
+
 const memoOf = (text: string) =>
   Schema.decodeOption(PaymentMemo)({ type: "text", value: text });
 
@@ -181,8 +203,19 @@ const recentEntries = (
     }),
   );
 
-export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
-  function* (params: typeof ProposeTransfer.parametersSchema.Type) {
+interface TransferAsked {
+  readonly recipient: string;
+  readonly asset: AssetId;
+  readonly amount: string;
+}
+
+const assessedTransfer = <R>(
+  params: TransferAsked,
+  memoFor: (
+    to: CheckedRecipient,
+  ) => Effect.Effect<Option.Option<PaymentMemo>, Refusal, R>,
+) =>
+  Effect.gen(function* () {
     const wallet = yield* SessionWallet;
     const held = yield* holding;
     const balance = yield* heldAsset(held, params.asset);
@@ -191,7 +224,7 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
 
     if (Option.isNone(to)) return yield* refused("invalid_address");
 
-    const memo = yield* typedMemo(to.value, params.memo);
+    const memo = yield* memoFor(to.value);
 
     const step = yield* wallet
       .assess(
@@ -218,7 +251,7 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
       yield* recentEntries(wallet, undefined, activityPagesRead),
     );
 
-    return TransferProposal.make({
+    return TransferView.make({
       recipient:
         found instanceof Profile
           ? RecipientView.members[0].make({
@@ -245,8 +278,28 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
         ...amountRisks(amount, balance.amount),
       ],
     });
+  });
+
+export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
+  function* (params: typeof ProposeTransfer.parametersSchema.Type) {
+    return yield* assessedTransfer(params, (to) => typedMemo(to, params.memo));
   },
 );
+
+export const assessTransfer = Effect.fn("AgentTools.assessTransfer")(function* (
+  params: typeof AssessTransfer.parametersSchema.Type,
+) {
+  return yield* assessedTransfer(params, () =>
+    Option.match(statedMemo(params.memo), {
+      onNone: () => Effect.succeedNone,
+      onSome: (text) =>
+        Effect.fromOption(memoOf(text)).pipe(
+          Effect.map(Option.some),
+          Effect.mapError(() => refused("memo_invalid")),
+        ),
+    }),
+  );
+});
 
 export const proposePaymentLink = Effect.fn("AgentTools.proposePaymentLink")(
   function* (params: typeof ProposePaymentLink.parametersSchema.Type) {

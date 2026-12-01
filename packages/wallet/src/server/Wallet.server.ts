@@ -44,6 +44,9 @@ import {
   TransferStep,
   type WalletPort,
   type ServerFailure,
+  type ConsentCheck,
+  type PasskeyAssertion,
+  type PasskeyChallenge,
 } from "../contract";
 import {
   Chain,
@@ -97,6 +100,10 @@ export class Wallet extends Context.Service<
     checkRecipient(
       to: CheckedRecipient,
     ): Effect.Effect<RecipientStep, ServerFailure>;
+    consentChallenge(): Effect.Effect<PasskeyChallenge, ServerFailure>;
+    verifyConsent(
+      assertion: PasskeyAssertion,
+    ): Effect.Effect<ConsentCheck, ServerFailure>;
     readonly sweep: Effect.Effect<void, ServerFailure>;
     readonly ingestDeposits: Effect.Effect<void, ServerFailure>;
     readonly scheduled: Effect.Effect<void, ServerFailure>;
@@ -474,6 +481,8 @@ export class Wallet extends Context.Service<
         restore: (assertion) => wrap(backup.restore(assertion)),
         sessionChallenge: () => wrap(backup.sessionChallenge()),
         beginSession: (assertion) => wrap(backup.beginSession(assertion)),
+        consentChallenge: () => wrap(backup.consentChallenge()),
+        verifyConsent: (assertion) => wrap(backup.verifyConsent(assertion)),
         assess: (address, intent) =>
           wrap(check.assess({ from: address, ...intent })),
         assessPaymentLink: (address, funding) =>

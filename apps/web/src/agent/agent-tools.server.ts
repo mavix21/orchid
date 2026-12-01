@@ -3,9 +3,11 @@ import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 import {
+  AssessTransfer,
   ProposePaymentLink,
   ProposeTakeBack,
   ProposeTransfer,
+  assessTransfer,
   proposePaymentLink,
   proposeTakeBack,
   proposeTransfer,
@@ -86,25 +88,39 @@ export const AskMemo = Tool.make("ask_memo", {
   execution: "client",
 });
 
-export const AgentToolkit = Toolkit.make(
+export const ReadToolkit = Toolkit.make(
   WalletOverview,
   RecentActivity,
   PaymentLinks,
   CheckRecipient,
-  ProposeTransfer,
-  ProposePaymentLink,
-  ProposeTakeBack,
-  ChooseAsset,
-  ChooseOne,
-  AskValue,
-  AskMemo,
+  AssessTransfer,
 );
 
-export const agentToolkitLayer = AgentToolkit.toLayer({
+export const AgentToolkit = Toolkit.merge(
+  ReadToolkit,
+  Toolkit.make(
+    ProposeTransfer,
+    ProposePaymentLink,
+    ProposeTakeBack,
+    ChooseAsset,
+    ChooseOne,
+    AskValue,
+    AskMemo,
+  ),
+);
+
+const readHandlers = {
   wallet_overview: () => walletOverview(),
   recent_activity: () => recentActivity(),
   payment_links: () => paymentLinks(),
   check_recipient: checkRecipient,
+  assess_transfer: assessTransfer,
+};
+
+export const readToolkitLayer = ReadToolkit.toLayer(readHandlers);
+
+export const agentToolkitLayer = AgentToolkit.toLayer({
+  ...readHandlers,
   propose_transfer: proposeTransfer,
   propose_payment_link: proposePaymentLink,
   propose_take_back: proposeTakeBack,

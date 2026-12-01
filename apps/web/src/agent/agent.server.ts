@@ -17,6 +17,7 @@ import {
   TurnGate,
   TurnMeter,
 } from "./agent-admission.server";
+import { bodyWithin } from "../server/bounded-body.server";
 import { roundLimit } from "./agent-spend.server";
 import { AgentToolkit, agentToolkitLayer } from "./agent-tools.server";
 import { SessionWallet } from "./session-wallet.server";
@@ -71,49 +72,14 @@ const humanCheckOf = (request: Request) =>
     Option.flatMap(Schema.decodeOption(HumanCheckToken)),
   );
 
-const declaredSize = (request: Request) =>
-  Number(request.headers.get("content-length") ?? 0);
-
-const readWithin = async (body: ReadableStream<Uint8Array>, limit: number) => {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-
-  let text = "";
-  let read = 0;
-
-  for (;;) {
-    const { done, value } = await reader.read();
-
-    if (done) return Option.some(text + decoder.decode());
-
-    read += value.byteLength;
-
-    if (read > limit) {
-      await reader.cancel();
-
-      return Option.none<string>();
-    }
-
-    text += decoder.decode(value, { stream: true });
-  }
-};
-
-const turnOf = Effect.fn("Agent.turnOf")(function* (request: Request) {
-  if (request.body === null || declaredSize(request) > turnByteLimit)
-    return yield* Effect.fail(request.body === null ? 400 : 413);
-
-  const body = request.body;
-
-  const text = yield* Effect.tryPromise(() =>
-    readWithin(body, turnByteLimit),
-  ).pipe(Effect.mapError(() => 400));
-
-  if (Option.isNone(text)) return yield* Effect.fail(413);
-
-  return yield* Schema.decodeEffect(Schema.fromJsonString(ChatRequest))(
-    text.value,
-  ).pipe(Effect.mapError(() => 400));
-});
+const turnOf = (request: Request) =>
+  bodyWithin(request, turnByteLimit).pipe(
+    Effect.flatMap((text) =>
+      Schema.decodeEffect(Schema.fromJsonString(ChatRequest))(text).pipe(
+        Effect.mapError(() => 400),
+      ),
+    ),
+  );
 
 export const answeringWith =
   <E>(

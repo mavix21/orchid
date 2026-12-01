@@ -21,6 +21,8 @@ export * from "./device/enrollment";
 
 export * from "./device/payment-requests";
 
+export { settledEntry } from "./device/session";
+
 export { currentUntil } from "./device/opening-drafts";
 
 export { receiveCurrentUntil } from "./device/link-receive";

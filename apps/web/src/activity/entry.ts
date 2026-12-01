@@ -94,11 +94,11 @@ const sameYear = (at: DateTime.Utc) =>
   DateTime.getPart(inViewerTimeZone(at), "year") ===
   DateTime.getPart(inViewerTimeZone(viewerNow()), "year");
 
-export const closedOn = (closedAt: DateTime.Utc) =>
-  DateTime.toDate(closedAt).toLocaleDateString(formattingLocale(), {
+export const calendarDay = (day: DateTime.Utc) =>
+  DateTime.toDate(day).toLocaleDateString(formattingLocale(), {
     day: "numeric",
     month: "long",
-    year: sameYear(closedAt) ? undefined : "numeric",
+    year: sameYear(day) ? undefined : "numeric",
     timeZone: formattingTimeZone(),
   });
 
@@ -164,7 +164,7 @@ const claimedLinkOutcome = (
         badge: Option.none(),
         direction: "out",
         detail: m.activity_link_claimed_someone_detail({
-          date: closedOn(closedAt),
+          date: calendarDay(closedAt),
         }),
       })
     : claimer instanceof Profile
@@ -178,7 +178,7 @@ const claimedLinkOutcome = (
             ? m.activity_joined_welcome()
             : m.activity_link_claimed_by_detail({
                 name: partyName(claimer),
-                date: closedOn(closedAt),
+                date: calendarDay(closedAt),
               }),
           claimer,
           openedWallet,
@@ -189,7 +189,7 @@ const claimedLinkOutcome = (
           direction: "out",
           detail: m.activity_link_claimed_at_detail({
             name: partyName(claimer),
-            date: closedOn(closedAt),
+            date: calendarDay(closedAt),
           }),
           claimer,
         });
@@ -229,7 +229,7 @@ const linkReceiptOutcome = (receipt: Receipt) =>
         badge: Option.none(),
         direction: "unchanged",
         detail: m.activity_link_taken_back_detail({
-          date: closedOn(closedAt),
+          date: calendarDay(closedAt),
         }),
       }),
   });
@@ -276,14 +276,17 @@ const paymentReceiptOutcome = (receipt: Receipt, party: Party) => {
       paymentOutcome(party, {
         badge: Option.none(),
         direction: "out",
-        detail: m.activity_claimed_detail({ name, date: closedOn(closedAt) }),
+        detail: m.activity_claimed_detail({
+          name,
+          date: calendarDay(closedAt),
+        }),
       }),
     Refunded: ({ closedAt }) =>
       paymentOutcome(party, {
         subtitle: m.activity_returned(),
         badge: Option.none(),
         direction: "unchanged",
-        detail: m.activity_returned_detail({ date: closedOn(closedAt) }),
+        detail: m.activity_returned_detail({ date: calendarDay(closedAt) }),
       }),
     Failed: ({ reason }) =>
       paymentOutcome(party, {
@@ -378,7 +381,7 @@ export const shownEntry = (
         direction: "unchanged",
         detail: m.activity_sender_took_back_detail({
           name: partyName(takenBack.from),
-          date: closedOn(takenBack.closedAt),
+          date: calendarDay(takenBack.closedAt),
         }),
       }),
     ClaimedLinkActivity: (claimed) =>

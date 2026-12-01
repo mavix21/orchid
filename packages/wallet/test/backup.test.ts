@@ -18,6 +18,7 @@ import {
   type PasskeyAssertion,
   Profile,
   SessionBegun,
+  ConsentVerified,
   Username,
   WalletClaim,
 } from "../src/contract";
@@ -186,6 +187,15 @@ const beginningSession = (assertion: PasskeyAssertion) =>
       const step = yield* (yield* Wallet).beginSession(assertion);
 
       return { step, issued: yield* (yield* Principal).issued };
+    }),
+  );
+
+const consenting = (assertion: PasskeyAssertion) =>
+  atRequest(
+    Effect.gen(function* () {
+      const check = yield* (yield* Wallet).verifyConsent(assertion);
+
+      return { check, issued: yield* (yield* Principal).issued };
     }),
   );
 
@@ -436,13 +446,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "beginSession grants a session only for a fresh session challenge, the wallet's own credential and a verified user",
+      "beginSession grants a session and verifyConsent names the wallet only for a fresh challenge of its own purpose, the wallet's own credential and a verified user",
       () =>
         Effect.gen(function* () {
           const wallet = yield* Wallet;
           const auth = new SoftwareAuthenticator(passkeyOrigin);
 
-          yield* enrollBackedWallet(wallet, auth, "maria");
+          const maria = yield* enrollBackedWallet(wallet, auth, "maria");
 
           const credentialId = Option.getOrThrow(
             Option.fromNullishOr(auth.registered[0]),
@@ -483,6 +493,30 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(restoring.step).toEqual(new ChallengeRefused());
           expect(restoring.issued).toEqual(Option.none());
+
+          const consentingWith = (challenge: PasskeyChallenge) =>
+            sessionAssertion(auth, credentialId, challenge).pipe(
+              Effect.flatMap(consenting),
+            );
+
+          expect(
+            yield* consentingWith(yield* wallet.consentChallenge()),
+          ).toEqual({
+            check: new ConsentVerified({ address: maria.profile.address }),
+            issued: Option.none(),
+          });
+          expect(
+            (yield* consentingWith(yield* wallet.sessionChallenge())).check,
+          ).toEqual(new ChallengeRefused());
+          expect(
+            (yield* beginningSession(
+              yield* sessionAssertion(
+                auth,
+                credentialId,
+                yield* wallet.consentChallenge(),
+              ),
+            )).step,
+          ).toEqual(new ChallengeRefused());
 
           auth.userVerified = false;
 

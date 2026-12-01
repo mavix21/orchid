@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "orchid-testnet",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -9,6 +9,7 @@
       "localConnectionString": "postgres://orchid:orchid-local@127.0.0.1:55432/orchid",
     },
   ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "compatibility_date": "2026-11-15",
   "main": "src/server.ts",
   "vars": {
@@ -41,6 +42,11 @@
       "name": "AGENT_RATE_LIMITER",
       "namespace_id": "4803",
       "simple": { "limit": 10, "period": 60 },
+    },
+    {
+      "name": "CONNECTED_APP_RATE_LIMITER",
+      "namespace_id": "4804",
+      "simple": { "limit": 30, "period": 60 },
     },
   ],
   "triggers": { "crons": ["0 * * * *"] },

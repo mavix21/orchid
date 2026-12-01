@@ -3,6 +3,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
 import {
+  AssessTransfer,
   ProposePaymentLink,
   ProposeTakeBack,
   ProposeTransfer,
@@ -68,6 +69,7 @@ const ServerToolType = Schema.Literals([
   `tool-${RecentActivity.name}`,
   `tool-${PaymentLinks.name}`,
   `tool-${CheckRecipient.name}`,
+  `tool-${AssessTransfer.name}`,
   ...proposalTypes,
 ]);
 
