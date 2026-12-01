@@ -16,7 +16,7 @@
     "PASSKEY_ORIGINS": "http://localhost:3000,http://localhost:4173,https://orchid-testnet.getorchid.workers.dev",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGRtRm_DCTacI7v8",
     "PAYOUT_PARTNER": "sandbox",
-    "AI_GATEWAY_MODEL": "recursive/flint-v1.0",
+    "AI_GATEWAY_MODEL": "openai/gpt-5-mini",
   },
   "secrets": {
     "required": [
