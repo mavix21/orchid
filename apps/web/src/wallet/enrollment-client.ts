@@ -12,7 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { port } from "./port.functions";
+import { devicePorts } from "./device-ports";
 import { pendingStorageKey } from "./enrollment";
 import { markWalletOnDevice, rememberDeviceWallet } from "./wallet-cookie";
 
@@ -101,7 +101,7 @@ const acrossTabs = <A, E>(run: Effect.Effect<A, E>): Effect.Effect<A, E> =>
     : run;
 
 export const enrollmentEffects = makeEnrollmentEffects({
-  port,
+  port: devicePorts.wallet,
   store: webSealedKeyStore,
   registration: browserRegistration,
   assertions: browserAssertions,
