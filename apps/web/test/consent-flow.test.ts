@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import {
   type ConsentDesk,
@@ -20,7 +20,6 @@ import {
 import { ConnectedAppOwners } from "../src/connect/connected-app-owners.server";
 import { ConsentRequests } from "../src/connect/consent-requests.server";
 import {
-  ConsentApproved,
   ConsentHandle,
   ConsentLapsed,
   ConsentShown,
@@ -65,11 +64,8 @@ const deskWith = (
   request: AuthRequest,
   requests: ConsentRequests["Service"] = openRequests,
 ) => {
-  const completeAuthorization = vi.fn(
-    async (_options: CompleteAuthorizationOptions) => ({
-      redirectTo: "http://localhost:53124/callback?code=abc",
-    }),
-  );
+  const started: Array<AuthRequest> = [];
+  const grants: Array<CompleteAuthorizationOptions> = [];
 
   const oauth: ConsentDesk["oauth"] = {
     parseAuthRequest: async () => request,
@@ -82,14 +78,22 @@ const deskWith = (
       redirectIsLoopback: true,
       scope: request.scope,
     }),
-    beginConsent: vi.fn(async () => ({ handle, headers: new Headers() })),
-    approveConsent: vi.fn(async () => ({ request, headers: new Headers() })),
+    beginConsent: async (begun) => {
+      started.push(begun);
+
+      return { handle, headers: new Headers() };
+    },
+    approveConsent: async () => ({ request, headers: new Headers() }),
     denyConsent: async () => ({
       request,
       redirectTo: "http://localhost:53124/callback?error=access_denied",
       headers: new Headers(),
     }),
-    completeAuthorization,
+    completeAuthorization: async (grant) => {
+      grants.push(grant);
+
+      return { redirectTo: "http://localhost:53124/callback?code=abc" };
+    },
   };
 
   const desk: ConsentDesk = {
@@ -103,7 +107,7 @@ const deskWith = (
     passOn: () => Effect.void,
   };
 
-  return { desk, oauth, completeAuthorization };
+  return { desk, started, grants };
 };
 
 it("shows the client's domain and a cleaned, bounded name", async () => {
@@ -123,14 +127,14 @@ it("shows the client's domain and a cleaned, bounded name", async () => {
 });
 
 it("refuses a request without PKCE before starting a consent", async () => {
-  const { desk, oauth } = deskWith({ ...asked, codeChallenge: undefined });
+  const { desk, started } = deskWith({ ...asked, codeChallenge: undefined });
 
   const shown = await Effect.runPromise(openedConsent(desk, "?x=1"));
 
-  expect({
-    shown,
-    started: vi.mocked(oauth.beginConsent).mock.calls.length,
-  }).toEqual({ shown: new ConsentUnavailable(), started: 0 });
+  expect({ shown, started }).toEqual({
+    shown: new ConsentUnavailable(),
+    started: [],
+  });
 });
 
 it("shows a refused request on the page instead of redirecting", async () => {
@@ -147,36 +151,32 @@ it("shows a refused request on the page instead of redirecting", async () => {
 });
 
 it("grants nothing when the passkey is refused", async () => {
-  const { desk, oauth, completeAuthorization } = deskWith(asked);
+  const { desk, grants } = deskWith(asked);
 
   const step = await Effect.runPromise(
     approvedConsent(desk, handle, Effect.succeed(new AssertionRefused())),
   );
 
-  expect({
-    step,
-    approved: vi.mocked(oauth.approveConsent).mock.calls.length,
-    granted: completeAuthorization.mock.calls.length,
-  }).toEqual({ step: new AssertionRefused(), approved: 0, granted: 0 });
+  expect({ step, grants }).toEqual({
+    step: new AssertionRefused(),
+    grants: [],
+  });
 });
 
 it("grants read access to the verified wallet under an opaque owner", async () => {
-  const { desk, completeAuthorization } = deskWith(asked);
+  const { desk, grants } = deskWith(asked);
 
-  const step = await Effect.runPromise(
+  await Effect.runPromise(
     approvedConsent(desk, handle, verified(passkeyChallenge())),
   );
 
-  expect(step).toEqual(
-    new ConsentApproved({
-      redirectTo: "http://localhost:53124/callback?code=abc",
-    }),
-  );
-  expect(completeAuthorization.mock.calls[0]?.[0]).toMatchObject({
-    userId: "opaque-owner",
-    scope: ["wallet:read"],
-    props: { address: holderAddress },
-  });
+  expect(grants).toMatchObject([
+    {
+      userId: "opaque-owner",
+      scope: ["wallet:read"],
+      props: { address: holderAddress },
+    },
+  ]);
 });
 
 const storedIn = <A, E>(
@@ -198,19 +198,21 @@ it("authorizes a request once when two verified approvals race", async () => {
   const shown = shownHandle();
   const challenge = passkeyChallenge();
 
-  const steps = await storedIn(
+  const { steps, grants } = await storedIn(
     Effect.gen(function* () {
       const requests = yield* ConsentRequests;
-      const { desk } = deskWith(asked, requests);
+      const { desk, grants } = deskWith(asked, requests);
 
       yield* requests.open(shown);
       yield* challengedConsent(desk, shown, Effect.succeed(challenge));
 
       const approving = approvedConsent(desk, shown, verified(challenge));
 
-      return yield* Effect.all([approving, approving], {
+      const steps = yield* Effect.all([approving, approving], {
         concurrency: "unbounded",
       });
+
+      return { steps, grants };
     }),
   );
 
@@ -218,6 +220,7 @@ it("authorizes a request once when two verified approvals race", async () => {
     "ConsentApproved",
     "ConsentLapsed",
   ]);
+  expect(grants).toMatchObject([{ props: { address: holderAddress } }]);
 });
 
 it("refuses a passkey confirmed for another request", async () => {

@@ -1,4 +1,7 @@
+import { env } from "cloudflare:workers";
+import { getRequest } from "@tanstack/react-start/server";
 import { PasskeyConsent } from "@workspace/wallet/server";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import {
@@ -8,6 +11,7 @@ import {
   walletSettingsLayer,
 } from "@/server/wallet.server";
 
+import { admitsCaller } from "./caller-admission.server";
 import { ConnectedAppOwners } from "./connected-app-owners.server";
 import { ConsentRequests } from "./consent-requests.server";
 
@@ -22,3 +26,8 @@ export const answerConnect = answeringWith(
     ),
   ),
 );
+
+export const admittedPublicly = <A, E, R>(program: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() =>
+    admitsCaller(getRequest(), env.PUBLIC_RATE_LIMITER),
+  ).pipe(Effect.andThen(program));

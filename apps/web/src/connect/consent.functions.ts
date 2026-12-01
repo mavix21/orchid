@@ -14,10 +14,9 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-import { publicly } from "@/server/wallet.server";
 import { accepted, reach } from "@/wallet/reach";
 
-import { answerConnect } from "./answer-connect.server";
+import { admittedPublicly, answerConnect } from "./answer-connect.server";
 import { ConnectedAppOwners } from "./connected-app-owners.server";
 import {
   ConsentRefusal,
@@ -111,7 +110,7 @@ const openConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof OpenCall.Encoded>())
   .handler(({ data }) =>
     answerConnect(OpenCall, data, OpenConsentStep, (decoded) =>
-      publicly(opened(decoded.search)),
+      admittedPublicly(opened(decoded.search)),
     ),
   );
 
@@ -119,7 +118,7 @@ const consentChallengeFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof ChallengeCall.Encoded>())
   .handler(({ data }) =>
     answerConnect(ChallengeCall, data, ChallengeConsentStep, (decoded) =>
-      publicly(challenged(decoded.handle)),
+      admittedPublicly(challenged(decoded.handle)),
     ),
   );
 
@@ -127,7 +126,7 @@ const approveConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof ApproveCall.Encoded>())
   .handler(({ data }) =>
     answerConnect(ApproveCall, data, ConsentStep, (decoded) =>
-      publicly(approved(decoded.handle, decoded.assertion)),
+      admittedPublicly(approved(decoded.handle, decoded.assertion)),
     ),
   );
 
@@ -135,7 +134,7 @@ const denyConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof DenyCall.Encoded>())
   .handler(({ data }) =>
     answerConnect(DenyCall, data, DenyConsentStep, (decoded) =>
-      publicly(denied(decoded.handle)),
+      admittedPublicly(denied(decoded.handle)),
     ),
   );
 
