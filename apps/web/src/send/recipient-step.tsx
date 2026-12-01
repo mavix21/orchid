@@ -94,10 +94,10 @@ export function RecipientStep({
           {destination === "username" ? (
             <InputGroup>
               <InputGroupAddon>@</InputGroupAddon>
-              <InputGroupInput {...control} />
+              <InputGroupInput {...control} data-testid="recipient-input" />
             </InputGroup>
           ) : (
-            <Input {...control} />
+            <Input {...control} data-testid="recipient-input" />
           )}
           <FieldDescription>
             {destination === "username"

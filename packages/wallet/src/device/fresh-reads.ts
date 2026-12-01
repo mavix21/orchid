@@ -8,6 +8,7 @@ import type {
   PaymentRequestPort,
   RequestPaymentsPort,
   WalletPort,
+  WalletUnavailable,
 } from "../contract";
 
 export interface WalletPorts {
@@ -41,21 +42,28 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
       { discard: true },
     );
 
-    const changing = <A, E>(change: Effect.Effect<A, E>) =>
+    const watched = <A>(call: Effect.Effect<A, WalletUnavailable>) =>
+      Effect.tapError(call, (failure) =>
+        Predicate.isTagged(failure, "SessionRequired") ? expire : Effect.void,
+      );
+
+    const changing = <A>(change: Effect.Effect<A, WalletUnavailable>) =>
       Effect.ensuring(change, expire);
 
     const fresh: WalletPorts = {
       wallet: {
-        overview: (address) => Cache.get(overviews, address),
-        activity: (address, before) => wallet.activity(address, before),
-        paymentLinks: (address) => wallet.paymentLinks(address),
-        paymentLink: (link) => wallet.paymentLink(link),
-        quotePayout: (link, currency) => wallet.quotePayout(link, currency),
-        payout: (id) => wallet.payout(id),
-        restoreChallenge: () => wallet.restoreChallenge(),
+        overview: (address) => watched(Cache.get(overviews, address)),
+        activity: (address, before) =>
+          watched(wallet.activity(address, before)),
+        paymentLinks: (address) => watched(wallet.paymentLinks(address)),
+        paymentLink: (link) => watched(wallet.paymentLink(link)),
+        quotePayout: (link, currency) =>
+          watched(wallet.quotePayout(link, currency)),
+        payout: (id) => watched(wallet.payout(id)),
+        restoreChallenge: () => watched(wallet.restoreChallenge()),
         enrollmentChallenge: (claim, humanCheck) =>
-          wallet.enrollmentChallenge(claim, humanCheck),
-        sessionChallenge: () => wallet.sessionChallenge(),
+          watched(wallet.enrollmentChallenge(claim, humanCheck)),
+        sessionChallenge: () => watched(wallet.sessionChallenge()),
         open: (claim, approvals, humanCheck) =>
           changing(wallet.open(claim, approvals, humanCheck)),
         transfer: (order, approval) =>
@@ -75,10 +83,10 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
       requests: {
         activity: (address, before) =>
           before === undefined
-            ? Cache.get(activities, address)
-            : requests.activity(address, before),
-        read: (id) => requests.read(id),
-        open: (address) => requests.open(address),
+            ? watched(Cache.get(activities, address))
+            : watched(requests.activity(address, before)),
+        read: (id) => watched(requests.read(id)),
+        open: (address) => watched(requests.open(address)),
         create: (address, request) =>
           changing(requests.create(address, request)),
         cancel: (address, id) => changing(requests.cancel(address, id)),

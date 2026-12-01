@@ -113,7 +113,7 @@ export const countPasskeyPrompts = async (page: Page) => {
 export const freshUsername = () =>
   `e2e_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 
-export const usernameInput = (page: Page) => page.getByRole("textbox");
+export const usernameInput = (page: Page) => page.getByTestId("username-input");
 
 export const submitButton = (page: Page) => page.getByTestId("create-submit");
 
