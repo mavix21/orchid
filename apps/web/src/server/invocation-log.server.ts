@@ -56,7 +56,7 @@ export const fetchInvocation = (
     };
   }
 
-  const connectTarget = connectTargetOf(url.pathname);
+  const connectTarget = connectTargetOf(url);
 
   if (Option.isSome(connectTarget))
     return { kind: "server-route", target: connectTarget.value };

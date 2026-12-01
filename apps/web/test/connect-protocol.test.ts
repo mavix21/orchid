@@ -59,6 +59,7 @@ it("sends an authorization request to the consent page in the fragment", async (
 it.each([
   ["in another case with a trailing slash", "/CONNECT/"],
   ["with encoded letters", "/%63%4Fnnect"],
+  ["with a trailing encoded space", "/connect%20"],
 ])(
   "forbids framing the consent page %s and keeps the app's policy and cookies",
   async (_, path) => {

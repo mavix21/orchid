@@ -42,7 +42,7 @@ export const dispatchingConnect =
   ) =>
   async (request: Request, worker: Worker, context: Context) => {
     const url = new URL(request.url);
-    const page = pageAt(url.pathname);
+    const page = pageAt(url);
 
     if (page === authorizePath)
       return Response.redirect(
