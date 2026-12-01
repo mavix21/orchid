@@ -12,7 +12,7 @@ import {
 } from "../policy";
 import { Chain } from "./Chain.server";
 import { EventsStart } from "./chain-deposits.server";
-import { Deposits } from "./Deposits.server";
+import { type DepositCheck, DepositAdvance, Deposits } from "./Deposits.server";
 
 export const depositFlow = Effect.gen(function* () {
   const chain = yield* Chain;
@@ -35,11 +35,11 @@ export const depositFlow = Effect.gen(function* () {
 
       yield* deposits.store(
         page.events,
-        Option.some({
-          ...page.position,
-          feed,
-          closedAt: page.cursorClosedAt,
-        }),
+        Option.some(
+          DepositAdvance.Feed({
+            cursor: { ...page.position, feed, closedAt: page.cursorClosedAt },
+          }),
+        ),
       );
 
       if (page.drained) return;
@@ -57,30 +57,50 @@ export const depositFlow = Effect.gen(function* () {
   const catchUp = Effect.fn("Wallet.catchUpDeposits")(function* (
     address: AccountAddress,
   ) {
-    const stored = yield* deposits.cursor(chain.depositFeed);
     const now = yield* DateTime.now;
 
-    const sinceCursor = Option.flatMap(stored, ({ closedAt }) => closedAt).pipe(
-      Option.map(
-        (closedAt) =>
-          DateTime.toEpochMillis(now) - DateTime.toEpochMillis(closedAt),
-      ),
+    const within = (seconds: number) => (check: DepositCheck) =>
+      DateTime.toEpochMillis(now) - DateTime.toEpochMillis(check.closedAt) <=
+      seconds * 1000;
+
+    const walletCheck = yield* deposits.checked(address);
+
+    if (Option.exists(walletCheck, within(depositFreshness))) return;
+
+    const feedCheck = Option.flatMap(
+      yield* deposits.cursor(chain.depositFeed),
+      ({ ledger, closedAt }) =>
+        Option.map(closedAt, (at): DepositCheck => ({ ledger, closedAt: at })),
     );
 
-    if (Option.exists(sinceCursor, (age) => age <= depositFreshness * 1000))
-      return;
+    if (Option.exists(feedCheck, within(depositFreshness))) return;
 
-    const recent = Option.filter(stored, () =>
-      Option.exists(sinceCursor, (age) => age <= depositCatchUpSpan * 1000),
-    );
+    const recentLedgers = [walletCheck, feedCheck]
+      .flatMap((check) =>
+        Option.toArray(Option.filter(check, within(depositCatchUpSpan))),
+      )
+      .map((check) => check.ledger);
+
+    const scannedLedger =
+      recentLedgers.length === 0
+        ? Option.none<number>()
+        : Option.some(Math.max(...recentLedgers));
 
     const page = yield* chain.assetEvents({
-      start: yield* chain.catchUpDeposits(recent),
+      start: yield* chain.catchUpDeposits(scannedLedger),
       wallet: Option.some(address),
       limit: depositCatchUpLimit,
     });
 
-    yield* deposits.store(page.events, Option.none());
+    yield* deposits.store(
+      page.events,
+      Option.map(page.cursorClosedAt, (closedAt) =>
+        DepositAdvance.Wallet({
+          address,
+          check: { ledger: page.position.ledger, closedAt },
+        }),
+      ),
+    );
   });
 
   return {

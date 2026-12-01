@@ -108,6 +108,12 @@ const makeStale = Database.use((db) =>
   ),
 );
 
+const makeWalletCheckStale = Database.use((db) =>
+  db.execute(
+    sql`update wallets set "depositCheckClosedAt" = now() - interval '1 hour'`,
+  ),
+);
+
 const cursorLedgers = cursorRows.pipe(
   Effect.map((rows) => rows.map((row) => row.ledger)),
 );
@@ -354,7 +360,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "stores a deposit found for this wallet when the cursor is stale and leaves the cursor alone, but not when it is fresh",
+      "stores a deposit found for this wallet when the cursor and the wallet's last check are stale and leaves the cursor alone, but not while either is fresh",
       () =>
         Effect.gen(function* () {
           const alice = addressOf(yield* fundedWallet("alice"));
@@ -375,6 +381,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(stale.map((row) => row.cursor)).toEqual(
             before.map((row) => row.cursor),
           );
+
+          paymentEvent(outsider(), alice, 5_000_000n);
+          expect(yield* listedDeposits(alice)).toHaveLength(1);
+
+          yield* makeWalletCheckStale;
+          expect(yield* listedDeposits(alice)).toHaveLength(2);
         }),
     );
 
