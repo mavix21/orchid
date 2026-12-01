@@ -121,12 +121,10 @@ Setup also creates the testnet reserve sponsor and fee payer, funds both with Fr
 
 ### Payments assistant
 
-The assistant runs on one model provider key in `apps/web/.dev.vars`:
+The assistant runs on Vercel AI Gateway by default:
 
-- `AI_GATEWAY_API_KEY` runs the model named by `AI_GATEWAY_MODEL` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) and takes precedence when it is not empty. The slug has the form `provider/model`; `apps/web/wrangler.jsonc` sets a default.
-- `ANTHROPIC_API_KEY` runs Claude through Anthropic directly when the gateway key is missing or empty.
-
-Local dev warns about the key you leave out. Both are required Worker secrets, so a deploy needs both set in Cloudflare.
+- `AI_GATEWAY_API_KEY` in `apps/web/.dev.vars` is a required Worker secret. It runs the model named by `AI_GATEWAY_MODEL` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). The slug has the form `provider/model`; `apps/web/wrangler.jsonc` sets a default.
+- `ANTHROPIC_API_KEY` is an optional Worker secret that runs Claude through Anthropic directly when the gateway key is empty. Wrangler loads only required secrets into a local Worker, so this fallback works on a deployed Worker and in the agent evals, not in `bun run dev`.
 
 ### Browser tests
 

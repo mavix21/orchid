@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type * as LanguageModel from "effect/ai/LanguageModel";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { replyTokenLimit } from "./agent-spend.server";
@@ -41,12 +42,18 @@ const aiGatewayModelLayer = (apiKey: Redacted.Redacted, model: string) =>
     Layer.provide(FetchHttpClient.layer),
   );
 
-const aiGatewayApiKey = Config.option(Config.String("AI_GATEWAY_API_KEY")).pipe(
-  Config.map(Option.filter((key) => key.length > 0)),
-);
+const nonEmptyKey = (name: string) =>
+  Config.option(Config.String(name)).pipe(
+    Config.map(Option.filter((key) => key.length > 0)),
+  );
+
+class ModelProviderMissing extends Schema.TaggedError<ModelProviderMissing>()(
+  "ModelProviderMissing",
+  {},
+) {}
 
 export const agentModel = Effect.gen(function* () {
-  const gatewayKey = yield* aiGatewayApiKey;
+  const gatewayKey = yield* nonEmptyKey("AI_GATEWAY_API_KEY");
 
   if (Option.isSome(gatewayKey)) {
     const model = yield* Config.NonEmptyString("AI_GATEWAY_MODEL");
@@ -57,12 +64,19 @@ export const agentModel = Effect.gen(function* () {
     } satisfies AgentModel;
   }
 
-  const anthropicKey = yield* Config.Redacted("ANTHROPIC_API_KEY");
+  const anthropicKey = yield* nonEmptyKey("ANTHROPIC_API_KEY");
 
-  return {
-    name: `anthropic/${claudeModel}`,
-    layer: claudeModelLayer(anthropicKey),
-  } satisfies AgentModel;
+  if (Option.isSome(anthropicKey))
+    return {
+      name: `anthropic/${claudeModel}`,
+      layer: claudeModelLayer(Redacted.make(anthropicKey.value)),
+    } satisfies AgentModel;
+
+  yield* Effect.logError(
+    "No assistant model provider: set AI_GATEWAY_API_KEY or ANTHROPIC_API_KEY",
+  );
+
+  return yield* new ModelProviderMissing();
 });
 
 export const agentModelLayer = Layer.unwrap(
