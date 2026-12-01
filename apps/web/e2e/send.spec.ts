@@ -8,10 +8,13 @@ import {
 import * as Schema from "effect/Schema";
 
 import {
+  calledAt,
+  countPosts,
   enrollWallet,
   freshUsername,
   openWallet,
   serverFunction,
+  serverFunctionPath,
 } from "./device";
 import { fundWithUsdc, usdc } from "@workspace/wallet/testnet";
 
@@ -25,6 +28,96 @@ const fill = async (page: Page, recipient: string, amount: string) => {
 };
 
 const review = (page: Page) => page.getByTestId("review-payment").click();
+
+const homeBalance = (page: Page) => page.getByTestId("home-balance");
+
+test("reuses wallet reads across screens and reads them again once a send settles", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+
+  const recipientContext = await browser.newContext(test.info().project.use);
+  const recipient = freshUsername();
+
+  await openWallet(await recipientContext.newPage(), recipient);
+  await recipientContext.close();
+
+  const { address: sender } = await enrollWallet(page, freshUsername());
+
+  await fundWithUsdc(sender, "1");
+  await page.clock.install();
+  await page.goto("/home");
+  await expect(homeBalance(page)).toHaveAttribute("data-amount", "1", {
+    timeout: 30_000,
+  });
+
+  const overview = serverFunctionPath(
+    "src/wallet/port.functions.ts",
+    "overviewFn",
+  );
+
+  const overviewReads = countPosts(page, overview);
+
+  const activityReads = countPosts(
+    page,
+    serverFunctionPath(
+      "src/requests/payment-requests.functions.ts",
+      "requestActivityFn",
+    ),
+  );
+
+  await page.clock.fastForward("00:30");
+
+  const preloaded = page.waitForResponse((response) =>
+    calledAt(overview)(response.url()),
+  );
+
+  await page.getByTestId("open-receive").hover();
+  await preloaded;
+  await page.getByTestId("open-receive").click();
+  await expect(page.getByTestId("deposit-address")).toBeVisible();
+  await page.goBack();
+  await expect(homeBalance(page)).toBeVisible();
+
+  await page.getByTestId("open-send").click();
+  await expect(
+    page.getByTestId(`send-asset-USDC:${usdc.getIssuer()}`),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(homeBalance(page)).toBeVisible();
+
+  expect(overviewReads()).toBe(1);
+  expect(activityReads()).toBe(1);
+
+  const entriesBefore = Number(
+    await page.getByTestId("recent-activity").getAttribute("data-entries"),
+  );
+
+  await page.getByTestId("open-send").click();
+  await page.getByTestId(`send-asset-USDC:${usdc.getIssuer()}`).click();
+  await choose(page, "username");
+  await fill(page, recipient, "0.5");
+  await review(page);
+  await expect(page.getByTestId("confirm-payment")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByTestId("confirm-payment").click();
+  await expect(page.getByTestId("send-outcome")).toHaveAttribute(
+    "data-outcome",
+    "Settled",
+    { timeout: 90_000 },
+  );
+
+  await page.getByTestId("result-home").click();
+  await expect(homeBalance(page)).toHaveAttribute("data-amount", "0.5");
+  await expect(page.getByTestId("recent-activity")).toHaveAttribute(
+    "data-entries",
+    String(entriesBefore + 1),
+  );
+  expect(overviewReads()).toBeGreaterThan(1);
+  expect(activityReads()).toBeGreaterThan(1);
+});
 
 test("pays a username in USDC, resumes after a reload and refuses an unpayable amount or a missing exchange memo", async ({
   page,

@@ -21,10 +21,8 @@ export function BalanceHeader({
   username: string;
   dollars: Amount;
 }) {
-  const [units = "0", fraction = ""] = formatAmount(
-    dollars,
-    precisionOf(baseAsset),
-  ).split(".");
+  const amount = formatAmount(dollars, precisionOf(baseAsset));
+  const [units = "0", fraction = ""] = amount.split(".");
 
   const whole = BigInt(units).toLocaleString(formattingLocale());
   const cents = fraction.slice(0, centDigits).padEnd(centDigits, "0");
@@ -42,7 +40,11 @@ export function BalanceHeader({
         </p>
       </div>
       <div className="flex flex-col gap-1">
-        <p className="flex items-baseline font-display text-display">
+        <p
+          className="flex items-baseline font-display text-display"
+          data-testid="home-balance"
+          data-amount={amount}
+        >
           <span>${whole}</span>
           <span className="text-muted-foreground">.{cents}</span>
         </p>
