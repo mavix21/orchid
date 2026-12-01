@@ -23,8 +23,8 @@ import {
 } from "../src/agent/agent-admission.server";
 import { agentTurn, answeringWith } from "../src/agent/agent.server";
 import { turnByteLimit, walletHeader } from "../src/agent/agent-turn";
-import { RecipientView } from "../src/agent/agent-read-tools.server";
-import { RefusalReason } from "../src/agent/agent-refusal.server";
+import { RecipientView } from "../src/agent/operations/recipient-view.server";
+import { RefusalReason } from "../src/agent/operations/refusal.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
 import {
   ChatRequest,

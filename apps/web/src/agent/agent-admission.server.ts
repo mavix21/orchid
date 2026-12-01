@@ -24,7 +24,7 @@ import {
   turnSpendCeiling,
 } from "./agent-spend.server";
 import { agentSpend, agentTurns } from "./agent-tables.server";
-import type { SessionWallet } from "./session-wallet.server";
+import type { BoundWallet } from "./operations/bound-wallet.server";
 
 export const agentTurnsPerDay = 100;
 
@@ -78,7 +78,7 @@ export class TurnGate extends Context.Service<
     admit(
       humanCheck: Option.Option<HumanCheckToken>,
     ): Effect.Effect<
-      Context.Context<SessionWallet | TurnMeter>,
+      Context.Context<BoundWallet | TurnMeter>,
       SessionFailure,
       Scope.Scope
     >;

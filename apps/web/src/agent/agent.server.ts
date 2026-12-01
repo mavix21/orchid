@@ -21,7 +21,7 @@ import { bodyWithin } from "./http/bounded-body.server";
 import { answeredWith } from "./http/status-answer";
 import { roundLimit } from "./agent-spend.server";
 import { AgentToolkit, agentToolkitLayer } from "./agent-tools.server";
-import { SessionWallet } from "./session-wallet.server";
+import { BoundWallet } from "./operations/bound-wallet.server";
 import { humanCheckHeader, turnByteLimit, walletHeader } from "./agent-turn";
 import { ChatRequest, promptOf, typedMemosOf } from "./ui-history.server";
 import { userInputsLayer } from "./user-inputs.server";
@@ -132,8 +132,8 @@ export const answeringWith =
                   model,
                   agentToolkitLayer,
                   Layer.succeed(
-                    SessionWallet,
-                    Context.get(admitted, SessionWallet),
+                    BoundWallet,
+                    Context.get(admitted, BoundWallet),
                   ),
                   userInputsLayer(typedMemosOf(chat)),
                 ),

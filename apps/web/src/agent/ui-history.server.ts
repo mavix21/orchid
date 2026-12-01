@@ -2,19 +2,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
-import {
-  AssessTransfer,
-  ProposePaymentLink,
-  ProposeTakeBack,
-  ProposeTransfer,
-} from "./agent-proposals.server";
-import {
-  CheckRecipient,
-  PaymentLinks,
-  RecentActivity,
-  WalletOverview,
-  recipientOf,
-} from "./agent-read-tools.server";
+import { ProposeTransfer, proposalToolNames } from "./agent-proposals.server";
 import {
   AskMemo,
   AskValue,
@@ -22,6 +10,8 @@ import {
   ChooseOne,
 } from "./agent-tools.server";
 import { requestLimit } from "./agent-turn";
+import { readToolNames } from "./operations/read-toolkit.server";
+import { recipientOf } from "./operations/recipient-view.server";
 import { type TypedMemo, withoutSpent } from "./user-inputs.server";
 
 const historyLimit = 40;
@@ -58,18 +48,12 @@ const ReplyPart = Schema.Struct({ type: Schema.Literal("text"), text: Reply });
 
 const StepStart = Schema.Struct({ type: Schema.Literal("step-start") });
 
-const proposalTypes = [
-  `tool-${ProposeTransfer.name}`,
-  `tool-${ProposePaymentLink.name}`,
-  `tool-${ProposeTakeBack.name}`,
-] as const;
+const toolType = <Name extends string>(name: Name) => `tool-${name}` as const;
+
+const proposalTypes = proposalToolNames.map(toolType);
 
 const ServerToolType = Schema.Literals([
-  `tool-${WalletOverview.name}`,
-  `tool-${RecentActivity.name}`,
-  `tool-${PaymentLinks.name}`,
-  `tool-${CheckRecipient.name}`,
-  `tool-${AssessTransfer.name}`,
+  ...readToolNames.map(toolType),
   ...proposalTypes,
 ]);
 

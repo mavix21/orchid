@@ -7,7 +7,7 @@ import {
   type RiskFlag,
   paidCounterpartsOf,
   recipientRisks,
-} from "../src/agent/agent-risks.server";
+} from "../src/agent/operations/risks.server";
 import { ana, failedPayment } from "./agent-fixtures";
 
 const paidAna = new PaidCounterparts({ usernames: ["ana"], addresses: [] });

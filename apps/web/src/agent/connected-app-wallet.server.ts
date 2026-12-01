@@ -9,11 +9,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { requestWalletLayer } from "../server/wallet.server";
-import { SessionWallet } from "./session-wallet.server";
+import { BoundWallet } from "./operations/bound-wallet.server";
 
 export type BindConnectedApp = (
   address: AccountAddress,
-) => Layer.Layer<SessionWallet, ServerFailure>;
+) => Layer.Layer<BoundWallet, ServerFailure>;
 
 const admitsConnectedAppCall = (address: AccountAddress) =>
   Effect.tryPromise(() =>
@@ -29,7 +29,7 @@ const admitsConnectedAppCall = (address: AccountAddress) =>
 
 export const connectedAppWalletLayer: BindConnectedApp = (address) =>
   Layer.effect(
-    SessionWallet,
+    BoundWallet,
     Effect.gen(function* () {
       if (!(yield* admitsConnectedAppCall(address)))
         return yield* new RateLimited();
@@ -40,6 +40,6 @@ export const connectedAppWalletLayer: BindConnectedApp = (address) =>
     Layer.provide(AgentWallets.layer),
     Layer.provide(requestWalletLayer),
     Layer.catchCause((cause) =>
-      Layer.effect(SessionWallet, concealFailure(cause)),
+      Layer.effect(BoundWallet, concealFailure(cause)),
     ),
   );

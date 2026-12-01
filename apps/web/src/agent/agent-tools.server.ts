@@ -3,26 +3,15 @@ import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 import {
-  AssessTransfer,
   ProposePaymentLink,
   ProposeTakeBack,
   ProposeTransfer,
-  assessTransfer,
   proposePaymentLink,
   proposeTakeBack,
   proposeTransfer,
 } from "./agent-proposals.server";
-import {
-  CheckRecipient,
-  PaymentLinks,
-  RecentActivity,
-  WalletOverview,
-  checkRecipient,
-  paymentLinks,
-  recentActivity,
-  walletOverview,
-} from "./agent-read-tools.server";
 import { answerLimit } from "./agent-turn";
+import { ReadToolkit, readHandlers } from "./operations/read-toolkit.server";
 
 const questionLimit = 500;
 
@@ -88,14 +77,6 @@ export const AskMemo = Tool.make("ask_memo", {
   execution: "client",
 });
 
-export const ReadToolkit = Toolkit.make(
-  WalletOverview,
-  RecentActivity,
-  PaymentLinks,
-  CheckRecipient,
-  AssessTransfer,
-);
-
 export const AgentToolkit = Toolkit.merge(
   ReadToolkit,
   Toolkit.make(
@@ -108,16 +89,6 @@ export const AgentToolkit = Toolkit.merge(
     AskMemo,
   ),
 );
-
-const readHandlers = {
-  wallet_overview: () => walletOverview(),
-  recent_activity: () => recentActivity(),
-  payment_links: () => paymentLinks(),
-  check_recipient: checkRecipient,
-  assess_transfer: assessTransfer,
-};
-
-export const readToolkitLayer = ReadToolkit.toLayer(readHandlers);
 
 export const agentToolkitLayer = AgentToolkit.toLayer({
   ...readHandlers,

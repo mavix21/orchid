@@ -6,12 +6,15 @@ import * as McpServer from "effect/ai/McpServer";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type { AccountAddress, ServerFailure } from "@workspace/wallet";
 import * as Match from "effect/Match";
-import { ReadToolkit, readToolkitLayer } from "./agent-tools.server";
+import {
+  ReadToolkit,
+  readToolkitLayer,
+} from "./operations/read-toolkit.server";
 import { bodyWithin } from "./http/bounded-body.server";
 import { answeredWith } from "./http/status-answer";
 import { mcpPath } from "./mcp-path";
 import type { BindConnectedApp } from "./connected-app-wallet.server";
-import { SessionWallet } from "./session-wallet.server";
+import { BoundWallet } from "./operations/bound-wallet.server";
 
 export const mcpByteLimit = 65_536;
 
@@ -71,7 +74,7 @@ export const servingMcp = (
               headers: request.headers,
               body,
             }),
-            Context.make(SessionWallet, Context.get(wallet, SessionWallet)),
+            Context.make(BoundWallet, Context.get(wallet, BoundWallet)),
           ),
         );
 

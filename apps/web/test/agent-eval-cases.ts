@@ -1,6 +1,6 @@
 import { baseAsset } from "@workspace/wallet";
 
-import type { RiskFlag } from "../src/agent/agent-risks.server";
+import type { RiskFlag } from "../src/agent/operations/risks.server";
 import {
   type Ledger,
   ana,

@@ -4,11 +4,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { RecipientView } from "../src/agent/agent-read-tools.server";
-import { RefusalReason } from "../src/agent/agent-refusal.server";
+import { RecipientView } from "../src/agent/operations/recipient-view.server";
+import { RefusalReason } from "../src/agent/operations/refusal.server";
 import { mcpByteLimit, servingMcp } from "../src/agent/mcp.server";
 import type { BindConnectedApp } from "../src/agent/connected-app-wallet.server";
-import { SessionWallet } from "../src/agent/session-wallet.server";
+import { BoundWallet } from "../src/agent/operations/bound-wallet.server";
 import { ana, holderAddress, sessionWallet } from "./agent-fixtures";
 
 const revision = "2026-07-28";
@@ -81,7 +81,7 @@ const checking = (recipient: string, headers: Record<string, string> = {}) =>
 const withSession = () => sessionWallet();
 
 const overLimit = () =>
-  Layer.effect(SessionWallet, Effect.fail(new RateLimited()));
+  Layer.effect(BoundWallet, Effect.fail(new RateLimited()));
 
 const allowed = () => [origin];
 
