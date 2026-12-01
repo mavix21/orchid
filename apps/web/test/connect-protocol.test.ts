@@ -39,6 +39,11 @@ it.each([
     "/.well-known/oauth-*",
   ],
   ["an ordinary page", `${origin}/home`, "app"],
+  [
+    "a double-slash path the app redirects first",
+    `${origin}//oauth/authorize`,
+    "app",
+  ],
   ["a path that only starts like MCP", `${origin}/api/mcpx`, "app"],
   ["an origin OAuth does not serve", "https://other.example/api/mcp", "app"],
 ])("%s reaches its handler", async (_, url, body) => {

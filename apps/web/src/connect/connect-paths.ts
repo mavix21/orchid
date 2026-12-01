@@ -18,8 +18,13 @@ export type ProtocolTarget =
   | typeof tokenPath
   | typeof discoveryPaths;
 
-export const pageAt = (url: URL) =>
-  getNormalizedURL(url).url.pathname.toLowerCase().replace(/\/+$/u, "");
+export const pageAt = (url: URL) => {
+  const { url: routed, handledProtocolRelativeURL } = getNormalizedURL(url);
+
+  return handledProtocolRelativeURL
+    ? url.pathname
+    : routed.pathname.toLowerCase().replace(/\/+$/u, "");
+};
 
 export const protocolTargetOf = (
   pathname: string,
