@@ -1,12 +1,38 @@
 import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { SessionRequired } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { renderedWallet } from "./port.functions";
 
-export const sessionWallet = renderedWallet.pipe(
+const answerRenderedWallet = () => Effect.runPromiseExit(renderedWallet);
+
+const requestRenderedWallets = new WeakMap<
+  Request,
+  ReturnType<typeof answerRenderedWallet>
+>();
+
+const requestRenderedWallet = createIsomorphicFn()
+  .server(() => {
+    const request = getRequest();
+
+    const answered =
+      requestRenderedWallets.get(request) ?? answerRenderedWallet();
+
+    requestRenderedWallets.set(request, answered);
+
+    return answered;
+  })
+  .client(answerRenderedWallet);
+
+export const renderedSession = Effect.promise(requestRenderedWallet).pipe(
+  Effect.flatten,
+);
+
+export const sessionWallet = renderedSession.pipe(
   Effect.flatMap(
     Option.match({
       onNone: () => Effect.fail(new SessionRequired()),
