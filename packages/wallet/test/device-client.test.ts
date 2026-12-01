@@ -174,7 +174,6 @@ it.effect(
     Effect.gen(function* () {
       const { auth } = yield* installSealedWallet(enrolledDeviceWallet());
       const submitted = yield* Latch.make();
-      const pollsAfterSubmission: Array<number> = [];
       let submittedAt = Option.none<number>();
 
       const port = unusedPort({
@@ -189,12 +188,9 @@ it.effect(
               return new OpeningPending();
             }
 
-            if (Option.isNone(submittedAt))
-              return openingAt(now, { address: claim.address });
-
-            pollsAfterSubmission.push(now - submittedAt.value);
-
-            return new OpeningPending();
+            return Option.isNone(submittedAt)
+              ? openingAt(now, { address: claim.address })
+              : new OpeningPending();
           }),
       });
 
@@ -209,13 +205,19 @@ it.effect(
 
       assertTagged(review, "OpeningReview");
 
-      const confirming = yield* Effect.forkChild(client.confirmOpening(review));
+      const confirming = yield* Effect.forkChild(
+        client.confirmOpening(review).pipe(Effect.zip(Clock.currentTimeMillis)),
+      );
 
       yield* submitted.await;
       yield* TestClock.adjust("1 minute");
 
-      expect(yield* Fiber.join(confirming)).toBeInstanceOf(OpeningPending);
-      expect(pollsAfterSubmission.at(-1)).toBe(20_000);
+      const [outcome, reportedAt] = yield* Fiber.join(confirming);
+
+      expect(outcome).toBeInstanceOf(OpeningPending);
+      expect(Option.map(submittedAt, (at) => reportedAt - at)).toEqual(
+        Option.some(20_000),
+      );
     }),
 );
 
