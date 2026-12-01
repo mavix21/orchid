@@ -16,6 +16,8 @@ const claudeModel = "claude-opus-5-5";
 
 const aiGatewayUrl = "https://ai-gateway.vercel.sh/v1";
 
+const defaultAiGatewayModel = "openai/gpt-5-mini";
+
 export interface AgentModel {
   readonly name: string;
   readonly layer: Layer.Layer<LanguageModel.LanguageModel>;
@@ -42,7 +44,7 @@ const aiGatewayModelLayer = (apiKey: Redacted.Redacted, model: string) =>
     Layer.provide(FetchHttpClient.layer),
   );
 
-const nonEmptyKey = (name: string) =>
+const nonEmptyValue = (name: string) =>
   Config.option(Config.String(name)).pipe(
     Config.map(Option.filter((key) => key.length > 0)),
   );
@@ -53,10 +55,13 @@ class ModelProviderMissing extends Schema.TaggedError<ModelProviderMissing>()(
 ) {}
 
 export const agentModel = Effect.gen(function* () {
-  const gatewayKey = yield* nonEmptyKey("AI_GATEWAY_API_KEY");
+  const gatewayKey = yield* nonEmptyValue("AI_GATEWAY_API_KEY");
 
   if (Option.isSome(gatewayKey)) {
-    const model = yield* Config.NonEmptyString("AI_GATEWAY_MODEL");
+    const model = Option.getOrElse(
+      yield* nonEmptyValue("AI_GATEWAY_MODEL"),
+      () => defaultAiGatewayModel,
+    );
 
     return {
       name: model,
@@ -64,7 +69,7 @@ export const agentModel = Effect.gen(function* () {
     } satisfies AgentModel;
   }
 
-  const anthropicKey = yield* nonEmptyKey("ANTHROPIC_API_KEY");
+  const anthropicKey = yield* nonEmptyValue("ANTHROPIC_API_KEY");
 
   if (Option.isSome(anthropicKey))
     return {
