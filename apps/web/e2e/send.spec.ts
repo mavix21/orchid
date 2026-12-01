@@ -22,9 +22,9 @@ const choose = (page: Page, destination: "address" | "username") =>
   page.getByTestId(`choose-${destination}`).click();
 
 const fill = async (page: Page, recipient: string, amount: string) => {
-  await page.getByRole("textbox").fill(recipient);
+  await page.getByTestId("recipient-input").fill(recipient);
   await page.getByTestId("continue-recipient").click();
-  await page.getByRole("textbox").fill(amount);
+  await page.getByTestId("amount-input").fill(amount);
 };
 
 const review = (page: Page) => page.getByTestId("review-payment").click();

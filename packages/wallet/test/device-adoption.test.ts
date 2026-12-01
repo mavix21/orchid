@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
   type AccountAddress,
+  ActivityCursor,
   ActivityPage,
   AddressRecipient,
   Holding,
@@ -14,6 +15,7 @@ import {
   PositiveAmount,
   Profile,
   RequestActivityPage,
+  SessionRequired,
   type RequestActivityStep,
   TransferId,
   TransferOrder,
@@ -53,7 +55,12 @@ const holdingOf = (wallet: DeviceWallet, reserveSponsor: AccountAddress) =>
 
 const newActivityPage = () =>
   new RequestActivityPage({
-    page: new ActivityPage({ entries: [] }),
+    page: new ActivityPage({
+      entries: [],
+      next: Schema.decodeSync(ActivityCursor)(
+        `2026-11-30T12:00:00.000000Z_${crypto.randomUUID()}`,
+      ),
+    }),
     paidRequests: [],
   });
 
@@ -183,22 +190,13 @@ const ledgerReads = (wallet: DeviceWallet) => {
         ...unusedRequests,
         pay: () => Effect.die("Not used by test"),
         cancel: () => Effect.succeed(new NotOpened({})),
+        open: () => Effect.fail(new SessionRequired()),
         activity: () => ledger.activity,
       },
     },
     "20 seconds",
   ).pipe(Effect.map((ports) => ({ ledger, moved, ports })));
 };
-
-const expectShown = (
-  ports: WalletPorts,
-  address: AccountAddress,
-  expected: { overview: Overview; activity: RequestActivityStep },
-) =>
-  Effect.gen(function* () {
-    expect(yield* ports.wallet.overview(address)).toBe(expected.overview);
-    expect(yield* ports.requests.activity(address)).toBe(expected.activity);
-  });
 
 const shown = (ports: WalletPorts, address: AccountAddress) =>
   Effect.all({
@@ -216,10 +214,10 @@ it.effect(
       const latest = moved();
 
       yield* TestClock.adjust("19 seconds");
-      yield* expectShown(ports, wallet.address, first);
+      expect(yield* shown(ports, wallet.address)).toEqual(first);
 
       yield* TestClock.adjust("1 second");
-      yield* expectShown(ports, wallet.address, latest);
+      expect(yield* shown(ports, wallet.address)).toEqual(latest);
     }),
 );
 
@@ -243,6 +241,11 @@ it.effect.each([
         Option.none(),
       ),
   },
+  {
+    name: "learns its session lapsed",
+    change: (ports: WalletPorts, wallet: DeviceWallet) =>
+      Effect.flip(ports.requests.open(wallet.address)),
+  },
 ])("reads the ledger again after the device $name", ({ change }) =>
   Effect.gen(function* () {
     const wallet = enrolledDeviceWallet();
@@ -253,7 +256,7 @@ it.effect.each([
     const latest = moved();
 
     yield* change(ports, wallet);
-    yield* expectShown(ports, wallet.address, latest);
+    expect(yield* shown(ports, wallet.address)).toEqual(latest);
   }),
 );
 
@@ -270,11 +273,11 @@ it.effect("never keeps a failed read or another wallet's holding", () =>
 
     const { overview } = moved();
 
-    expect(yield* ports.wallet.overview(wallet.address)).toBe(overview);
+    expect(yield* ports.wallet.overview(wallet.address)).toEqual(overview);
 
     const othersHolding = holdingOf(other, randomAddress());
 
     ledger.overview = Effect.succeed(othersHolding);
-    expect(yield* ports.wallet.overview(other.address)).toBe(othersHolding);
+    expect(yield* ports.wallet.overview(other.address)).toEqual(othersHolding);
   }),
 );

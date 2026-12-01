@@ -502,6 +502,7 @@ export function EnrollmentFlow({
                       <InputGroupInput
                         id="username"
                         name="username"
+                        data-testid="username-input"
                         value={username}
                         onChange={(event) => {
                           setUsername(event.target.value.toLowerCase());
