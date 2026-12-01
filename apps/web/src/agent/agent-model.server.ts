@@ -41,25 +41,27 @@ const aiGatewayModelLayer = (apiKey: Redacted.Redacted, model: string) =>
     Layer.provide(FetchHttpClient.layer),
   );
 
-const anthropicApiKey = Config.option(Config.String("ANTHROPIC_API_KEY")).pipe(
+const aiGatewayApiKey = Config.option(Config.String("AI_GATEWAY_API_KEY")).pipe(
   Config.map(Option.filter((key) => key.length > 0)),
 );
 
 export const agentModel = Effect.gen(function* () {
-  const anthropicKey = yield* anthropicApiKey;
+  const gatewayKey = yield* aiGatewayApiKey;
 
-  if (Option.isSome(anthropicKey))
+  if (Option.isSome(gatewayKey)) {
+    const model = yield* Config.NonEmptyString("AI_GATEWAY_MODEL");
+
     return {
-      name: `anthropic/${claudeModel}`,
-      layer: claudeModelLayer(Redacted.make(anthropicKey.value)),
+      name: model,
+      layer: aiGatewayModelLayer(Redacted.make(gatewayKey.value), model),
     } satisfies AgentModel;
+  }
 
-  const gatewayKey = yield* Config.Redacted("AI_GATEWAY_API_KEY");
-  const model = yield* Config.NonEmptyString("AI_GATEWAY_MODEL");
+  const anthropicKey = yield* Config.Redacted("ANTHROPIC_API_KEY");
 
   return {
-    name: model,
-    layer: aiGatewayModelLayer(gatewayKey, model),
+    name: `anthropic/${claudeModel}`,
+    layer: claudeModelLayer(anthropicKey),
   } satisfies AgentModel;
 });
 
