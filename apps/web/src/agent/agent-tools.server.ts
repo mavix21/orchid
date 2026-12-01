@@ -10,17 +10,8 @@ import {
   proposeTakeBack,
   proposeTransfer,
 } from "./agent-proposals.server";
-import {
-  CheckRecipient,
-  PaymentLinks,
-  RecentActivity,
-  WalletOverview,
-  checkRecipient,
-  paymentLinks,
-  recentActivity,
-  walletOverview,
-} from "./agent-read-tools.server";
 import { answerLimit } from "./agent-turn";
+import { ReadToolkit, readHandlers } from "./operations/read-toolkit.server";
 
 const questionLimit = 500;
 
@@ -86,25 +77,21 @@ export const AskMemo = Tool.make("ask_memo", {
   execution: "client",
 });
 
-export const AgentToolkit = Toolkit.make(
-  WalletOverview,
-  RecentActivity,
-  PaymentLinks,
-  CheckRecipient,
-  ProposeTransfer,
-  ProposePaymentLink,
-  ProposeTakeBack,
-  ChooseAsset,
-  ChooseOne,
-  AskValue,
-  AskMemo,
+export const AgentToolkit = Toolkit.merge(
+  ReadToolkit,
+  Toolkit.make(
+    ProposeTransfer,
+    ProposePaymentLink,
+    ProposeTakeBack,
+    ChooseAsset,
+    ChooseOne,
+    AskValue,
+    AskMemo,
+  ),
 );
 
 export const agentToolkitLayer = AgentToolkit.toLayer({
-  wallet_overview: () => walletOverview(),
-  recent_activity: () => recentActivity(),
-  payment_links: () => paymentLinks(),
-  check_recipient: checkRecipient,
+  ...readHandlers,
   propose_transfer: proposeTransfer,
   propose_payment_link: proposePaymentLink,
   propose_take_back: proposeTakeBack,

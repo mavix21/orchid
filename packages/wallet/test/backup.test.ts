@@ -61,6 +61,7 @@ import { signingKey } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 import {
+  passkeyConsentLayer,
   passkeyOrigin,
   useDisposableDatabase,
   walletTestLayer,
@@ -73,6 +74,10 @@ import {
 import { backupSalt, sealPhrase } from "../src/device/phrase-seal";
 import { generateSecretPhrase } from "../src/device/secret-phrase";
 import { Backups } from "../src/server/Backups.server";
+import {
+  ConsentVerified,
+  PasskeyConsent,
+} from "../src/server/PasskeyConsent.server";
 import { Principal } from "../src/server/Principal.server";
 import * as Layer from "effect/Layer";
 
@@ -188,6 +193,12 @@ const beginningSession = (assertion: PasskeyAssertion) =>
       return { step, issued: yield* (yield* Principal).issued };
     }),
   );
+
+const consenting = <A, E>(
+  consent: (service: PasskeyConsent["Service"]) => Effect.Effect<A, E>,
+) => PasskeyConsent.use(consent).pipe(Effect.provide(passkeyConsentLayer));
+
+const consentChallenge = consenting((consent) => consent.challenge);
 
 useDisposableDatabase();
 
@@ -436,13 +447,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "beginSession grants a session only for a fresh session challenge, the wallet's own credential and a verified user",
+      "beginSession grants a session and passkey consent names the wallet only for a fresh challenge of its own purpose, the wallet's own credential and a verified user",
       () =>
         Effect.gen(function* () {
           const wallet = yield* Wallet;
           const auth = new SoftwareAuthenticator(passkeyOrigin);
 
-          yield* enrollBackedWallet(wallet, auth, "maria");
+          const maria = yield* enrollBackedWallet(wallet, auth, "maria");
 
           const credentialId = Option.getOrThrow(
             Option.fromNullishOr(auth.registered[0]),
@@ -483,6 +494,34 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(restoring.step).toEqual(new ChallengeRefused());
           expect(restoring.issued).toEqual(Option.none());
+
+          const consentingWith = (challenge: PasskeyChallenge) =>
+            sessionAssertion(auth, credentialId, challenge).pipe(
+              Effect.flatMap((assertion) =>
+                consenting((consent) => consent.verify(assertion)),
+              ),
+            );
+
+          const consented = yield* consentChallenge;
+
+          expect(yield* consentingWith(consented)).toEqual(
+            new ConsentVerified({
+              address: maria.profile.address,
+              challenge: consented,
+            }),
+          );
+          expect(
+            yield* consentingWith(yield* wallet.sessionChallenge()),
+          ).toEqual(new ChallengeRefused());
+          expect(
+            (yield* beginningSession(
+              yield* sessionAssertion(
+                auth,
+                credentialId,
+                yield* consentChallenge,
+              ),
+            )).step,
+          ).toEqual(new ChallengeRefused());
 
           auth.userVerified = false;
 

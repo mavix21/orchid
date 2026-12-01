@@ -19,6 +19,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { ConnectedApps } from "@/connect/connected-apps";
 import {
   Modal,
   ModalContent,
@@ -107,6 +108,7 @@ function SettingsScreen() {
             />
           </div>
         </section>
+        <ConnectedApps />
       </main>
       <ChoiceModal
         open={open === "language"}

@@ -210,7 +210,9 @@ export const backups = pgTable("backups", {
 
 export const passkeyChallenges = pgTable("passkey_challenges", {
   challenge: text().primaryKey(),
-  purpose: text({ enum: ["enrollment", "restore", "session"] }).notNull(),
+  purpose: text({
+    enum: ["enrollment", "restore", "session", "consent"],
+  }).notNull(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 

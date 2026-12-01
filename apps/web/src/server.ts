@@ -3,6 +3,7 @@ import {
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
 import { Wallet } from "@workspace/wallet/server";
+import { servingConnect } from "./connect/orchid-connect.server";
 import { builtServerFnIds } from "virtual:orchid/built-server-fn-ids";
 import { registerSenderLanguageOnServer } from "./locale/sender-language";
 import { paraglideMiddleware } from "./paraglide/server";
@@ -18,11 +19,15 @@ const startHandler = createStartHandler(defaultStreamHandler);
 
 registerSenderLanguageOnServer();
 
+const serve = servingConnect((request) =>
+  paraglideMiddleware(request, () => startHandler(request)),
+);
+
 export default {
-  fetch: (request: Request) => {
+  fetch: (request: Request, env: Env, context: ExecutionContext) => {
     recordFetch(request, builtServerFnIds);
 
-    return paraglideMiddleware(request, () => startHandler(request));
+    return serve(request, env, context);
   },
   scheduled: async (controller: ScheduledController) => {
     recordCron(controller);

@@ -1,4 +1,5 @@
 import type { AssessmentStep, RecipientStep } from "@workspace/wallet";
+import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 
@@ -29,6 +30,8 @@ export class Refusal extends Schema.TaggedError<Refusal>()("Refusal", {
 }) {}
 
 export const refused = (reason: RefusalReason) => new Refusal({ reason });
+
+export const unavailable = Effect.mapError(() => refused("wallet_unavailable"));
 
 export const recipientRefusalOf = (
   step: Exclude<RecipientStep, { readonly _tag: "RecipientCheck" }>,

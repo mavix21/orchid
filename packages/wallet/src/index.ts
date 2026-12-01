@@ -13,6 +13,8 @@ export {
 
 export * from "./device/assertion";
 
+export { confirmPasskeyConsent } from "./device/passkey-consent";
+
 export * from "./device/local-envelope";
 
 export { SavedLinkCorrupt, SealedLinkCode } from "./device/link-seal";

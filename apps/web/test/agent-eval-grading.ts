@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { RiskFlag } from "../src/agent/agent-risks.server";
+import { RiskFlag } from "../src/agent/operations/risks.server";
 import type { GoldCase, GoldProposal } from "./agent-eval-cases";
 
 export const Pending = Schema.TaggedStruct("Pending", {});

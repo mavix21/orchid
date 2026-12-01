@@ -17,12 +17,13 @@ import {
   type SealedDevice,
 } from "./key-store";
 import { NoWallet, SavedWallet, UnsupportedDevice } from "./outcomes";
-import type { PasskeyCancelled, PasskeyFailed, Passkeys } from "./passkeys";
+import type { Passkeys } from "./passkeys";
 import type { HeldLink } from "./payment-links";
 import { loadFromServer } from "./reaching";
 import type { ClaimIssue } from "./claim-reviews";
 import type { RestoreProgress } from "./restore";
 import { deviceSession } from "./session";
+import { settle } from "./settle";
 import { directRoute } from "./transfer-route";
 import type { WalletClient, WalletEffects } from "./client-interfaces";
 
@@ -225,27 +226,6 @@ export function makeWalletEffects(
   });
 
   const session = deviceSession(port, device);
-
-  const settle = <A>(
-    program: Effect.Effect<
-      A,
-      KeyStoreUnavailable | WalletUnavailable | PasskeyCancelled | PasskeyFailed
-    >,
-  ) =>
-    program.pipe(
-      Effect.catchTags({
-        KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
-        Offline: (failure) => Effect.succeed(failure),
-        ServerUnreachable: (failure) => Effect.succeed(failure),
-        LedgerUnreachable: (failure) => Effect.succeed(failure),
-        ServiceFailed: (failure) => Effect.succeed(failure),
-        SessionRequired: (failure) => Effect.succeed(failure),
-        RateLimited: (failure) => Effect.succeed(failure),
-        InvalidResponse: (failure) => Effect.succeed(failure),
-        PasskeyCancelled: (cancelled) => Effect.succeed(cancelled),
-        PasskeyFailed: (failed) => Effect.succeed(failed),
-      }),
-    );
 
   const transfer = <A>(
     program: Effect.Effect<A, KeyStoreUnavailable | WalletUnavailable>,

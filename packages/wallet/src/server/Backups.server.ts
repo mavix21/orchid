@@ -25,6 +25,7 @@ const challengeLifetimes = {
   enrollment: { minutes: 30 },
   restore: { minutes: 5 },
   session: { minutes: 5 },
+  consent: { minutes: 5 },
 } satisfies Record<ChallengePurpose, { readonly minutes: number }>;
 
 type BackupRow = typeof backups.$inferSelect;

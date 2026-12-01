@@ -5,6 +5,7 @@ export default defineConfig({
   schema: [
     "./src/server/tables.server.ts",
     "../../apps/web/src/agent/agent-tables.server.ts",
+    "../../apps/web/src/connect/connect-tables.server.ts",
   ],
   out: "./drizzle",
 });
