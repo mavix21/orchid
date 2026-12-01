@@ -400,6 +400,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(yield* listedDeposits(alice)).toHaveLength(1);
           expect(yield* cursorRows).toEqual([]);
 
+          yield* makeWalletCheckStale;
           ledgers.down = true;
           expect(yield* listedDeposits(alice)).toHaveLength(1);
         }),
