@@ -24,7 +24,6 @@ export type DraftHandler<D> = (
   wallet: PublicDeviceWallet,
   order: TransferOrder,
   draft: TransferDraft,
-  finalStep: boolean,
   refreshed: boolean,
 ) => Effect.Effect<DraftResult<D>, WalletUnavailable | KeyStoreUnavailable>;
 

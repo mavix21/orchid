@@ -35,7 +35,7 @@ import {
   type ReviewExternalLinkOutcome,
 } from "./outcomes";
 import { type DraftTiming, draftTiming } from "./payment-reviews";
-import { pendingSteps, pollSchedule } from "./polling";
+import { pollSchedule } from "./polling";
 import { approveWithLinkCode } from "./signing";
 import { sameMemo } from "./transfer-drafts";
 
@@ -174,13 +174,10 @@ export function deviceExternalLinkClaim<
   ): Effect.Effect<Outcome, WalletUnavailable> =>
     Effect.gen(function* () {
       let approval = released;
-      let attempts = 0;
 
       const step: Effect.Effect<ExternalTurn, WalletUnavailable> = Effect.gen(
         function* () {
           const submitted = Option.isSome(approval);
-
-          attempts++;
 
           const response = yield* port.claimPaymentLink(order, approval);
 
@@ -194,10 +191,7 @@ export function deviceExternalLinkClaim<
 
           if (response instanceof ExternalLinkPending)
             return {
-              done:
-                attempts >= pendingSteps
-                  ? Option.some<Outcome>(response)
-                  : Option.none(),
+              done: Option.some<Outcome>(response),
               pause: !submitted,
             };
 
@@ -207,7 +201,12 @@ export function deviceExternalLinkClaim<
 
       const last = yield* Effect.repeat(step, {
         schedule: pollSchedule<ExternalTurn>(
-          (turn) => Option.isNone(turn.done),
+          (turn) =>
+            Option.isNone(turn.done) ||
+            Option.exists(
+              turn.done,
+              (done) => done instanceof ExternalLinkPending,
+            ),
           (turn) => turn.pause,
         ),
       });

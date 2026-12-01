@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
@@ -41,7 +40,7 @@ import {
   type PaymentLinkOutcome,
   type ReviewLinkReceiveOutcome,
 } from "./outcomes";
-import { pendingSteps, pollSchedule } from "./polling";
+import { pollSchedule } from "./polling";
 import { type LinkCode, linkAddressOf, opensLink } from "./link-code";
 import { approveWithLinkCode } from "./signing";
 
@@ -176,7 +175,7 @@ export const releaseReceive = Effect.fn("Device.releaseReceive")(function* (
     schedule: pollSchedule<AssetStep>(
       (step) => Predicate.isTagged(step, "AssetPending"),
       () => true,
-    ).pipe(Schedule.upTo({ times: pendingSteps - 2 })),
+    ),
   });
 });
 
