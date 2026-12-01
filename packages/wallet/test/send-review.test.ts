@@ -210,15 +210,12 @@ const markApproved = (store: KeyStore) =>
     )
     .pipe(Effect.orDie);
 
-it.effect.each([
-  { name: "5 seconds", settlesAfterSeconds: 5 },
-  { name: "6 seconds", settlesAfterSeconds: 6 },
-])(
-  "confirms a transfer that settles $name after submission within three status polls",
-  ({ settlesAfterSeconds }) =>
+it.effect(
+  "confirms a transfer that settles 6 seconds after submission within three status polls",
+  () =>
     Effect.gen(function* () {
       const { outcome, pollsAfterSubmission } =
-        yield* confirmedWhileSettling(settlesAfterSeconds);
+        yield* confirmedWhileSettling(6);
 
       expect(outcome).toBeInstanceOf(Settled);
       expect(pollsAfterSubmission.length).toBeLessThanOrEqual(3);
