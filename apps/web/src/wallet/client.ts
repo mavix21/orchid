@@ -12,7 +12,7 @@ import {
 } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { port } from "./port.functions";
+import { devicePorts } from "./device-ports";
 import { markWalletOnDevice, rememberDeviceWallet } from "./wallet-cookie";
 
 const failClosed = <A>(
@@ -65,7 +65,7 @@ export const sealedDevice: SealedDevice = {
 };
 
 export const walletEffects = makeWalletEffects(
-  port,
+  devicePorts.wallet,
   deviceKeyStore,
   browserPasskeys,
   sealedDevice,

@@ -7,20 +7,28 @@ import {
   CreatePaymentRequestStep,
   NewPaymentRequest,
   OpenPaymentRequestsStep,
+  Overview,
   PayPaymentRequestStep,
   PaymentRequestId,
   type PaymentRequestPort,
   PaymentRequestStep,
   RequestActivityStep,
   type RequestPaymentsPort,
+  ServerFailure,
   TransferOrder,
 } from "@workspace/wallet";
-import { PaymentRequests, RequestPayments } from "@workspace/wallet/server";
+import {
+  PaymentRequests,
+  RequestPayments,
+  Wallet,
+} from "@workspace/wallet/server";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   answerPaymentRequests,
   answerRequestPayments,
   publicly,
+  settled,
   speakingFor,
 } from "../server/wallet.server";
 import { accepted, reach } from "@/wallet/reach";
@@ -128,6 +136,39 @@ const requestActivityFn = createServerFn({ method: "POST" })
       ),
     ),
   );
+
+const HomeReadsCall = Schema.Struct({ address: AccountAddress });
+
+const HomeReads = Schema.Struct({
+  overview: Schema.Union([Overview, ServerFailure]),
+  activity: Schema.Union([RequestActivityStep, ServerFailure]),
+});
+
+const homeReadsFn = createServerFn({ method: "POST" })
+  .validator(accepted<typeof HomeReadsCall.Encoded>())
+  .handler(({ data }) =>
+    answerRequestPayments(HomeReadsCall, data, HomeReads, (decoded) =>
+      speakingFor(
+        decoded.address,
+        Effect.all(
+          {
+            overview: settled(
+              Wallet.use((wallet) => wallet.overview(decoded.address)),
+            ),
+            activity: settled(
+              RequestPayments.use((payments) =>
+                payments.activity(decoded.address),
+              ),
+            ),
+          },
+          { concurrency: "unbounded" },
+        ),
+      ),
+    ),
+  );
+
+export const homeReads = (address: AccountAddress) =>
+  reach(HomeReads, HomeReadsCall, { address }, homeReadsFn);
 
 export const paymentRequestPort: PaymentRequestPort & RequestPaymentsPort = {
   create: (address, request) =>

@@ -8,10 +8,10 @@ export const rendersForSession = createIsomorphicFn()
   .server(async () => {
     if (Option.isNone(viewerTimeZone())) return false;
 
-    const { renderedWallet } = await import("./port.functions");
+    const { renderedSession } = await import("./session-prefetch");
 
     return Effect.runPromise(
-      renderedWallet.pipe(
+      renderedSession.pipe(
         Effect.map(Option.isSome),
         Effect.orElseSucceed(() => false),
       ),

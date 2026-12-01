@@ -1,15 +1,20 @@
 import { expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import {
   type Approval,
   ExternalRecipient,
   Holding,
   LinkRecipient,
   Offline,
+  Pending,
   Settled,
   TransferId,
   type TransferOrder,
@@ -82,6 +87,12 @@ const settledFor = (order: TransferOrder) =>
     settledAt: DateTime.makeUnsafe(Date.now()),
   });
 
+const pendingFor = (order: TransferOrder) =>
+  new Pending({
+    ...receiptFields(order),
+    expiresAt: DateTime.makeUnsafe(Date.now() + 60_000),
+  });
+
 const storedWallet = Effect.map(sealedKeyStore.readPublic(), Option.getOrThrow);
 
 const portAnswering = (
@@ -143,6 +154,50 @@ const confirmingDevice = Effect.fn(function* (
   };
 });
 
+const confirmedWhileSettling = Effect.fn(function* (
+  settlesAfterSeconds: number,
+) {
+  yield* TestClock.setTime(Date.now());
+
+  const submitted = yield* Latch.make();
+  const pollsAfterSubmission: Array<number> = [];
+  let submittedAt = Option.none<number>();
+
+  const { client } = yield* confirmingDevice((order, approval) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+
+      if (Option.isSome(approval)) {
+        submittedAt = Option.some(now);
+        yield* submitted.open;
+
+        return pendingFor(order);
+      }
+
+      if (Option.isNone(submittedAt)) return pedroDraft();
+
+      const elapsed = now - submittedAt.value;
+
+      pollsAfterSubmission.push(elapsed);
+
+      return elapsed >= settlesAfterSeconds * 1000
+        ? settledFor(order)
+        : pendingFor(order);
+    }),
+  );
+
+  const review = yield* reviewed(client, toPedro);
+  const confirming = yield* Effect.forkChild(client.confirm(review));
+
+  yield* submitted.await;
+  yield* TestClock.adjust("1 minute");
+
+  return {
+    outcome: yield* Fiber.join(confirming),
+    pollsAfterSubmission,
+  };
+});
+
 const markApproved = (store: KeyStore) =>
   store
     .updatePublic((current) =>
@@ -154,6 +209,18 @@ const markApproved = (store: KeyStore) =>
       ),
     )
     .pipe(Effect.orDie);
+
+it.effect(
+  "confirms a transfer that settles 6 seconds after submission within three status polls",
+  () =>
+    Effect.gen(function* () {
+      const { outcome, pollsAfterSubmission } =
+        yield* confirmedWhileSettling(6);
+
+      expect(outcome).toBeInstanceOf(Settled);
+      expect(pollsAfterSubmission.length).toBeLessThanOrEqual(3);
+    }),
+);
 
 it.live("reviews the envelope's facts without approving the draft", () =>
   Effect.gen(function* () {

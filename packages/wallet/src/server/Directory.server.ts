@@ -289,6 +289,8 @@ export class Directory extends Context.Service<
                 status: "active",
                 version: row.version + 1,
                 testnetEpoch: epochAt(now),
+                depositCheckLedger: null,
+                depositCheckClosedAt: null,
                 ...noAttempt,
               })
               .where(activatable)

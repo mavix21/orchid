@@ -23,6 +23,8 @@ export * from "./device/enrollment";
 
 export * from "./device/payment-requests";
 
+export { type WalletPorts, freshReads } from "./device/fresh-reads";
+
 export { currentUntil } from "./device/opening-drafts";
 
 export { receiveCurrentUntil } from "./device/link-receive";

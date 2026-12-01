@@ -1,17 +1,33 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import {
   type AccountAddress,
+  ActivityCursor,
   ActivityPage,
+  AddressRecipient,
   Holding,
   NotOpened,
+  Offline,
+  type Overview,
+  PositiveAmount,
   Profile,
   RequestActivityPage,
+  SessionRequired,
   type RequestActivityStep,
+  TransferId,
+  TransferOrder,
+  type WalletUnavailable,
+  baseAsset,
 } from "../src/contract";
 import { makeWalletEffects } from "../src/device/client";
-import { makePaymentRequestEffects } from "../src/device/payment-requests";
+import { type WalletPorts, freshReads } from "../src/device/fresh-reads";
+import {
+  makePaymentRequestEffects,
+  newPaymentRequestId,
+} from "../src/device/payment-requests";
 import {
   DeviceWallet,
   enrolledDeviceWallet,
@@ -37,10 +53,18 @@ const holdingOf = (wallet: DeviceWallet, reserveSponsor: AccountAddress) =>
     latest: Option.none(),
   });
 
-const activityPage = new RequestActivityPage({
-  page: new ActivityPage({ entries: [] }),
-  paidRequests: [],
-});
+const newActivityPage = () =>
+  new RequestActivityPage({
+    page: new ActivityPage({
+      entries: [],
+      next: Schema.decodeSync(ActivityCursor)(
+        `2026-11-30T12:00:00.000000Z_${crypto.randomUUID()}`,
+      ),
+    }),
+    paidRequests: [],
+  });
+
+const activityPage = newActivityPage();
 
 const unusedRequests = {
   create: () => Effect.die("Not used by test"),
@@ -132,5 +156,128 @@ it.effect("adopts prefetched activity only for the stored wallet", () =>
       ownActivity,
     );
     expect(read).toEqual([wallet.address]);
+  }),
+);
+
+interface Ledger {
+  overview: Effect.Effect<Overview, WalletUnavailable>;
+  activity: Effect.Effect<RequestActivityStep, WalletUnavailable>;
+}
+
+const ledgerReads = (wallet: DeviceWallet) => {
+  const ledger: Ledger = {
+    overview: Effect.succeed(holdingOf(wallet, randomAddress())),
+    activity: Effect.succeed(newActivityPage()),
+  };
+
+  const moved = () => {
+    const overview = holdingOf(wallet, randomAddress());
+    const activity = newActivityPage();
+
+    ledger.overview = Effect.succeed(overview);
+    ledger.activity = Effect.succeed(activity);
+
+    return { overview, activity };
+  };
+
+  return freshReads(
+    {
+      wallet: unusedPort({
+        overview: () => ledger.overview,
+        transfer: () => Effect.succeed(new NotOpened({})),
+      }),
+      requests: {
+        ...unusedRequests,
+        pay: () => Effect.die("Not used by test"),
+        cancel: () => Effect.succeed(new NotOpened({})),
+        open: () => Effect.fail(new SessionRequired()),
+        activity: () => ledger.activity,
+      },
+    },
+    "20 seconds",
+  ).pipe(Effect.map((ports) => ({ ledger, moved, ports })));
+};
+
+const shown = (ports: WalletPorts, address: AccountAddress) =>
+  Effect.all({
+    overview: ports.wallet.overview(address),
+    activity: ports.requests.activity(address),
+  });
+
+it.effect(
+  "keeps the wallet's holding and first activity page for the freshness window",
+  () =>
+    Effect.gen(function* () {
+      const wallet = enrolledDeviceWallet();
+      const { moved, ports } = yield* ledgerReads(wallet);
+      const first = yield* shown(ports, wallet.address);
+      const latest = moved();
+
+      yield* TestClock.adjust("19 seconds");
+      expect(yield* shown(ports, wallet.address)).toEqual(first);
+
+      yield* TestClock.adjust("1 second");
+      expect(yield* shown(ports, wallet.address)).toEqual(latest);
+    }),
+);
+
+it.effect.each([
+  {
+    name: "cancels a payment request",
+    change: (ports: WalletPorts, wallet: DeviceWallet) =>
+      ports.requests.cancel(wallet.address, newPaymentRequestId()),
+  },
+  {
+    name: "submits a transfer",
+    change: (ports: WalletPorts, wallet: DeviceWallet) =>
+      ports.wallet.transfer(
+        new TransferOrder({
+          id: Schema.decodeSync(TransferId)(crypto.randomUUID()),
+          from: wallet.address,
+          to: AddressRecipient.make({ value: randomAddress() }),
+          asset: baseAsset,
+          amount: Schema.decodeSync(PositiveAmount)("10000000"),
+        }),
+        Option.none(),
+      ),
+  },
+  {
+    name: "learns its session lapsed",
+    change: (ports: WalletPorts, wallet: DeviceWallet) =>
+      Effect.flip(ports.requests.open(wallet.address)),
+  },
+])("reads the ledger again after the device $name", ({ change }) =>
+  Effect.gen(function* () {
+    const wallet = enrolledDeviceWallet();
+    const { moved, ports } = yield* ledgerReads(wallet);
+
+    yield* shown(ports, wallet.address);
+
+    const latest = moved();
+
+    yield* change(ports, wallet);
+    expect(yield* shown(ports, wallet.address)).toEqual(latest);
+  }),
+);
+
+it.effect("never keeps a failed read or another wallet's holding", () =>
+  Effect.gen(function* () {
+    const wallet = enrolledDeviceWallet();
+    const other = enrolledDeviceWallet("pedro");
+    const { ledger, moved, ports } = yield* ledgerReads(wallet);
+
+    ledger.overview = Effect.fail(new Offline());
+    expect(yield* Effect.flip(ports.wallet.overview(wallet.address))).toEqual(
+      new Offline(),
+    );
+
+    const { overview } = moved();
+
+    expect(yield* ports.wallet.overview(wallet.address)).toEqual(overview);
+
+    const othersHolding = holdingOf(other, randomAddress());
+
+    ledger.overview = Effect.succeed(othersHolding);
+    expect(yield* ports.wallet.overview(other.address)).toEqual(othersHolding);
   }),
 );

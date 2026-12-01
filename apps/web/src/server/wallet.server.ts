@@ -76,6 +76,14 @@ export const requestWalletLayer = Layer.suspend(() =>
   ),
 );
 
+const requestPrincipalLayer = Layer.suspend(() =>
+  Principal.layer.pipe(
+    Layer.provide(walletSettingsLayer),
+    Layer.provide(requestDatabaseLayer),
+    Layer.provide(requestRateLimitsLayer),
+  ),
+);
+
 const requestPaymentRequestsLayer = Layer.suspend(() =>
   PaymentRequests.layer.pipe(
     Layer.provide(walletSettingsLayer),
@@ -188,6 +196,8 @@ const answeringWith = <S, LE>(layer: Layer.Layer<S | Principal, LE>) => {
   };
 };
 
+export const answerSession = answeringWith(requestPrincipalLayer);
+
 export const answerWallet = answeringWith(requestWalletLayer);
 
 export const answerPaymentRequests = answeringWith(requestPaymentRequestsLayer);
@@ -200,6 +210,13 @@ export const speakingFor = <A, E, R>(
 ) =>
   Principal.use((principal) => principal.speaksFor(address)).pipe(
     Effect.andThen(program),
+  );
+
+export const settled = <A, E, R>(read: Effect.Effect<A, E, R>) =>
+  read.pipe(
+    Effect.catchCause(concealFailure),
+    Effect.result,
+    Effect.map(Result.merge),
   );
 
 export const publicly = <A, E, R>(program: Effect.Effect<A, E, R>) =>

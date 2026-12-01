@@ -15,6 +15,11 @@ export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
     <section
       aria-labelledby="activity-title"
       data-testid="recent-activity"
+      data-entries={
+        Predicate.isTagged(activity, "RequestActivityPage")
+          ? activity.page.entries.length
+          : undefined
+      }
       className="flex flex-col gap-2"
     >
       <div className="flex items-center justify-between">

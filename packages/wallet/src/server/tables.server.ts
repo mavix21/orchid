@@ -24,6 +24,8 @@ export const wallets = pgTable("wallets", {
   attemptHash: text(),
   attemptExpiresAt: timestamp({ withTimezone: true }),
   sweepCheckedAt: timestamp({ withTimezone: true }),
+  depositCheckLedger: integer(),
+  depositCheckClosedAt: timestamp({ withTimezone: true }),
 });
 
 export const usernames = pgTable("usernames", {

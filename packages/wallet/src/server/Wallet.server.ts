@@ -494,7 +494,7 @@ export class Wallet extends Context.Service<
         attend: (work, attempt) => wrap(attend(work, attempt)),
       });
     }),
-  ).pipe(Layer.provideMerge(Principal.layer));
+  ).pipe(Layer.provideMerge(Principal.serviceLayer));
   static readonly layer = Wallet.serviceLayer.pipe(
     Layer.provide([
       Directory.layer,

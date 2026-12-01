@@ -3,19 +3,17 @@ import {
   makeRequestPaymentEffects,
 } from "@workspace/wallet";
 
-import { paymentRequestPort } from "@/requests/payment-requests.functions";
-
 import { deviceKeyStore, sealedDevice } from "./client";
-import { port } from "./port.functions";
+import { devicePorts } from "./device-ports";
 
 export const paymentRequestEffects = makePaymentRequestEffects(
-  paymentRequestPort,
+  devicePorts.requests,
   deviceKeyStore,
 );
 
 export const requestPaymentEffects = makeRequestPaymentEffects(
-  port,
-  paymentRequestPort,
+  devicePorts.wallet,
+  devicePorts.requests,
   deviceKeyStore,
   sealedDevice,
 );

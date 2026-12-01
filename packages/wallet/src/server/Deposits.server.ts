@@ -2,6 +2,7 @@ import { Database } from "@workspace/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,15 +32,30 @@ export interface DepositCursor {
   readonly closedAt: Option.Option<DateTime.Utc>;
 }
 
+export interface DepositCheck {
+  readonly ledger: number;
+  readonly closedAt: DateTime.Utc;
+}
+
+export type DepositAdvance = Data.TaggedEnum<{
+  Feed: { readonly cursor: DepositCursor };
+  Wallet: { readonly address: AccountAddress; readonly check: DepositCheck };
+}>;
+
+export const DepositAdvance = Data.taggedEnum<DepositAdvance>();
+
 export class Deposits extends Context.Service<
   Deposits,
   {
     cursor(
       feed: string,
     ): Effect.Effect<Option.Option<DepositCursor>, StoreFailure>;
+    checked(
+      address: AccountAddress,
+    ): Effect.Effect<Option.Option<DepositCheck>, StoreFailure>;
     store(
       events: ReadonlyArray<AssetEvent>,
-      advance: Option.Option<DepositCursor>,
+      advance: Option.Option<DepositAdvance>,
     ): Effect.Effect<void, StoreFailure>;
   }
 >()("@workspace/wallet/server/Deposits") {
@@ -81,9 +97,42 @@ export class Deposits extends Context.Service<
           ),
         );
 
+      const checked = (address: AccountAddress) =>
+        wrap(
+          Clock.currentTimeMillis.pipe(
+            Effect.flatMap((now) =>
+              db
+                .select({
+                  ledger: wallets.depositCheckLedger,
+                  closedAt: wallets.depositCheckClosedAt,
+                })
+                .from(wallets)
+                .where(
+                  and(
+                    eq(wallets.address, address),
+                    eq(wallets.network, network),
+                    eq(wallets.testnetEpoch, epochAt(now)),
+                  ),
+                ),
+            ),
+            Effect.map((rows) =>
+              Option.fromUndefinedOr(rows[0]).pipe(
+                Option.flatMap(({ ledger, closedAt }) =>
+                  ledger === null || closedAt === null
+                    ? Option.none()
+                    : Option.some<DepositCheck>({
+                        ledger,
+                        closedAt: DateTime.fromDateUnsafe(closedAt),
+                      }),
+                ),
+              ),
+            ),
+          ),
+        );
+
       const store = (
         events: ReadonlyArray<AssetEvent>,
-        advance: Option.Option<DepositCursor>,
+        advance: Option.Option<DepositAdvance>,
       ) =>
         wrap(
           Clock.currentTimeMillis.pipe(
@@ -225,46 +274,65 @@ export class Deposits extends Context.Service<
                     { discard: true },
                   );
 
-                  if (Option.isSome(advance))
+                  if (Option.isNone(advance)) return;
+
+                  if (DepositAdvance.$is("Wallet")(advance.value)) {
+                    const { address, check } = advance.value;
+
                     yield* tx
-                      .insert(depositCursors)
-                      .values({
-                        network,
-                        testnetEpoch: epoch,
-                        contractId: advance.value.feed,
-                        cursor: advance.value.cursor,
-                        ledger: advance.value.ledger,
-                        closedAt: Option.getOrNull(
-                          Option.map(
-                            advance.value.closedAt,
-                            DateTime.toDateUtc,
-                          ),
+                      .update(wallets)
+                      .set({
+                        depositCheckLedger: check.ledger,
+                        depositCheckClosedAt: DateTime.toDateUtc(
+                          check.closedAt,
                         ),
                       })
-                      .onConflictDoUpdate({
-                        target: [
-                          depositCursors.network,
-                          depositCursors.testnetEpoch,
-                          depositCursors.contractId,
-                        ],
-                        set: {
-                          cursor: advance.value.cursor,
-                          ledger: advance.value.ledger,
-                          closedAt: Option.getOrNull(
-                            Option.map(
-                              advance.value.closedAt,
-                              DateTime.toDateUtc,
-                            ),
-                          ),
-                        },
-                      });
+                      .where(
+                        and(
+                          eq(wallets.address, address),
+                          eq(wallets.network, network),
+                          eq(wallets.testnetEpoch, epoch),
+                        ),
+                      );
+
+                    return;
+                  }
+
+                  const { cursor } = advance.value;
+
+                  const closedAt = Option.getOrNull(
+                    Option.map(cursor.closedAt, DateTime.toDateUtc),
+                  );
+
+                  yield* tx
+                    .insert(depositCursors)
+                    .values({
+                      network,
+                      testnetEpoch: epoch,
+                      contractId: cursor.feed,
+                      cursor: cursor.cursor,
+                      ledger: cursor.ledger,
+                      closedAt,
+                    })
+                    .onConflictDoUpdate({
+                      target: [
+                        depositCursors.network,
+                        depositCursors.testnetEpoch,
+                        depositCursors.contractId,
+                      ],
+                      set: {
+                        cursor: cursor.cursor,
+                        ledger: cursor.ledger,
+                        closedAt,
+                      },
+                    });
                 }),
               ),
             ),
           ),
         );
 
-      return Deposits.of({ cursor, store });
+      return Deposits.of({ cursor, checked, store });
     }),
   );
 }

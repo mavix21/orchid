@@ -5,8 +5,14 @@ import {
 import { Wallet } from "@workspace/wallet/server";
 import { authorizePath, consentPath } from "./connect/consent-terms";
 import { authorizing } from "./connect/oauth.server";
+import { builtServerFnIds } from "virtual:orchid/built-server-fn-ids";
 import { registerSenderLanguageOnServer } from "./locale/sender-language";
 import { paraglideMiddleware } from "./paraglide/server";
+import {
+  recordCron,
+  recordFetch,
+  recordQueue,
+} from "./server/invocation-log.server";
 import { runWallet } from "./server/wallet.server";
 import { attendMessage } from "./server/work.server";
 
@@ -50,12 +56,21 @@ const serveApp = (request: Request) => {
   );
 };
 
+const serveAuthorized = authorizing(serveApp);
+
 export default {
-  fetch: authorizing(serveApp),
-  scheduled: async () => {
+  fetch: (request: Request, env: Env, context: ExecutionContext) => {
+    recordFetch(request, builtServerFnIds);
+
+    return serveAuthorized(request, env, context);
+  },
+  scheduled: async (controller: ScheduledController) => {
+    recordCron(controller);
     await runWallet(Wallet.use((wallet) => wallet.scheduled));
   },
   queue: async (batch: MessageBatch) => {
+    recordQueue(batch);
+
     for (const message of batch.messages) await attendMessage(message);
   },
 };
