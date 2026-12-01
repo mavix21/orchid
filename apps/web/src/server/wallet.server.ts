@@ -30,6 +30,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { rateLimitsLayer } from "./rate-limits.server";
+import { servedOrigins } from "./served-origins.server";
 import { workQueueLayer } from "./work-queue.server";
 
 export const walletSettingsLayer = Layer.suspend(() =>
@@ -37,7 +38,7 @@ export const walletSettingsLayer = Layer.suspend(() =>
     rpcUrl: env.STELLAR_RPC_URL,
     reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
     feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
-    passkeyOrigins: env.PASSKEY_ORIGINS.split(","),
+    passkeyOrigins: servedOrigins(),
     humanCheckSecret: Redacted.make(env.TURNSTILE_SECRET_KEY),
     sessionSecret: Redacted.make(env.SESSION_SECRET),
   }),
@@ -76,7 +77,7 @@ export const requestWalletLayer = Layer.suspend(() =>
   ),
 );
 
-const requestPrincipalLayer = Layer.suspend(() =>
+export const requestPrincipalLayer = Layer.suspend(() =>
   Principal.layer.pipe(
     Layer.provide(walletSettingsLayer),
     Layer.provide(requestDatabaseLayer),
@@ -144,7 +145,7 @@ const grantCookie = (grant: SessionGrant, now: number) => {
   });
 };
 
-const answeringWith = <S, LE>(layer: Layer.Layer<S | Principal, LE>) => {
+export const answeringWith = <S, LE>(layer: Layer.Layer<S | Principal, LE>) => {
   const concealed = concealedWith(layer);
 
   const answered = <A, I, E>(

@@ -20,7 +20,11 @@ import { deviceHoldsWallet } from "@/wallet/wallet-cookie";
 
 import { useSavedUsername } from "@/wallet/use-saved-username";
 
-import { ConsentSearch, type ConsentShown } from "./consent-steps";
+import {
+  ConsentLapsed,
+  ConsentSearch,
+  type ConsentShown,
+} from "./consent-steps";
 
 const loaded = loadFromServer(() => import("./consent-client"));
 
@@ -73,9 +77,15 @@ const allowing = (shown: ConsentShown) =>
   Effect.gen(function* () {
     const { consentEffects } = yield* loaded;
 
-    const issued = yield* consentEffects.challenge();
+    const issued = yield* consentEffects.challenge(shown.handle);
 
-    const outcome = yield* consentEffects.approve(shown.handle, issued);
+    if (issued instanceof ConsentLapsed)
+      return ConsentView.Closed({ text: m.consent_lapsed() });
+
+    const outcome = yield* consentEffects.approve(
+      shown.handle,
+      issued.challenge,
+    );
 
     return Match.value(outcome).pipe(
       Match.tag("ConsentApproved", ({ redirectTo }) => leave(redirectTo)),

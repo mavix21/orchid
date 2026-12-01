@@ -8,34 +8,38 @@ import {
   getRequest,
   getRequestUrl,
 } from "@tanstack/react-start/server";
-import { PasskeyAssertion, PasskeyChallenge } from "@workspace/wallet";
-import { Wallet } from "@workspace/wallet/server";
+import { PasskeyAssertion } from "@workspace/wallet";
+import { PasskeyConsent } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-import { answerWallet, publicly } from "@/server/wallet.server";
+import { publicly } from "@/server/wallet.server";
 import { accepted, reach } from "@/wallet/reach";
 
+import { answerConnect } from "./answer-connect.server";
+import { ConnectedAppOwners } from "./connected-app-owners.server";
 import {
   ConsentRefusal,
   approvedConsent,
+  challengedConsent,
   deniedConsent,
   openedConsent,
 } from "./consent-flow";
+import { ConsentRequests } from "./consent-requests.server";
 import {
+  ChallengeConsentStep,
   ConsentHandle,
   ConsentSearch,
   ConsentStep,
   DenyConsentStep,
   OpenConsentStep,
 } from "./consent-steps";
-import { grantOwnerOf } from "./grant-owner.server";
-import { requestedOAuth } from "./oauth.server";
+import { requestedOAuth } from "./oauth-api.server";
 
 const OpenCall = Schema.Struct({ search: ConsentSearch });
 
-const ChallengeCall = Schema.Struct({});
+const ChallengeCall = Schema.Struct({ handle: ConsentHandle });
 
 const ApproveCall = Schema.Struct({
   handle: ConsentHandle,
@@ -61,13 +65,16 @@ const passedOn = (headers: Headers) =>
 
 const desk = Effect.gen(function* () {
   const oauth = yield* requestedOAuth;
+  const owners = yield* ConnectedAppOwners;
+  const requests = yield* ConsentRequests;
 
   return {
     oauth,
     ask: asked,
     origin: getRequestUrl().origin,
     browser: getRequest(),
-    ownerOf: grantOwnerOf,
+    requests,
+    ownerOf: owners.assign,
     passOn: passedOn,
   };
 });
@@ -75,13 +82,24 @@ const desk = Effect.gen(function* () {
 const opened = (search: string) =>
   desk.pipe(Effect.flatMap((at) => openedConsent(at, search)));
 
+const challenged = (handle: ConsentHandle) =>
+  desk.pipe(
+    Effect.flatMap((at) =>
+      challengedConsent(
+        at,
+        handle,
+        PasskeyConsent.use((consent) => consent.challenge),
+      ),
+    ),
+  );
+
 const approved = (handle: ConsentHandle, assertion: PasskeyAssertion) =>
   desk.pipe(
     Effect.flatMap((at) =>
       approvedConsent(
         at,
         handle,
-        Wallet.use((wallet) => wallet.verifyConsent(assertion)),
+        PasskeyConsent.use((consent) => consent.verify(assertion)),
       ),
     ),
   );
@@ -92,7 +110,7 @@ const denied = (handle: ConsentHandle) =>
 const openConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof OpenCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(OpenCall, data, OpenConsentStep, (decoded) =>
+    answerConnect(OpenCall, data, OpenConsentStep, (decoded) =>
       publicly(opened(decoded.search)),
     ),
   );
@@ -100,15 +118,15 @@ const openConsentFn = createServerFn({ method: "POST" })
 const consentChallengeFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof ChallengeCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(ChallengeCall, data, PasskeyChallenge, () =>
-      publicly(Wallet.use((wallet) => wallet.consentChallenge())),
+    answerConnect(ChallengeCall, data, ChallengeConsentStep, (decoded) =>
+      publicly(challenged(decoded.handle)),
     ),
   );
 
 const approveConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof ApproveCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(ApproveCall, data, ConsentStep, (decoded) =>
+    answerConnect(ApproveCall, data, ConsentStep, (decoded) =>
       publicly(approved(decoded.handle, decoded.assertion)),
     ),
   );
@@ -116,13 +134,13 @@ const approveConsentFn = createServerFn({ method: "POST" })
 const denyConsentFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof DenyCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(DenyCall, data, DenyConsentStep, (decoded) =>
+    answerConnect(DenyCall, data, DenyConsentStep, (decoded) =>
       publicly(denied(decoded.handle)),
     ),
   );
 
-export const consentChallenge = () =>
-  reach(PasskeyChallenge, ChallengeCall, {}, consentChallengeFn);
+export const consentChallenge = (handle: ConsentHandle) =>
+  reach(ChallengeConsentStep, ChallengeCall, { handle }, consentChallengeFn);
 
 export const approveConsent = (
   handle: ConsentHandle,

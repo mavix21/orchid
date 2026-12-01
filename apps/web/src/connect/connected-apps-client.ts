@@ -1,19 +1,17 @@
-import type { AccountAddress } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { deviceKeyStore } from "@/wallet/client";
 
-import type { ConnectedAppId } from "./connected-apps-steps";
 import { connectedApps, disconnectApp } from "./connected-apps.functions";
 
-export const holderApps = deviceKeyStore.readPublic().pipe(
+export const firstApps = deviceKeyStore.readPublic().pipe(
   Effect.flatMap(Effect.fromOption),
   Effect.flatMap(({ address }) =>
-    connectedApps(address).pipe(
-      Effect.map(({ apps }) => ({ holder: address, apps })),
+    connectedApps(address, Option.none()).pipe(
+      Effect.map((page) => ({ holder: address, page })),
     ),
   ),
 );
 
-export const disconnected = (holder: AccountAddress, app: ConnectedAppId) =>
-  disconnectApp(holder, app);
+export { connectedApps, disconnectApp };

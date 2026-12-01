@@ -1,5 +1,6 @@
 import {
   AssertionRefused,
+  ChallengeIssued,
   ChallengeRefused,
   NoBackup,
 } from "@workspace/wallet";
@@ -52,6 +53,11 @@ export class ConsentUnavailable extends Schema.TaggedClass<ConsentUnavailable>()
   "ConsentUnavailable",
   {},
 ) {}
+
+export const ChallengeConsentStep = Schema.Union([
+  ChallengeIssued,
+  ConsentLapsed,
+]);
 
 export const OpenConsentStep = Schema.Union([ConsentShown, ConsentUnavailable]);
 

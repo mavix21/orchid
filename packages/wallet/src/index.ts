@@ -13,7 +13,7 @@ export {
 
 export * from "./device/assertion";
 
-export { settledEntry } from "./device/session";
+export { confirmPasskeyConsent } from "./device/passkey-consent";
 
 export * from "./device/local-envelope";
 

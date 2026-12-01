@@ -24,5 +24,8 @@
   "consent_requested_by": "Requested by {domain}.",
   "consent_named": "It calls itself “{client}”.",
   "consent_started_here": "Continue only if you just asked for this connection yourself from that app.",
-  "consent_shared_with": "What it reads will be seen by that app and the AI service it uses."
+  "consent_shared_with": "What it reads will be seen by that app and the AI service it uses.",
+  "connected_apps_since_domain": "From {domain}, connected on {date}",
+  "connected_apps_more": "Show more apps",
+  "connected_apps_more_failed": "More apps could not be loaded. Try again."
 }

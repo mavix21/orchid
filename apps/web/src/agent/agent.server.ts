@@ -17,7 +17,8 @@ import {
   TurnGate,
   TurnMeter,
 } from "./agent-admission.server";
-import { bodyWithin } from "../server/bounded-body.server";
+import { bodyWithin } from "./http/bounded-body.server";
+import { answeredWith } from "./http/status-answer";
 import { roundLimit } from "./agent-spend.server";
 import { AgentToolkit, agentToolkitLayer } from "./agent-tools.server";
 import { SessionWallet } from "./session-wallet.server";
@@ -52,8 +53,6 @@ export const agentTurn = (history: Prompt.Prompt) =>
       }),
     ),
   );
-
-const answeredWith = (status: number) => new Response(null, { status });
 
 const sessionStatusOf = (failure: SessionFailure) =>
   Match.value(failure).pipe(

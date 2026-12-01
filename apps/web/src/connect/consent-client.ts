@@ -1,4 +1,7 @@
-import { type PasskeyChallenge, settledEntry } from "@workspace/wallet";
+import {
+  type PasskeyChallenge,
+  confirmPasskeyConsent,
+} from "@workspace/wallet";
 
 import { sealedDevice } from "@/wallet/client";
 
@@ -13,7 +16,7 @@ import {
 export const consentEffects = {
   challenge: consentChallenge,
   approve: (handle: ConsentHandle, issued: PasskeyChallenge) =>
-    settledEntry(sealedDevice, issued, (assertion) =>
+    confirmPasskeyConsent(sealedDevice, issued, (assertion) =>
       approveConsent(handle, assertion),
     ),
 };

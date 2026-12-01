@@ -1,8 +1,4 @@
-import {
-  type AuthenticationJSON,
-  type RegistrationJSON,
-  server,
-} from "@passwordless-id/webauthn";
+import { type RegistrationJSON, server } from "@passwordless-id/webauthn";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -11,24 +7,20 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
   type Approvals,
-  AssertionRefused,
   BackupEnrollment,
   BackupFound,
   ChallengeIssued,
-  type ChallengePurpose,
   ChallengeRefused,
   type EnrollStep,
   type EnrollmentChallengeStep,
   type HumanCheckToken,
-  NoBackup,
   type Opened,
   type OpeningPending,
-  PasskeyAssertion,
-  PasskeyChallenge,
+  type PasskeyAssertion,
+  type PasskeyChallenge,
   RegistrationRefused,
   SealedPhrase,
   SessionBegun,
-  ConsentVerified,
   WalletClaim,
 } from "../contract";
 import { Backups, type StoredBackup } from "./Backups.server";
@@ -36,26 +28,19 @@ import type { ChainUnreachable } from "./Chain.server";
 import { Directory, type StoreFailure } from "./Directory.server";
 import { Principal } from "./Principal.server";
 import { HumanCheck, type HumanCheckUnavailable } from "./HumanCheck.server";
+import {
+  clientChallenge,
+  passkeyAssertionFlow,
+} from "./passkey-assertion.server";
 import { openingFlow } from "./wallet-opening.server";
 import { WalletSettings } from "./settings.server";
 import { type Binding, unavailability } from "./username-standing.server";
-
-const ClientData = Schema.fromJsonString(
-  Schema.Struct({ challenge: Schema.String }),
-);
-
-const clientChallenge = (clientDataJSON: string) =>
-  Schema.decodeUnknownOption(Schema.StringFromBase64Url)(clientDataJSON).pipe(
-    Option.flatMap(Schema.decodeUnknownOption(ClientData)),
-    Option.flatMap((data) =>
-      Schema.decodeUnknownOption(PasskeyChallenge)(data.challenge),
-    ),
-  );
 
 const verifiableAlgorithm = Schema.Literals(["ES256", "RS256"]);
 
 export const backupFlow = Effect.gen(function* () {
   const { openWith } = yield* openingFlow;
+  const { assertedBackup } = yield* passkeyAssertionFlow;
   const backups = yield* Backups;
   const directory = yield* Directory;
   const humanCheck = yield* HumanCheck;
@@ -64,19 +49,6 @@ export const backupFlow = Effect.gen(function* () {
 
   const allowedOrigin = (origin: string) =>
     settings.passkeyOrigins.includes(origin);
-
-  const redeem = Effect.fn("Wallet.redeemChallenge")(function* (
-    clientDataJSON: string,
-    purpose: ChallengePurpose,
-  ) {
-    const challenge = clientChallenge(clientDataJSON);
-
-    if (Option.isNone(challenge)) return Option.none<PasskeyChallenge>();
-
-    return (yield* backups.consume(challenge.value, purpose))
-      ? challenge
-      : Option.none<PasskeyChallenge>();
-  });
 
   const verifyEnrollment = (
     enrollment: BackupEnrollment,
@@ -251,73 +223,19 @@ export const backupFlow = Effect.gen(function* () {
     });
   });
 
-  const assertedBackup = Effect.fn("Wallet.assertedBackup")(function* (
-    assertion: PasskeyAssertion,
-    purpose: ChallengePurpose,
-  ): Effect.fn.Return<
-    Result.Result<StoredBackup, ChallengeRefused | NoBackup | AssertionRefused>,
-    StoreFailure
-  > {
-    const challenge = yield* redeem(assertion.clientDataJSON, purpose);
-
-    if (Option.isNone(challenge)) return Result.fail(new ChallengeRefused());
-
-    const found = yield* backups.byCredential(assertion.id);
-
-    if (Option.isNone(found)) return Result.fail(new NoBackup());
-
-    const backup = found.value;
-
-    const authenticationJson: AuthenticationJSON = {
-      id: assertion.id,
-      rawId: assertion.id,
-      type: "public-key",
-      clientExtensionResults: {},
-      response: {
-        clientDataJSON: assertion.clientDataJSON,
-        authenticatorData: assertion.authenticatorData,
-        signature: assertion.signature,
-      },
-    };
-
-    const verified = yield* Effect.tryPromise(() =>
-      server.verifyAuthentication(
-        authenticationJson,
-        {
-          id: backup.credentialId,
-          publicKey: backup.publicKey,
-          algorithm: backup.algorithm,
-          transports: [],
-        },
-        {
-          challenge: challenge.value,
-          origin: allowedOrigin,
-          userVerified: true,
-          counter: backup.counter,
-        },
-      ),
-    ).pipe(Effect.option);
-
-    if (Option.isNone(verified)) return Result.fail(new AssertionRefused());
-
-    yield* backups.advance(backup.credentialId, verified.value.counter);
-
-    return Result.succeed(backup);
-  });
-
   const signedIn = Effect.fn("Wallet.signedIn")(function* (
     assertion: PasskeyAssertion,
     purpose: "restore" | "session",
   ) {
     const asserted = yield* assertedBackup(assertion, purpose);
 
-    yield* Result.match(asserted, {
-      onFailure: () => Effect.void,
-      onSuccess: (backup) =>
-        principal.grant(backup.profile.address, backup.credentialId),
+    return yield* Result.match(asserted, {
+      onFailure: (refusal) => Effect.succeed(Result.fail(refusal)),
+      onSuccess: ({ backup }) =>
+        principal
+          .grant(backup.profile.address, backup.credentialId)
+          .pipe(Effect.as(Result.succeed(backup))),
     });
-
-    return asserted;
   });
 
   const restore = Effect.fn("Wallet.restore")(function* (
@@ -344,21 +262,9 @@ export const backupFlow = Effect.gen(function* () {
     });
   });
 
-  const verifyConsent = Effect.fn("Wallet.verifyConsent")(function* (
-    assertion: PasskeyAssertion,
-  ) {
-    return Result.match(yield* assertedBackup(assertion, "consent"), {
-      onFailure: (refusal) => refusal,
-      onSuccess: (backup) =>
-        new ConsentVerified({ address: backup.profile.address }),
-    });
-  });
-
   return {
     restoreChallenge: () => backups.issue("restore"),
     sessionChallenge: () => backups.issue("session"),
-    consentChallenge: () => backups.issue("consent"),
-    verifyConsent,
     enrollmentChallenge,
     enroll,
     restore,

@@ -80,8 +80,6 @@ export * from "./failures";
 
 export * from "./backup";
 
-export * from "./consent";
-
 export * from "./unclaimed-funds";
 
 export * from "./human-check";

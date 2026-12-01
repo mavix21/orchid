@@ -36,6 +36,7 @@ import { Applied, Chain, type Sealed } from "../src/server/Chain.server";
 import { Deposits } from "../src/server/Deposits.server";
 import { Directory } from "../src/server/Directory.server";
 import type { PayoutPartner } from "../src/server/PayoutPartner.server";
+import { PasskeyConsent } from "../src/server/PasskeyConsent.server";
 import { RateLimits } from "../src/server/RateLimits.server";
 import type { WalletSettings } from "../src/server/settings.server";
 import { transfers } from "../src/server/tables.server";
@@ -287,6 +288,11 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
       Layer.provide(network.settings),
     );
 
+  const passkeyConsentLayer = PasskeyConsent.layer.pipe(
+    Layer.provide(network.settings),
+    Layer.provide(dbLayer),
+  );
+
   const walletTestLayer = Layer.mergeAll(walletForDb(dbLayer), stores, dbLayer);
 
   const walletWithChain = (
@@ -429,6 +435,7 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
     randomKey: network.randomKey,
     walletForDb,
     walletTestLayer,
+    passkeyConsentLayer,
     walletWithChain,
     approve,
     approveOpening,

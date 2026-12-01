@@ -7,15 +7,13 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import type { AccountAddress, ServerFailure } from "@workspace/wallet";
 import * as Match from "effect/Match";
 import { ReadToolkit, readToolkitLayer } from "./agent-tools.server";
-import { bodyWithin } from "../server/bounded-body.server";
+import { bodyWithin } from "./http/bounded-body.server";
+import { answeredWith } from "./http/status-answer";
+import { mcpPath } from "./mcp-path";
 import type { BindConnectedApp } from "./connected-app-wallet.server";
 import { SessionWallet } from "./session-wallet.server";
 
-export const mcpPath = "/api/mcp";
-
 export const mcpByteLimit = 65_536;
-
-export const answeredWith = (status: number) => new Response(null, { status });
 
 const bindingStatusOf = (failure: ServerFailure) =>
   Match.value(failure).pipe(

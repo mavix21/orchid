@@ -38,6 +38,11 @@ it.each([
     { kind: "server-route", target: "/api/agent" },
   ],
   [
+    "an OAuth discovery document",
+    `/.well-known/oauth-protected-resource/${address}`,
+    { kind: "server-route", target: "/.well-known/oauth-*" },
+  ],
+  [
     "a path no route serves",
     `/wp-login.php/${address}`,
     { kind: "document", target: "unknown" },

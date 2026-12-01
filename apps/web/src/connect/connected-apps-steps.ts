@@ -7,6 +7,13 @@ export const ConnectedAppId = Schema.String.check(
 
 export type ConnectedAppId = typeof ConnectedAppId.Type;
 
+export const ConnectedAppsCursor = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(2048),
+).pipe(Schema.brand("ConnectedAppsCursor"));
+
+export type ConnectedAppsCursor = typeof ConnectedAppsCursor.Type;
+
 export class ConnectedApp extends Schema.Class<ConnectedApp>("ConnectedApp")({
   id: ConnectedAppId,
   name: Schema.String,
@@ -14,9 +21,12 @@ export class ConnectedApp extends Schema.Class<ConnectedApp>("ConnectedApp")({
   connectedAt: Schema.Int,
 }) {}
 
-export class ConnectedAppList extends Schema.TaggedClass<ConnectedAppList>()(
-  "ConnectedAppList",
-  { apps: Schema.Array(ConnectedApp) },
+export class ConnectedAppPage extends Schema.TaggedClass<ConnectedAppPage>()(
+  "ConnectedAppPage",
+  {
+    apps: Schema.Array(ConnectedApp),
+    next: Schema.OptionFromNullOr(ConnectedAppsCursor),
+  },
 ) {}
 
 export class AppDisconnected extends Schema.TaggedClass<AppDisconnected>()(

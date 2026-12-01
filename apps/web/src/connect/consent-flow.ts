@@ -1,5 +1,11 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import type { AccountAddress, ConsentCheck } from "@workspace/wallet";
+import {
+  type AccountAddress,
+  ChallengeIssued,
+  type PasskeyChallenge,
+  type ServiceFailed,
+} from "@workspace/wallet";
+import type { ConsentCheck } from "@workspace/wallet/server";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -14,7 +20,9 @@ import {
   ConsentShown,
   ConsentUnavailable,
 } from "./consent-steps";
-import { authorizePath, walletReadScope } from "./consent-terms";
+import { authorizePath } from "./connect-paths";
+import type { ConsentRequests } from "./consent-requests.server";
+import { walletReadScope } from "./consent-terms";
 import { GrantedWallet } from "./granted-call";
 
 export class ConsentRefusal extends Data.TaggedError("ConsentRefusal")<{}> {}
@@ -34,7 +42,10 @@ export interface ConsentDesk {
   readonly ask: <A>(call: () => Promise<A>) => Effect.Effect<A, ConsentRefusal>;
   readonly origin: string;
   readonly browser: Request;
-  readonly ownerOf: (address: AccountAddress) => Effect.Effect<string>;
+  readonly requests: ConsentRequests["Service"];
+  readonly ownerOf: (
+    address: AccountAddress,
+  ) => Effect.Effect<string, ServiceFailed>;
   readonly passOn: (headers: Headers) => Effect.Effect<void>;
 }
 
@@ -59,6 +70,7 @@ export const openedConsent = (desk: ConsentDesk, search: string) =>
       consent.handle,
     ).pipe(Effect.orDie);
 
+    yield* desk.requests.open(handle);
     yield* desk.passOn(consent.headers);
 
     return new ConsentShown({
@@ -74,6 +86,19 @@ export const openedConsent = (desk: ConsentDesk, search: string) =>
     ),
   );
 
+export const challengedConsent = <E, R>(
+  desk: ConsentDesk,
+  handle: ConsentHandle,
+  issue: Effect.Effect<PasskeyChallenge, E, R>,
+) =>
+  Effect.gen(function* () {
+    const challenge = yield* issue;
+
+    return (yield* desk.requests.challenge(handle, challenge))
+      ? new ChallengeIssued({ challenge })
+      : new ConsentLapsed();
+  });
+
 export const approvedConsent = <E, R>(
   desk: ConsentDesk,
   handle: ConsentHandle,
@@ -83,6 +108,9 @@ export const approvedConsent = <E, R>(
     const check = yield* verified;
 
     if (!Predicate.isTagged(check, "ConsentVerified")) return check;
+
+    if (!(yield* desk.requests.approve(handle, check.challenge)))
+      return new ConsentLapsed();
 
     const consent = yield* desk.ask(() =>
       desk.oauth.approveConsent(desk.browser, handle, {
@@ -119,14 +147,18 @@ export const approvedConsent = <E, R>(
   );
 
 export const deniedConsent = (desk: ConsentDesk, handle: ConsentHandle) =>
-  desk
-    .ask(() => desk.oauth.denyConsent(desk.browser, handle))
-    .pipe(
-      Effect.tap((decline) => desk.passOn(decline.headers)),
-      Effect.map(
-        (decline) => new ConsentDeclined({ redirectTo: decline.redirectTo }),
-      ),
-      Effect.catchTag("ConsentRefusal", () =>
-        Effect.succeed(new ConsentLapsed()),
-      ),
+  Effect.gen(function* () {
+    if (!(yield* desk.requests.deny(handle))) return new ConsentLapsed();
+
+    const decline = yield* desk.ask(() =>
+      desk.oauth.denyConsent(desk.browser, handle),
     );
+
+    yield* desk.passOn(decline.headers);
+
+    return new ConsentDeclined({ redirectTo: decline.redirectTo });
+  }).pipe(
+    Effect.catchTag("ConsentRefusal", () =>
+      Effect.succeed(new ConsentLapsed()),
+    ),
+  );

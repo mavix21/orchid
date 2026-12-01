@@ -1,3 +1,6 @@
+import * as Option from "effect/Option";
+
+import { connectTargetOf } from "../connect/connect-paths";
 import type { FileRouteTypes } from "../routeTree.gen";
 
 type FetchKind = "document" | "server-fn" | "server-route";
@@ -52,6 +55,11 @@ export const fetchInvocation = (
       target: serverFnIds.has(serverFnId) ? serverFnId : unknownTarget,
     };
   }
+
+  const connectTarget = connectTargetOf(url.pathname);
+
+  if (Option.isSome(connectTarget))
+    return { kind: "server-route", target: connectTarget.value };
 
   const requested = pathSegments(url.pathname);
 

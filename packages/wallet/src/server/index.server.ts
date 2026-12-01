@@ -21,6 +21,12 @@ export {
   type SessionGrant,
 } from "./Principal.server";
 
+export {
+  type ConsentCheck,
+  ConsentVerified,
+  PasskeyConsent,
+} from "./PasskeyConsent.server";
+
 export { type AgentWallet, AgentWallets } from "./AgentWallets.server";
 
 export {

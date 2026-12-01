@@ -24,5 +24,8 @@
   "consent_requested_by": "Lo pide {domain}.",
   "consent_named": "Se presenta como «{client}».",
   "consent_started_here": "Continúa solo si acabas de pedir esta conexión tú mismo desde esa app.",
-  "consent_shared_with": "Lo que lea lo verán esa app y el servicio de IA que use."
+  "consent_shared_with": "Lo que lea lo verán esa app y el servicio de IA que use.",
+  "connected_apps_since_domain": "De {domain}, conectada el {date}",
+  "connected_apps_more": "Ver más apps",
+  "connected_apps_more_failed": "No se pudieron cargar más apps. Inténtalo de nuevo."
 }

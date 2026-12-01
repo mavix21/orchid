@@ -2,8 +2,10 @@ import type {
   AuthRequest,
   CompleteAuthorizationOptions,
 } from "@cloudflare/workers-oauth-provider";
-import { AssertionRefused, ConsentVerified } from "@workspace/wallet";
+import { AssertionRefused, PasskeyChallenge } from "@workspace/wallet";
+import { ConsentVerified } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vitest";
@@ -12,16 +14,21 @@ import {
   type ConsentDesk,
   ConsentRefusal,
   approvedConsent,
+  challengedConsent,
   openedConsent,
 } from "../src/connect/consent-flow";
+import { ConnectedAppOwners } from "../src/connect/connected-app-owners.server";
+import { ConsentRequests } from "../src/connect/consent-requests.server";
 import {
   ConsentApproved,
   ConsentHandle,
+  ConsentLapsed,
   ConsentShown,
   ConsentUnavailable,
 } from "../src/connect/consent-steps";
 import { grantedCallOf, readsWallet } from "../src/connect/granted-call";
 import { holderAddress } from "./agent-fixtures";
+import { dbLayer } from "./test-database";
 
 const origin = "https://orchid.example";
 
@@ -37,7 +44,27 @@ const asked: AuthRequest = {
   codeChallengeMethod: "S256",
 };
 
-const deskWith = (request: AuthRequest) => {
+const openRequests: ConsentRequests["Service"] = {
+  open: () => Effect.void,
+  challenge: () => Effect.succeed(true),
+  approve: () => Effect.succeed(true),
+  deny: () => Effect.succeed(true),
+};
+
+const passkeyChallenge = () =>
+  Schema.decodeSync(PasskeyChallenge)(
+    Schema.encodeSync(Schema.Uint8ArrayFromBase64Url)(
+      crypto.getRandomValues(new Uint8Array(32)),
+    ),
+  );
+
+const verified = (challenge: PasskeyChallenge) =>
+  Effect.succeed(new ConsentVerified({ address: holderAddress, challenge }));
+
+const deskWith = (
+  request: AuthRequest,
+  requests: ConsentRequests["Service"] = openRequests,
+) => {
   const completeAuthorization = vi.fn(
     async (_options: CompleteAuthorizationOptions) => ({
       redirectTo: "http://localhost:53124/callback?code=abc",
@@ -71,6 +98,7 @@ const deskWith = (request: AuthRequest) => {
       Effect.tryPromise({ try: call, catch: () => new ConsentRefusal() }),
     origin,
     browser: new Request(`${origin}/_serverFn`),
+    requests,
     ownerOf: () => Effect.succeed("opaque-owner"),
     passOn: () => Effect.void,
   };
@@ -136,11 +164,7 @@ it("grants read access to the verified wallet under an opaque owner", async () =
   const { desk, completeAuthorization } = deskWith(asked);
 
   const step = await Effect.runPromise(
-    approvedConsent(
-      desk,
-      handle,
-      Effect.succeed(new ConsentVerified({ address: holderAddress })),
-    ),
+    approvedConsent(desk, handle, verified(passkeyChallenge())),
   );
 
   expect(step).toEqual(
@@ -153,6 +177,85 @@ it("grants read access to the verified wallet under an opaque owner", async () =
     scope: ["wallet:read"],
     props: { address: holderAddress },
   });
+});
+
+const storedIn = <A, E>(
+  program: Effect.Effect<A, E, ConsentRequests | ConnectedAppOwners>,
+) =>
+  Effect.runPromise(
+    program.pipe(
+      Effect.provide(
+        Layer.mergeAll(ConsentRequests.layer, ConnectedAppOwners.layer).pipe(
+          Layer.provide(dbLayer),
+        ),
+      ),
+    ),
+  );
+
+const shownHandle = () => Schema.decodeSync(ConsentHandle)(crypto.randomUUID());
+
+it("authorizes a request once when two verified approvals race", async () => {
+  const shown = shownHandle();
+  const challenge = passkeyChallenge();
+
+  const steps = await storedIn(
+    Effect.gen(function* () {
+      const requests = yield* ConsentRequests;
+      const { desk } = deskWith(asked, requests);
+
+      yield* requests.open(shown);
+      yield* challengedConsent(desk, shown, Effect.succeed(challenge));
+
+      const approving = approvedConsent(desk, shown, verified(challenge));
+
+      return yield* Effect.all([approving, approving], {
+        concurrency: "unbounded",
+      });
+    }),
+  );
+
+  expect(steps.map(({ _tag }) => _tag).sort()).toEqual([
+    "ConsentApproved",
+    "ConsentLapsed",
+  ]);
+});
+
+it("refuses a passkey confirmed for another request", async () => {
+  const shown = shownHandle();
+  const other = shownHandle();
+  const challenge = passkeyChallenge();
+
+  const step = await storedIn(
+    Effect.gen(function* () {
+      const requests = yield* ConsentRequests;
+      const { desk } = deskWith(asked, requests);
+
+      yield* Effect.forEach([shown, other], requests.open);
+      yield* challengedConsent(desk, other, Effect.succeed(challenge));
+      yield* challengedConsent(desk, shown, Effect.succeed(passkeyChallenge()));
+
+      return yield* approvedConsent(desk, shown, verified(challenge));
+    }),
+  );
+
+  expect(step).toEqual(new ConsentLapsed());
+});
+
+it("files every grant of a wallet under one owner, whichever is authorized first", async () => {
+  const { assigned, found } = await storedIn(
+    Effect.gen(function* () {
+      const owners = yield* ConnectedAppOwners;
+
+      const assigned = yield* Effect.all(
+        [owners.assign(holderAddress), owners.assign(holderAddress)],
+        { concurrency: "unbounded" },
+      );
+
+      return { assigned, found: yield* owners.find(holderAddress) };
+    }),
+  );
+
+  expect(assigned.map(Option.some)).toEqual([found, found]);
 });
 
 it.each<{ name: string; context: object; reads: Option.Option<boolean> }>([
