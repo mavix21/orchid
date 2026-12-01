@@ -40,7 +40,12 @@ import { Principal, Wallet } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { answerWallet, publicly, speakingFor } from "../server/wallet.server";
+import {
+  answerSession,
+  answerWallet,
+  publicly,
+  speakingFor,
+} from "../server/wallet.server";
 import { accepted, reach } from "./reach";
 import { takeHumanCheck } from "./human-check";
 import { walletHintCookie } from "./wallet-cookie";
@@ -133,7 +138,7 @@ const BeginSessionCall = Schema.Struct({ assertion: PasskeyAssertion });
 const renderedWalletFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof RenderedWalletCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(RenderedWalletCall, data, RenderedWalletAnswer, () =>
+    answerSession(RenderedWalletCall, data, RenderedWalletAnswer, () =>
       Principal.use((principal) => principal.sessionAddress).pipe(
         Effect.map((session) =>
           Option.filter(deviceHint(), ({ address }) =>

@@ -14,6 +14,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { deferred } from "@/components/deferred";
+import { homeReads } from "@/requests/payment-requests.functions";
 import {
   formattingTimeZone,
   viewerNow,
@@ -35,8 +36,6 @@ import {
   activityOnDevice,
   isActivity,
   overviewOnDevice,
-  prefetchActivity,
-  prefetchOverview,
 } from "@/wallet/session-reads";
 import { shownOverview } from "@/wallet/shown-overview";
 
@@ -137,14 +136,11 @@ const readOnDevice = async () => {
 
 const prefetchForSession = sessionWallet.pipe(
   Effect.flatMap(({ address, backup }) =>
-    Effect.all(
-      {
-        address: Effect.succeed(address),
-        backup: Effect.succeed(backup),
-        overview: prefetchOverview(address),
-        activity: prefetchActivity(address),
-      },
-      { concurrency: "unbounded" },
+    homeReads(address).pipe(
+      Effect.catch((failure) =>
+        Effect.succeed({ overview: failure, activity: failure }),
+      ),
+      Effect.map((reads) => ({ address, backup, ...reads })),
     ),
   ),
   Effect.option,
