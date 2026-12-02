@@ -326,16 +326,16 @@ it.effect.each([
     expected: new YieldRouteIncomplete({ check: "stellar_bridge" }),
   },
   {
-    name: "the Base bridge trusts another Stellar messenger",
+    name: "the Stellar bridge points at another transmitter",
     services: {
       ...healthy,
-      base: replacing(
-        baseViews,
-        `${tokenMessenger}0x82a5e665${stellarDomainWord}`,
-        evmWord("1"),
+      stellar: replacing(
+        stellarViews,
+        "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ.get_message_transmitter",
+        "AAAAEgAAAAHab57geGyBI0TYKBfvGbZItK8SD4vRC/ZY5rmerP8kuA==",
       ),
     },
-    expected: new YieldRouteMismatched({ check: "base_bridge" }),
+    expected: new YieldRouteMismatched({ check: "stellar_bridge" }),
   },
   {
     name: "the vault holds another asset",
