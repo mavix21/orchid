@@ -104,6 +104,8 @@ type CodeAnswer =
 
 const deployedCode: CodeAnswer = { result: "0x6080" };
 
+const implementationAddress = "0x1111111111111111111111111111111111111111";
+
 const standardQuotes =
   '[{"finalityThreshold":1000,"minimumFee":1.3},{"finalityThreshold":2000,"minimumFee":0}]';
 
@@ -145,7 +147,11 @@ const BaseBatch = Schema.fromJsonString(
   Schema.Array(
     Schema.Union([
       Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_chainId") }),
-      Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_getCode") }),
+      Schema.Struct({
+        id: Schema.Int,
+        method: Schema.Literal("eth_getCode"),
+        params: Schema.Tuple([Schema.String, Schema.String]),
+      }),
       Schema.Struct({
         id: Schema.Int,
         method: Schema.Literal("eth_call"),
@@ -204,7 +210,13 @@ const baseAnswer = (
 ) => {
   if (query.method === "eth_chainId") return { result: "0x14a34" };
 
-  if (query.method === "eth_getCode") return services.implementationCode;
+  if (query.method === "eth_getCode") {
+    const [address] = query.params;
+
+    return address === implementationAddress
+      ? services.implementationCode
+      : { result: "0x" };
+  }
 
   const [{ to, data }] = query.params;
   const call = `${to.toLowerCase()}${data}`;
@@ -282,9 +294,7 @@ const delegating: NetworkProfile = {
     ...testnet.yieldRoute,
     base: {
       ...testnet.yieldRoute.base,
-      delegationImplementation: Option.some(
-        "0x1111111111111111111111111111111111111111",
-      ),
+      delegationImplementation: Option.some(implementationAddress),
     },
   },
 };
