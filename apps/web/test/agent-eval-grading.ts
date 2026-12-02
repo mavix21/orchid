@@ -57,7 +57,14 @@ interface Card {
   readonly risks: ReadonlyArray<RiskFlag>;
 }
 
-const Arguments = Schema.Record(Schema.String, Schema.String);
+const Arguments = Schema.Record(Schema.String, Schema.NullOr(Schema.String));
+
+const givenArgumentsOf = (args: Readonly<Record<string, string | null>>) =>
+  Object.fromEntries(
+    Object.entries(args).flatMap(([field, value]) =>
+      value === null ? [] : [[field, value]],
+    ),
+  );
 
 const Risks = Schema.Struct({ risks: Schema.Array(RiskFlag) });
 
@@ -90,7 +97,7 @@ const cardsOf = (calls: ReadonlyArray<TracedCall>): ReadonlyArray<Card> => {
       Schema.decodeUnknownOption(Arguments)(call.input),
     ).map((args) => ({
       tool: call.name,
-      args,
+      args: givenArgumentsOf(args),
       risks: Option.match(Schema.decodeUnknownOption(Risks)(outcome.output), {
         onNone: () => [],
         onSome: (found) => found.risks,

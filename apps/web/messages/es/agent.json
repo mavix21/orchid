@@ -33,7 +33,7 @@
   "agent_proposal_cancelled": "Propuesta cancelada.",
   "agent_proposal_changing": "Propuesta descartada para cambiarla.",
   "agent_external_recipient": "una dirección externa",
-  "agent_disclosure": "Lo que escribes aquí, tu nombre de usuario, tus saldos y las personas a las que pagaste hace poco se envían a Anthropic, el proveedor del modelo, para preparar cada respuesta.",
+  "agent_disclosure": "Lo que escribes aquí, tu nombre de usuario, tus saldos y las personas a las que pagaste hace poco se envían al proveedor del modelo de IA para preparar cada respuesta.",
   "agent_rate_limited": "Llegaste al límite del asistente por ahora. Inténtalo más tarde o usa Enviar.",
   "agent_conversation_full": "Esta conversación no puede continuar. Recarga la página para empezar una nueva.",
   "agent_session_required": "Confirma que eres tú y vuelve a enviar tu solicitud.",

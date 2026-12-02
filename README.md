@@ -119,6 +119,12 @@ Setup installs dependencies, starts the local Postgres container `orchid-postgre
 
 Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. A testnet reset wipes these accounts; rerun setup to fund and open them again.
 
+### Payments assistant
+
+The assistant runs on Vercel AI Gateway:
+
+- `AI_GATEWAY_API_KEY` in `apps/web/.dev.vars` is a required Worker secret. It runs `openai/gpt-5-mini` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), or the `provider/model` slug set in `AI_GATEWAY_MODEL`.
+
 ### Browser tests
 
 With Docker installed:
