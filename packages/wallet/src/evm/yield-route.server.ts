@@ -241,10 +241,10 @@ export const verifyBaseRoute = Effect.fn("YieldRoute.verifyBaseRoute")(
 
     yield* positive(yield* rpc.answered(followUp, 0, "vault_previews"));
 
-    const implementation = Option.isSome(base.delegationImplementation)
-      ? yield* rpc.answered(followUp, 1, "delegation_implementation")
-      : "0x";
+    const implemented = followUp.some(
+      (reply) => reply.id === 1 && "result" in reply && reply.result !== "0x",
+    );
 
-    return implementation === "0x" ? "unavailable" : "available";
+    return implemented ? "available" : "unavailable";
   },
 );

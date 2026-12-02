@@ -11,7 +11,6 @@ export const YieldRouteCheck = Schema.Literals([
   "vault_asset",
   "vault_previews",
   "route_quote",
-  "delegation_implementation",
 ]);
 
 export type YieldRouteCheck = typeof YieldRouteCheck.Type;

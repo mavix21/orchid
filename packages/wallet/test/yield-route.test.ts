@@ -93,9 +93,14 @@ const baseViews = new Map([
     evmWord(usdc.slice(2)),
   ],
   [`${vault}0x38d52e0f`, evmWord(usdc.slice(2))],
-  [`${vault}0xef8b30f7${"5f5e100".padStart(64, "0")}`, evmWord("25fd")],
   [`${vault}0x4cdad506${"25fd".padStart(64, "0")}`, evmWord("5f5da1f")],
 ]);
+
+const previewDepositCall = `${vault}0xef8b30f7`;
+
+const deployedImplementation = "0x1111111111111111111111111111111111111111";
+const emptyImplementation = "0x2222222222222222222222222222222222222222";
+const refusedImplementation = "0x3333333333333333333333333333333333333333";
 
 const standardQuotes =
   '[{"finalityThreshold":1000,"minimumFee":1.3},{"finalityThreshold":2000,"minimumFee":0}]';
@@ -136,7 +141,11 @@ const BaseBatch = Schema.fromJsonString(
   Schema.Array(
     Schema.Union([
       Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_chainId") }),
-      Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_getCode") }),
+      Schema.Struct({
+        id: Schema.Int,
+        method: Schema.Literal("eth_getCode"),
+        params: Schema.Tuple([Schema.String, Schema.String]),
+      }),
       Schema.Struct({
         id: Schema.Int,
         method: Schema.Literal("eth_call"),
@@ -189,17 +198,30 @@ const stellarReply = (services: Services, request: string) => {
   );
 };
 
-const baseResult = (
+const baseAnswer = (
   services: Services,
   query: (typeof BaseBatch.Type)[number],
 ) => {
-  if (query.method === "eth_chainId") return "0x14a34";
+  if (query.method === "eth_chainId") return { result: "0x14a34" };
 
-  if (query.method === "eth_getCode") return "0x6080";
+  if (query.method === "eth_getCode") {
+    const [address] = query.params;
+
+    if (address === refusedImplementation) return { error: { code: -32007 } };
+
+    return { result: address === deployedImplementation ? "0x6080" : "0x" };
+  }
 
   const [{ to, data }] = query.params;
+  const call = `${to.toLowerCase()}${data}`;
 
-  return services.base.get(`${to.toLowerCase()}${data}`) ?? "0x";
+  if (
+    call.startsWith(previewDepositCall) &&
+    BigInt(`0x${call.slice(previewDepositCall.length)}`) > 0n
+  )
+    return { result: evmWord("25fd") };
+
+  return { result: services.base.get(call) ?? "0x" };
 };
 
 const baseReply = (services: Services, request: string) =>
@@ -207,7 +229,7 @@ const baseReply = (services: Services, request: string) =>
     Schema.decodeSync(BaseBatch)(request).map((query) => ({
       jsonrpc: "2.0",
       id: query.id,
-      result: baseResult(services, query),
+      ...baseAnswer(services, query),
     })),
   );
 
@@ -283,8 +305,18 @@ const delegationCases: ReadonlyArray<{
   },
   {
     name: "one is configured and deployed",
-    profile: delegatingTo("0x1111111111111111111111111111111111111111"),
+    profile: delegatingTo(deployedImplementation),
     delegationImplementation: "available",
+  },
+  {
+    name: "the configured one has no code",
+    profile: delegatingTo(emptyImplementation),
+    delegationImplementation: "unavailable",
+  },
+  {
+    name: "the configured one cannot be looked up",
+    profile: delegatingTo(refusedImplementation),
+    delegationImplementation: "unavailable",
   },
 ];
 
