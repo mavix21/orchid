@@ -98,9 +98,11 @@ const baseViews = new Map([
 
 const previewDepositCall = `${vault}0xef8b30f7`;
 
-const deployedImplementation = "0x1111111111111111111111111111111111111111";
-const emptyImplementation = "0x2222222222222222222222222222222222222222";
-const refusedImplementation = "0x3333333333333333333333333333333333333333";
+type CodeAnswer =
+  | { readonly result: string | null }
+  | { readonly error: { readonly code: number } };
+
+const deployedCode: CodeAnswer = { result: "0x6080" };
 
 const standardQuotes =
   '[{"finalityThreshold":1000,"minimumFee":1.3},{"finalityThreshold":2000,"minimumFee":0}]';
@@ -111,6 +113,7 @@ interface Services {
   readonly stellar: ReadonlyMap<string, string>;
   readonly base: ReadonlyMap<string, string>;
   readonly baseStatus: number;
+  readonly implementationCode: CodeAnswer;
   readonly quotes: string;
 }
 
@@ -120,6 +123,7 @@ const healthy: Services = {
   stellar: stellarViews,
   base: baseViews,
   baseStatus: 200,
+  implementationCode: deployedCode,
   quotes: standardQuotes,
 };
 
@@ -141,11 +145,7 @@ const BaseBatch = Schema.fromJsonString(
   Schema.Array(
     Schema.Union([
       Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_chainId") }),
-      Schema.Struct({
-        id: Schema.Int,
-        method: Schema.Literal("eth_getCode"),
-        params: Schema.Tuple([Schema.String, Schema.String]),
-      }),
+      Schema.Struct({ id: Schema.Int, method: Schema.Literal("eth_getCode") }),
       Schema.Struct({
         id: Schema.Int,
         method: Schema.Literal("eth_call"),
@@ -204,13 +204,7 @@ const baseAnswer = (
 ) => {
   if (query.method === "eth_chainId") return { result: "0x14a34" };
 
-  if (query.method === "eth_getCode") {
-    const [address] = query.params;
-
-    if (address === refusedImplementation) return { error: { code: -32007 } };
-
-    return { result: address === deployedImplementation ? "0x6080" : "0x" };
-  }
+  if (query.method === "eth_getCode") return services.implementationCode;
 
   const [{ to, data }] = query.params;
   const call = `${to.toLowerCase()}${data}`;
@@ -282,51 +276,73 @@ const availability = (
 
 const { testnet, mainnet } = networkProfiles;
 
-const delegatingTo = (implementation: string): NetworkProfile => ({
+const delegating: NetworkProfile = {
   ...testnet,
   yieldRoute: {
     ...testnet.yieldRoute,
     base: {
       ...testnet.yieldRoute.base,
-      delegationImplementation: Option.some(implementation),
+      delegationImplementation: Option.some(
+        "0x1111111111111111111111111111111111111111",
+      ),
     },
   },
-});
+};
 
 const delegationCases: ReadonlyArray<{
   readonly name: string;
   readonly profile: NetworkProfile;
+  readonly implementationCode: CodeAnswer;
   readonly delegationImplementation: YieldRouteVerified["delegationImplementation"];
 }> = [
   {
     name: "none is configured",
     profile: testnet,
+    implementationCode: deployedCode,
     delegationImplementation: "unavailable",
   },
   {
-    name: "one is configured and deployed",
-    profile: delegatingTo(deployedImplementation),
+    name: "the configured one is deployed",
+    profile: delegating,
+    implementationCode: deployedCode,
     delegationImplementation: "available",
   },
   {
     name: "the configured one has no code",
-    profile: delegatingTo(emptyImplementation),
+    profile: delegating,
+    implementationCode: { result: "0x" },
     delegationImplementation: "unavailable",
   },
   {
-    name: "the configured one cannot be looked up",
-    profile: delegatingTo(refusedImplementation),
+    name: "its lookup answers less than a byte of code",
+    profile: delegating,
+    implementationCode: { result: "0x0" },
+    delegationImplementation: "unavailable",
+  },
+  {
+    name: "its lookup answers nothing readable",
+    profile: delegating,
+    implementationCode: { result: null },
+    delegationImplementation: "unavailable",
+  },
+  {
+    name: "its lookup is refused",
+    profile: delegating,
+    implementationCode: { error: { code: -32007 } },
     delegationImplementation: "unavailable",
   },
 ];
 
 it.effect.each(delegationCases)(
   "verifies the testnet route and reports the delegation implementation when $name",
-  ({ profile, delegationImplementation }) =>
+  ({ profile, implementationCode, delegationImplementation }) =>
     Effect.gen(function* () {
-      expect(yield* availability(profile, answering(healthy))).toEqual(
-        new YieldRouteVerified({ delegationImplementation }),
-      );
+      expect(
+        yield* availability(
+          profile,
+          answering({ ...healthy, implementationCode }),
+        ),
+      ).toEqual(new YieldRouteVerified({ delegationImplementation }));
     }),
 );
 

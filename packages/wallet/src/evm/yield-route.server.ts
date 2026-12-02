@@ -25,9 +25,12 @@ const previewedAssets = 100_000_000n;
 
 const HexData = Schema.String.check(Schema.isPattern(/^0x[0-9a-fA-F]*$/u));
 
+const deployedCode = /^0x(?:[0-9a-f]{2})+$/iu;
+
 const Reply = Schema.Union([
   Schema.Struct({ id: Schema.Int, result: HexData }),
   Schema.Struct({ id: Schema.Int, error: Schema.Struct({ code: Schema.Int }) }),
+  Schema.Struct({ id: Schema.Int }),
 ]);
 
 const BatchReply = Schema.fromJsonString(Schema.Array(Reply));
@@ -110,13 +113,14 @@ const baseRpc = (
   ): Effect.Effect<string, YieldRouteFault> => {
     const reply = replies.find((candidate) => candidate.id === id);
 
-    if (reply === undefined) return unreachable("Missing batch reply");
+    if (reply !== undefined && "result" in reply)
+      return Effect.succeed(reply.result.toLowerCase());
 
-    if ("result" in reply) return Effect.succeed(reply.result.toLowerCase());
-
-    return reply.error.code === executionReverted
+    return reply !== undefined &&
+      "error" in reply &&
+      reply.error.code === executionReverted
       ? Effect.fail(new YieldRouteIncomplete({ check }))
-      : unreachable(reply.error);
+      : unreachable(reply ?? "Missing batch reply");
   };
 
   return { send, answered };
@@ -242,7 +246,8 @@ export const verifyBaseRoute = Effect.fn("YieldRoute.verifyBaseRoute")(
     yield* positive(yield* rpc.answered(followUp, 0, "vault_previews"));
 
     const implemented = followUp.some(
-      (reply) => reply.id === 1 && "result" in reply && reply.result !== "0x",
+      (reply) =>
+        reply.id === 1 && "result" in reply && deployedCode.test(reply.result),
     );
 
     return implemented ? "available" : "unavailable";
