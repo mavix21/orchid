@@ -23,6 +23,7 @@ const routeKinds = {
   "/activity": "document",
   "/assistant": "document",
   "/home": "document",
+  "/savings": "document",
   "/settings": "document",
   "/send/$asset": "document",
   "/send": "document",

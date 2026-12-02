@@ -6,7 +6,11 @@ import {
   setCookie,
 } from "@tanstack/react-start/server";
 import { databaseLayer } from "@workspace/db";
-import { type AccountAddress, ServerFailure } from "@workspace/wallet";
+import {
+  type AccountAddress,
+  ServerFailure,
+  SessionRequired,
+} from "@workspace/wallet";
 import {
   ClientAddress,
   PaymentRequests,
@@ -17,7 +21,9 @@ import {
   type SessionGrant,
   Wallet,
   WalletSettings,
+  YieldRoute,
   concealFailure,
+  networkProfile,
 } from "@workspace/wallet/server";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -35,7 +41,7 @@ import { workQueueLayer } from "./work-queue.server";
 
 export const walletSettingsLayer = Layer.suspend(() =>
   Layer.succeed(WalletSettings, {
-    rpcUrl: env.STELLAR_RPC_URL,
+    rpcUrl: Option.getOrThrow(networkProfile.stellar.rpcUrl),
     reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
     feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
     passkeyOrigins: servedOrigins(),
@@ -100,6 +106,13 @@ const requestRequestPaymentsLayer = Layer.suspend(() =>
     Layer.provide(databaseLayer(env.HYPERDRIVE)),
     Layer.provide(workQueueLayer(env.WALLET_WORK)),
     Layer.provide(requestRateLimitsLayer),
+    Layer.provide(FetchHttpClient.layer),
+  ),
+);
+
+const requestYieldRouteLayer = Layer.suspend(() =>
+  YieldRoute.layer.pipe(
+    Layer.provide(walletSettingsLayer),
     Layer.provide(FetchHttpClient.layer),
   ),
 );
@@ -205,12 +218,26 @@ export const answerPaymentRequests = answeringWith(requestPaymentRequestsLayer);
 
 export const answerRequestPayments = answeringWith(requestRequestPaymentsLayer);
 
+export const answerYieldRoute = answeringWith(
+  Layer.merge(requestYieldRouteLayer, requestPrincipalLayer),
+);
+
 export const speakingFor = <A, E, R>(
   address: AccountAddress,
   program: Effect.Effect<A, E, R>,
 ) =>
   Principal.use((principal) => principal.speaksFor(address)).pipe(
     Effect.andThen(program),
+  );
+
+export const speakingForSession = <A, E, R>(program: Effect.Effect<A, E, R>) =>
+  Principal.use((principal) => principal.sessionAddress).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.fail(new SessionRequired()),
+        onSome: (address) => speakingFor(address, program),
+      }),
+    ),
   );
 
 export const settled = <A, E, R>(read: Effect.Effect<A, E, R>) =>

@@ -77,5 +77,15 @@
   "deposit_copy_failed": "No pudimos copiar. Mantén presionada la dirección.",
   "deposit_qr_label": "Código QR de tu dirección",
   "deposit_address_title": "Tu dirección en Stellar",
-  "deposit_usdc_only": "Envía solo USDC por la red Stellar. Lo que llegue por otra red se pierde."
+  "deposit_usdc_only": "Envía solo USDC por la red Stellar. Lo que llegue por otra red se pierde.",
+  "savings_title": "Ahorro",
+  "savings_entry": "Mira si el ahorro está disponible",
+  "savings_checking": "Revisando el ahorro",
+  "savings_test_vault_title": "La bóveda de prueba está disponible",
+  "savings_activation_pending": "Todavía no puedes activar el ahorro.",
+  "savings_unavailable_title": "El ahorro no está disponible",
+  "savings_unverified": "No pudimos verificar la bóveda, así que el ahorro sigue desactivado.",
+  "savings_closed": "El ahorro todavía no está abierto.",
+  "savings_check_failed": "No pudimos revisar el ahorro",
+  "savings_check_later": "Inténtalo de nuevo en unos minutos."
 }

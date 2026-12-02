@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { PiggyBankIcon } from "lucide-react";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
   type ActivityOutcome,
@@ -17,6 +18,7 @@ import * as Option from "effect/Option";
 import { RecentActivity } from "@/activity/recent-activity";
 import { BalanceHeader } from "@/components/balance-header";
 import { HomeSkeleton } from "@/components/home-skeleton";
+import { OptionRow } from "@/components/option-row";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
 import {
   type DeviceHome,
@@ -126,6 +128,12 @@ function Home({
         {Option.isSome(backup) && backup.value !== "stored" ? (
           <BackupNotice />
         ) : null}
+        <OptionRow
+          title={m.savings_title()}
+          description={m.savings_entry()}
+          media={<PiggyBankIcon absoluteStrokeWidth />}
+          render={<Link to="/savings" data-testid="open-savings" />}
+        />
         <RecentActivity activity={activity} />
       </main>
     </Screen>

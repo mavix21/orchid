@@ -77,5 +77,15 @@
   "deposit_copy_failed": "We couldn't copy it. Press and hold the address.",
   "deposit_qr_label": "QR code of your address",
   "deposit_address_title": "Your Stellar address",
-  "deposit_usdc_only": "Send only USDC over the Stellar network. Anything sent over another network is lost."
+  "deposit_usdc_only": "Send only USDC over the Stellar network. Anything sent over another network is lost.",
+  "savings_title": "Savings",
+  "savings_entry": "See whether savings is available",
+  "savings_checking": "Checking savings",
+  "savings_test_vault_title": "The test vault is available",
+  "savings_activation_pending": "You can't turn savings on yet.",
+  "savings_unavailable_title": "Savings isn't available",
+  "savings_unverified": "We couldn't verify the vault, so savings stays off.",
+  "savings_closed": "Savings isn't open yet.",
+  "savings_check_failed": "We couldn't check savings",
+  "savings_check_later": "Try again in a few minutes."
 }

@@ -61,7 +61,7 @@
   "common_recipient_no_trustline": "That account doesn't accept {asset} yet",
   "common_recipient_not_authorized": "The {asset} issuer doesn't authorize that account",
   "common_recipient_no_capacity": "That account can't receive that much {asset} right now",
-  "common_network_evm": "an EVM network (such as Base or Ethereum)",
+  "common_network_evm": "an EVM network (such as Ethereum)",
   "common_view_activity": "See it in Activity",
   "common_join_invitation": "Open your own Orchid account to hold dollars and send them with a link.",
   "nav_home": "Home",
