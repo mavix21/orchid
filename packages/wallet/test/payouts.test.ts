@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { expect, it, layer } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,9 +20,12 @@ import {
   PeruvianMobile,
   PixAccount,
   PixKey,
+  PositiveAmount,
   YapeAccount,
+  baseAsset,
 } from "../src/contract";
 import { Applied } from "../src/server/Chain.server";
+import { PayoutPartner } from "../src/server/PayoutPartner.server";
 import { assertTagged } from "./tagged";
 import {
   accountState,
@@ -204,4 +207,26 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         }),
     );
   },
+);
+
+it.effect("the simulated partner quotes no payout off testnet", () =>
+  Effect.gen(function* () {
+    const partner = yield* PayoutPartner;
+
+    expect(
+      yield* partner.quote(
+        baseAsset,
+        Schema.decodeSync(PositiveAmount)("10000000"),
+        "PEN",
+      ),
+    ).toEqual(Option.none());
+  }).pipe(
+    Effect.provide(
+      PayoutPartner.depositingTo(
+        partnerAddress,
+        payoutCompletesAfter,
+        "mainnet",
+      ),
+    ),
+  ),
 );

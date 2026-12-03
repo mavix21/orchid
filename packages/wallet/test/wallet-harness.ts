@@ -43,6 +43,7 @@ const scenarios = walletScenarios({
   payoutPartner: PayoutPartner.depositingTo(
     partnerAddress,
     payoutCompletesAfter,
+    "testnet",
   ),
   settleHash: settleDraft,
   settleTransfer: (_order, sealed) => settleDraft(sealed.hash),

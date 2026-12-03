@@ -19,6 +19,8 @@ import {
   precisionOf,
   sameAsset,
 } from "../contract";
+import type { NetworkSetting } from "../contract/network-profile";
+import { network } from "../stellar/network";
 import { sandboxPartnerKeypair } from "../stellar/sandbox-partner";
 import { WalletSettings } from "./settings.server";
 
@@ -45,10 +47,11 @@ export class PayoutPartner extends Context.Service<
   static readonly depositingTo = (
     depositAddress: AccountAddress,
     completesAfter: Duration.Input,
+    simulatedOn: NetworkSetting,
   ) =>
     Layer.succeed(
       PayoutPartner,
-      sandboxPartner(depositAddress, completesAfter),
+      sandboxPartner(depositAddress, completesAfter, simulatedOn),
     );
 
   static readonly sandbox = (completesAfter: Duration.Input) =>
@@ -63,6 +66,7 @@ export class PayoutPartner extends Context.Service<
             ).publicKey(),
           ),
           completesAfter,
+          network,
         );
       }),
     );
@@ -78,6 +82,7 @@ const sandboxMinorUnitsPerDollar: Record<LocalCurrency, bigint> = {
 const sandboxPartner = (
   depositAddress: AccountAddress,
   completesAfter: Duration.Input,
+  simulatedOn: NetworkSetting,
 ) =>
   PayoutPartner.of({
     depositAddress,
@@ -88,7 +93,10 @@ const sandboxPartner = (
             10n ** BigInt(precisionOf(asset).decimals),
         ).pipe(
           Option.filter(
-            (minorUnits) => sameAsset(asset, baseAsset) && minorUnits > 0n,
+            (minorUnits) =>
+              simulatedOn === "testnet" &&
+              sameAsset(asset, baseAsset) &&
+              minorUnits > 0n,
           ),
           Option.map((minorUnits) =>
             LocalAmount.make({ currency, minorUnits }),
