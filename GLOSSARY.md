@@ -96,7 +96,7 @@ _Avoid_: Webview when talking to users.
 **Deposit**: USDC that reached a wallet from outside Orchid, such as an exchange or another wallet app, read from the network's asset events and listed in activity.
 _Avoid_: Payment or transfer when the money did not go through Orchid.
 
-**Yield route**: The fixed path by which a holder's USDC can earn in a vault and return to their wallet. The wallet's network setting decides which one applies, and savings is offered only while it verifies.
+**Yield route**: The fixed path by which a holder's USDC can earn in a vault and return to their wallet. The wallet's network setting decides which one applies, and investing is offered only while it verifies.
 _Avoid_: Bridge or chain when talking to users.
 
 **Sweep**: Hourly backstop that reconciles pending operations the queue left unfinished, cleans up received links, and prunes expired drafts and abandoned openings.
@@ -107,7 +107,8 @@ Product names in English:
 
 | Spanish         | English         |
 | --------------- | --------------- |
-| Ahorro          | Savings         |
+| Disponible      | Available       |
+| Invertido       | Invested        |
 | Mis links       | My links        |
 | Link de pago    | Payment link    |
 | Link de cobro   | Payment request |

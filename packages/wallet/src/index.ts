@@ -1,5 +1,10 @@
 export * from "./contract";
 
+export {
+  type NetworkSetting,
+  networkSetting,
+} from "./contract/network-profile";
+
 export * from "./device/client";
 
 export * from "./device/key-store";
