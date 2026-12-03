@@ -23,7 +23,6 @@ import { Route as WalletSavingsRouteImport } from "./routes/_wallet/savings";
 import { Route as ApiAgentRouteImport } from "./routes/api/agent";
 import { Route as PayIdRouteImport } from "./routes/pay/$id";
 import { Route as WalletAppActivityRouteImport } from "./routes/_wallet/_app/activity";
-import { Route as WalletAppAssistantRouteImport } from "./routes/_wallet/_app/assistant";
 import { Route as WalletAppHomeRouteImport } from "./routes/_wallet/_app/home";
 import { Route as WalletAppSettingsRouteImport } from "./routes/_wallet/_app/settings";
 import { Route as WalletSendIndexRouteImport } from "./routes/_wallet/send/index";
@@ -97,11 +96,6 @@ const WalletAppActivityRoute = WalletAppActivityRouteImport.update({
   path: "/activity",
   getParentRoute: () => WalletAppRoute,
 } as any);
-const WalletAppAssistantRoute = WalletAppAssistantRouteImport.update({
-  id: "/assistant",
-  path: "/assistant",
-  getParentRoute: () => WalletAppRoute,
-} as any);
 const WalletAppHomeRoute = WalletAppHomeRouteImport.update({
   id: "/home",
   path: "/home",
@@ -136,7 +130,6 @@ export interface FileRoutesByFullPath {
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/activity": typeof WalletAppActivityRoute;
-  "/assistant": typeof WalletAppAssistantRoute;
   "/home": typeof WalletAppHomeRoute;
   "/settings": typeof WalletAppSettingsRoute;
   "/send/$asset": typeof WalletSendAssetRoute;
@@ -155,7 +148,6 @@ export interface FileRoutesByTo {
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/activity": typeof WalletAppActivityRoute;
-  "/assistant": typeof WalletAppAssistantRoute;
   "/home": typeof WalletAppHomeRoute;
   "/settings": typeof WalletAppSettingsRoute;
   "/send/$asset": typeof WalletSendAssetRoute;
@@ -177,7 +169,6 @@ export interface FileRoutesById {
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/_wallet/_app/activity": typeof WalletAppActivityRoute;
-  "/_wallet/_app/assistant": typeof WalletAppAssistantRoute;
   "/_wallet/_app/home": typeof WalletAppHomeRoute;
   "/_wallet/_app/settings": typeof WalletAppSettingsRoute;
   "/_wallet/send/$asset": typeof WalletSendAssetRoute;
@@ -198,7 +189,6 @@ export interface FileRouteTypes {
     | "/api/agent"
     | "/pay/$id"
     | "/activity"
-    | "/assistant"
     | "/home"
     | "/settings"
     | "/send/$asset"
@@ -217,7 +207,6 @@ export interface FileRouteTypes {
     | "/api/agent"
     | "/pay/$id"
     | "/activity"
-    | "/assistant"
     | "/home"
     | "/settings"
     | "/send/$asset"
@@ -238,7 +227,6 @@ export interface FileRouteTypes {
     | "/api/agent"
     | "/pay/$id"
     | "/_wallet/_app/activity"
-    | "/_wallet/_app/assistant"
     | "/_wallet/_app/home"
     | "/_wallet/_app/settings"
     | "/_wallet/send/$asset"
@@ -356,13 +344,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WalletAppActivityRouteImport;
       parentRoute: typeof WalletAppRoute;
     };
-    "/_wallet/_app/assistant": {
-      id: "/_wallet/_app/assistant";
-      path: "/assistant";
-      fullPath: "/assistant";
-      preLoaderRoute: typeof WalletAppAssistantRouteImport;
-      parentRoute: typeof WalletAppRoute;
-    };
     "/_wallet/_app/home": {
       id: "/_wallet/_app/home";
       path: "/home";
@@ -396,14 +377,12 @@ declare module "@tanstack/react-router" {
 
 interface WalletAppRouteChildren {
   WalletAppActivityRoute: typeof WalletAppActivityRoute;
-  WalletAppAssistantRoute: typeof WalletAppAssistantRoute;
   WalletAppHomeRoute: typeof WalletAppHomeRoute;
   WalletAppSettingsRoute: typeof WalletAppSettingsRoute;
 }
 
 const WalletAppRouteChildren: WalletAppRouteChildren = {
   WalletAppActivityRoute: WalletAppActivityRoute,
-  WalletAppAssistantRoute: WalletAppAssistantRoute,
   WalletAppHomeRoute: WalletAppHomeRoute,
   WalletAppSettingsRoute: WalletAppSettingsRoute,
 };
