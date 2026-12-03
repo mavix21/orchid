@@ -226,6 +226,11 @@ function Activation() {
     ActivationStep.Ready({ problem: Option.none() }),
   );
 
+  const showActivated = async () => {
+    await router.invalidate();
+    setStep(ActivationStep.Ready({ problem: Option.none() }));
+  };
+
   const activate = () => {
     setStep(ActivationStep.Activating());
     task.run(activateSavings, (answer) => {
@@ -237,7 +242,7 @@ function Activation() {
           ActivationStep.Ready({ problem: activationProblem(answer) }),
         );
 
-      void router.invalidate();
+      void showActivated();
     });
   };
 

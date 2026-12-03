@@ -125,7 +125,11 @@ function resealed(
   return Option.some(
     new SealedDeviceWallet({
       version: candidate.version,
-      public: new PublicDeviceWallet({ ...existing.public, backup: "stored" }),
+      public: new PublicDeviceWallet({
+        ...existing.public,
+        backup: "stored",
+        savingsAccount: candidate.public.savingsAccount,
+      }),
       credential: candidate.credential,
       envelope: candidate.envelope,
     }),

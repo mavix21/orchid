@@ -48,7 +48,9 @@ export const activateSavings = Effect.fn("Device.activateSavings")(function* (
   device: SealedDevice,
   profile: NetworkProfile,
 ) {
-  const implementation = profile.yieldRoute.base.delegationImplementation;
+  const implementation = profile.yieldRoute.enabled
+    ? profile.yieldRoute.base.delegationImplementation
+    : Option.none();
 
   if (Option.isNone(implementation)) return new SavingsActivationRefused();
 
