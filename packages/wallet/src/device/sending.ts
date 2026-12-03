@@ -12,6 +12,7 @@ import {
   type Approval,
   type Failed,
   type Settled,
+  type SigningRequest,
   TransferId,
   TransferOrder,
   type WalletPort,
@@ -51,7 +52,11 @@ import {
   reviewOf,
   standingNow,
 } from "./payment-reviews";
-import { type Reserved, approveReviewed } from "./reviewed-approval";
+import {
+  type Reserved,
+  approveReviewed,
+  signWithPhrase,
+} from "./reviewed-approval";
 import { claimOrderSlot, forgetOrder } from "./order-slots";
 import { recordsStore } from "./saved-links";
 import type { TransferRoute } from "./transfer-route";
@@ -501,6 +506,8 @@ export function sendTransfer<R>(
       return yield* redraft(issued, snapshot.value, observed, order, presented);
 
     const approved = yield* approveReviewed<
+      SigningRequest,
+      Approval,
       FundingReservation,
       W | ApprovalOutstanding | DraftRejected | NoWallet,
       SendOutcome | NoTransfer | R,
@@ -510,6 +517,7 @@ export function sendTransfer<R>(
       record,
       requests: [presented.draft.request],
       operationInput: saving?.input,
+      sign: signWithPhrase,
       holds: (wallet) =>
         Effect.zipWith(
           standingNow(wallet, presented),

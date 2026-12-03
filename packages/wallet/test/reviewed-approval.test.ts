@@ -14,7 +14,11 @@ import {
   SigningRequest,
 } from "../src/contract";
 import type { AssertionCeremony } from "../src/device/assertion";
-import { Reserved, approveReviewed } from "../src/device/reviewed-approval";
+import {
+  Reserved,
+  approveReviewed,
+  signWithPhrase,
+} from "../src/device/reviewed-approval";
 import { signingPayload } from "../src/stellar/envelopes";
 import { nowSeconds } from "./device-fixtures";
 import { approvingDevice, installSealedWallet } from "./sealed-wallet-fixtures";
@@ -62,6 +66,7 @@ it.live.each([
       {
         record,
         requests: [first, later],
+        sign: signWithPhrase,
         holds: (_wallet, request) =>
           Effect.sync(() => !(laterLapses && prompted && request === later)),
         reserve: (wallet) =>
@@ -127,6 +132,7 @@ it.live.each([
       {
         record,
         requests: [requestTo(actors.pedro)],
+        sign: signWithPhrase,
         operationInput: linkInput,
         holds: () => Effect.succeed(true),
         reserve: (wallet, output) =>

@@ -37,7 +37,7 @@ import {
   standingNow,
 } from "./opening-drafts";
 import { pollSchedule } from "./polling";
-import { Reserved, approveReviewed } from "./reviewed-approval";
+import { Reserved, approveReviewed, signWithPhrase } from "./reviewed-approval";
 
 interface OpeningTurn {
   readonly done: Option.Option<ReviewOpeningOutcome>;
@@ -288,6 +288,7 @@ export function deviceOpening(
     const approved = yield* approveReviewed(device, {
       record,
       requests: [presented.draft.request],
+      sign: signWithPhrase,
       holds: (wallet) =>
         Effect.zipWith(
           standingNow(wallet, presented),

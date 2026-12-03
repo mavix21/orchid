@@ -32,27 +32,57 @@ import {
 } from "./local-envelope";
 import { DraftRejected, NoWallet } from "./outcomes";
 import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
+import type { SecretPhrase } from "./secret-phrase";
 import { approveWithPhrase } from "./signing";
 
 export class Reserved<R> extends Data.TaggedClass("Reserved")<{
   readonly reservation: R;
 }> {}
 
-class Signed<R> extends Data.TaggedClass("Signed")<{
-  readonly approvals: Arr.NonEmptyReadonlyArray<Approval>;
+export class Signatures<S> extends Data.TaggedClass("Signatures")<{
+  readonly approvals: Arr.NonEmptyReadonlyArray<S>;
+}> {}
+
+class Signed<S, R> extends Data.TaggedClass("Signed")<{
+  readonly approvals: Arr.NonEmptyReadonlyArray<S>;
   readonly reservation: R;
 }> {}
 
-export interface ReviewedOperation<R, W, A, ReserveError, ReleaseError> {
+export type WithPhrase = <B>(
+  use: (phrase: SecretPhrase) => B,
+) => Effect.Effect<B | CorruptDeviceWallet>;
+
+export type ReviewedSigner<Q, S, W, E> = (
+  requests: Arr.NonEmptyReadonlyArray<Q>,
+  withPhrase: WithPhrase,
+) => Effect.Effect<Signatures<S> | W | CorruptDeviceWallet, E>;
+
+export const signWithPhrase = (
+  requests: Arr.NonEmptyReadonlyArray<SigningRequest>,
+  withPhrase: WithPhrase,
+) =>
+  withPhrase(
+    (phrase) =>
+      new Signatures({ approvals: approveWithPhrase(phrase, requests) }),
+  );
+
+export const signWithKey =
+  (
+    sign: (
+      requests: Arr.NonEmptyReadonlyArray<SigningRequest>,
+    ) => Arr.NonEmptyReadonlyArray<Approval>,
+  ) =>
+  (requests: Arr.NonEmptyReadonlyArray<SigningRequest>) =>
+    Effect.succeed(new Signatures({ approvals: sign(requests) }));
+
+export interface ReviewedOperation<Q, S, R, W, A, ReserveError, ReleaseError> {
   readonly record: SealedDeviceWallet;
-  readonly requests: Arr.NonEmptyReadonlyArray<SigningRequest>;
+  readonly requests: Arr.NonEmptyReadonlyArray<Q>;
   readonly operationInput?: Uint8Array<ArrayBuffer>;
-  readonly sign?: (
-    requests: Arr.NonEmptyReadonlyArray<SigningRequest>,
-  ) => Arr.NonEmptyReadonlyArray<Approval>;
+  readonly sign: ReviewedSigner<Q, S, W, ReserveError>;
   readonly holds: (
     wallet: PublicDeviceWallet,
-    request: SigningRequest,
+    request: Q,
   ) => Effect.Effect<boolean>;
   readonly reserve: (
     wallet: PublicDeviceWallet,
@@ -60,7 +90,7 @@ export interface ReviewedOperation<R, W, A, ReserveError, ReleaseError> {
   ) => Effect.Effect<Reserved<R> | W, ReserveError>;
   readonly unreserve: (reservation: R) => Effect.Effect<void, ReserveError>;
   readonly release: (
-    approvals: Arr.NonEmptyReadonlyArray<Approval>,
+    approvals: Arr.NonEmptyReadonlyArray<S>,
     reservation: R,
   ) => Effect.Effect<A, ReleaseError>;
 }
@@ -89,9 +119,9 @@ const sameSeal = (left: SealedDeviceWallet, right: SealedDeviceWallet) =>
   sealJson({ credential: left.credential, envelope: left.envelope }) ===
     sealJson({ credential: right.credential, envelope: right.envelope });
 
-export const approveReviewed = <R, W, A, ReserveError, ReleaseError>(
+export const approveReviewed = <Q, S, R, W, A, ReserveError, ReleaseError>(
   device: SealedDevice,
-  operation: ReviewedOperation<R, W, A, ReserveError, ReleaseError>,
+  operation: ReviewedOperation<Q, S, R, W, A, ReserveError, ReleaseError>,
 ): Effect.Effect<
   A | W | ApprovalWithheld,
   ReserveError | ReleaseError | KeyStoreUnavailable | CorruptDeviceWallet
@@ -145,7 +175,7 @@ export const approveReviewed = <R, W, A, ReserveError, ReleaseError>(
       const operationOutput = verified.prf.second;
 
       const sealedApproval: Effect.Effect<
-        Signed<R> | W | ApprovalWithheld,
+        Signed<S, R> | W | ApprovalWithheld,
         ReserveError | KeyStoreUnavailable | CorruptDeviceWallet
       > = Effect.gen(function* () {
         const current = yield* restore(device.store.readSealed());
@@ -167,30 +197,29 @@ export const approveReviewed = <R, W, A, ReserveError, ReleaseError>(
         return yield* Effect.gen(function* () {
           if (!(yield* holdsEvery(wallet))) return new DraftRejected();
 
-          if (operation.sign !== undefined)
-            return new Signed({
-              approvals: operation.sign(requests),
-              reservation: reserved.reservation,
-            });
+          const withPhrase: WithPhrase = (use) =>
+            openLocalEnvelope(
+              current.value.envelope,
+              {
+                network,
+                address: wallet.address,
+                credentialId: current.value.credential.id,
+              },
+              prf,
+            ).pipe(
+              Effect.map((opened) =>
+                opened instanceof PhraseOpened
+                  ? use(Redacted.value(opened.phrase))
+                  : new CorruptDeviceWallet(),
+              ),
+            );
 
-          const opened = yield* openLocalEnvelope(
-            current.value.envelope,
-            {
-              network,
-              address: wallet.address,
-              credentialId: current.value.credential.id,
-            },
-            prf,
-          );
+          const signatures = yield* operation.sign(requests, withPhrase);
 
-          if (!(opened instanceof PhraseOpened))
-            return new CorruptDeviceWallet();
+          if (!(signatures instanceof Signatures)) return signatures;
 
           return new Signed({
-            approvals: approveWithPhrase(
-              Redacted.value(opened.phrase),
-              requests,
-            ),
+            approvals: signatures.approvals,
             reservation: reserved.reservation,
           });
         }).pipe(

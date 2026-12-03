@@ -31,6 +31,8 @@ import {
   type ApprovalWithheld,
   Reserved,
   approveReviewed,
+  signWithKey,
+  signWithPhrase,
 } from "./reviewed-approval";
 
 export interface ClaimIssue {
@@ -302,6 +304,8 @@ export function reviewedClaims<T, V extends ShownClaim>(
       return yield* redraft(snapshot.value, observed, presented);
 
     const approved = yield* approveReviewed<
+      SigningRequest,
+      Approval,
       PublicDeviceWallet,
       never,
       Outcome,
@@ -310,7 +314,7 @@ export function reviewedClaims<T, V extends ShownClaim>(
     >(device, {
       record,
       requests: [presented.draft.request],
-      sign,
+      sign: sign === undefined ? signWithPhrase : signWithKey(sign),
       holds: (wallet) =>
         Effect.zipWith(
           standingNow(wallet, presented),
