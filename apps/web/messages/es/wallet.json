@@ -95,5 +95,6 @@
   "savings_coming_soon": "Muy pronto podrás activar tu ahorro aquí.",
   "savings_unavailable_title": "Por ahora no puedes pasar dinero a tu ahorro",
   "savings_check_failed": "No pudimos revisar tu ahorro. Inténtalo de nuevo en unos minutos.",
-  "savings_still_works": "Puedes seguir enviando, cobrando y recibiendo con tu saldo."
+  "savings_still_works": "Puedes seguir enviando, cobrando y recibiendo con tu saldo.",
+  "savings_balance_unchanged": "Tu saldo no cambia."
 }

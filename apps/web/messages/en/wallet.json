@@ -95,5 +95,6 @@
   "savings_coming_soon": "Soon you'll be able to turn on Savings here.",
   "savings_unavailable_title": "You can't move money to Savings right now",
   "savings_check_failed": "We couldn't check your savings. Try again in a few minutes.",
-  "savings_still_works": "You can still send, request and receive with your balance."
+  "savings_still_works": "You can still send, request and receive with your balance.",
+  "savings_balance_unchanged": "Your balance isn't affected."
 }

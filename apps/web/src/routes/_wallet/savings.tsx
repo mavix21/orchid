@@ -177,7 +177,15 @@ function NotActivated() {
   );
 }
 
-function Unavailable({ note, retry }: { note?: string; retry: boolean }) {
+function Unavailable({
+  note,
+  retry,
+  reassurance,
+}: {
+  note?: string;
+  retry: boolean;
+  reassurance: string;
+}) {
   const router = useRouter();
   const [checking, setChecking] = useState(false);
 
@@ -208,7 +216,7 @@ function Unavailable({ note, retry }: { note?: string; retry: boolean }) {
           <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground [&_svg]:size-3.5">
             <CheckIcon absoluteStrokeWidth />
           </span>
-          {m.savings_still_works()}
+          {reassurance}
         </p>
       </main>
       <ScreenActions>
@@ -230,20 +238,34 @@ function Unavailable({ note, retry }: { note?: string; retry: boolean }) {
   );
 }
 
+const routeUnavailable = () => (
+  <Unavailable retry={false} reassurance={m.savings_still_works()} />
+);
+
 const unchecked = (failure: WalletUnavailable) => {
   const notice = unavailableNotice(failure);
 
-  return <Unavailable note={notice.message} retry={notice.actionable} />;
+  return (
+    <Unavailable
+      note={notice.message}
+      retry={notice.actionable}
+      reassurance={m.savings_balance_unchanged()}
+    />
+  );
 };
 
 const availabilityView = (outcome: YieldAvailability | WalletUnavailable) =>
   Match.valueTags(outcome, {
     YieldRouteVerified: () => <NotActivated />,
-    YieldRouteMismatched: () => <Unavailable retry={false} />,
-    YieldRouteIncomplete: () => <Unavailable retry={false} />,
-    YieldRouteDisabled: () => <Unavailable retry={false} />,
+    YieldRouteMismatched: routeUnavailable,
+    YieldRouteIncomplete: routeUnavailable,
+    YieldRouteDisabled: routeUnavailable,
     YieldRouteUnreachable: () => (
-      <Unavailable note={m.savings_check_failed()} retry />
+      <Unavailable
+        note={m.savings_check_failed()}
+        retry
+        reassurance={m.savings_balance_unchanged()}
+      />
     ),
     Offline: unchecked,
     ServerUnreachable: unchecked,
