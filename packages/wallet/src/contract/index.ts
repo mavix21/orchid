@@ -96,6 +96,8 @@ export * from "./payouts";
 
 export * from "./standing";
 
+export * from "./yield-route";
+
 export class InvalidAddress extends Schema.TaggedClass<InvalidAddress>()(
   "InvalidAddress",
   {

@@ -4,6 +4,10 @@ export { WalletSettings } from "./settings.server";
 
 export { Wallet } from "./Wallet.server";
 
+export { YieldRoute } from "./YieldRoute.server";
+
+export { networkProfile } from "../contract/network-profile";
+
 export { PayoutPartner } from "./PayoutPartner.server";
 
 export { PaymentRequests } from "./PaymentRequests.server";

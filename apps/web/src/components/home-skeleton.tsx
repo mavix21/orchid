@@ -34,6 +34,11 @@ export function HomeSkeleton() {
             ))}
           </div>
         </section>
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-4">
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-5 w-40" />
+        </div>
         <section className="flex flex-col gap-2">
           <h2 className="text-label-lg">{m.nav_activity()}</h2>
           <div className="flex flex-col gap-1">

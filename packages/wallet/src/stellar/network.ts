@@ -1,10 +1,10 @@
-import { Networks } from "@stellar/stellar-sdk";
 import { baseAsset } from "../contract";
+import { networkProfile } from "../contract/network-profile";
 import { toStellarAsset } from "./assets";
 
-export const networkPassphrase = Networks.TESTNET;
+export const networkPassphrase = networkProfile.stellar.passphrase;
 
-export const network = "testnet";
+export const network = networkProfile.setting;
 
 export const testnetReset = Date.UTC(2026, 11, 16);
 

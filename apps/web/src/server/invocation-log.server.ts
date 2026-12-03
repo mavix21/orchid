@@ -17,6 +17,7 @@ const routeKinds = {
   "/r": "document",
   "/restore": "document",
   "/links": "document",
+  "/savings": "document",
   "/receive": "document",
   "/request": "document",
   "/pay/$id": "document",

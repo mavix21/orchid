@@ -1,5 +1,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { networkProfile } from "./network-profile";
 
 export const AssetCode = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9]{1,12}$/u),
@@ -21,9 +22,7 @@ export const nativeAsset = Asset.make({
 });
 
 export const baseAsset = Asset.make({
-  id: Schema.decodeSync(AssetId)(
-    "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-  ),
+  id: Schema.decodeSync(AssetId)(`USDC:${networkProfile.stellar.usdcIssuer}`),
   code: Schema.decodeSync(AssetCode)("USDC"),
 });
 
