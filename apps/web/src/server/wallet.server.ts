@@ -41,7 +41,7 @@ import { workQueueLayer } from "./work-queue.server";
 
 export const walletSettingsLayer = Layer.suspend(() =>
   Layer.succeed(WalletSettings, {
-    rpcUrl: Option.getOrThrow(networkProfile.stellar.rpcUrl),
+    rpcUrl: networkProfile.stellar.rpcUrl,
     reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
     feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
     passkeyOrigins: servedOrigins(),

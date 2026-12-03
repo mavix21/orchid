@@ -24,7 +24,7 @@ import { Wallet } from "../src/server/Wallet.server";
 import { WalletSettings } from "../src/server/settings.server";
 import { WorkQueue } from "../src/server/work-queue.server";
 
-export const rpcUrl = Option.getOrThrow(networkProfile.stellar.rpcUrl);
+export const rpcUrl = networkProfile.stellar.rpcUrl;
 
 const databaseUrl = (name: string) =>
   `postgres://orchid:orchid-local@127.0.0.1:55433/${name}`;
