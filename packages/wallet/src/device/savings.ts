@@ -2,8 +2,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
   type ActivateSavingsStep,
-  SavingsActivated,
-  SavingsActivationPending,
   type SavingsActivationStep,
   SavingsNotActivated,
   type SavingsPort,
@@ -58,23 +56,7 @@ export function makeSavingsEffects(
 
     const signing = yield* loadFromServer(() => import("./savings-activation"));
 
-    const outcome = yield* signing.activateSavings(port, device, profile);
-
-    if (
-      outcome instanceof SavingsActivated ||
-      outcome instanceof SavingsActivationPending
-    ) {
-      const saved = yield* device.store.readPublic();
-
-      if (Option.isSome(saved))
-        yield* signing.rememberSavingsAccount(
-          device,
-          saved.value.address,
-          outcome.account,
-        );
-    }
-
-    return outcome;
+    return yield* signing.activateSavings(port, device, profile);
   });
 
   return {

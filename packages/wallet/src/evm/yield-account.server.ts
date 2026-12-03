@@ -10,8 +10,8 @@ import {
   type Hex,
   decodeFunctionResult,
   encodeFunctionData,
+  formatTransactionRequest,
   getAddress,
-  numberToHex,
 } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { LedgerUnreachable, type SavingsActivation } from "../contract";
@@ -64,6 +64,8 @@ const Reply = Schema.fromJsonString(
 const Block = Schema.Struct({ baseFeePerGas: HexData });
 
 const Receipt = Schema.NullOr(Schema.Struct({ status: HexData }));
+
+export type Receipt = typeof Receipt.Type;
 
 export class CallReverted extends Schema.TaggedError<CallReverted>()(
   "CallReverted",
@@ -198,17 +200,12 @@ export const yieldAccountLedger = (
     ];
 
     const gas = yield* quantity("eth_estimateGas", [
-      {
+      formatTransactionRequest({
         from: relayer.address,
         to: activation.account,
         data,
-        authorizationList: authorizationList.map((entry) => ({
-          ...entry,
-          chainId: numberToHex(entry.chainId),
-          nonce: numberToHex(entry.nonce),
-          yParity: numberToHex(entry.yParity),
-        })),
-      },
+        authorizationList,
+      }),
     ]);
 
     if (gas > activationGasLimit) return yield* Effect.fail(new CallReverted());

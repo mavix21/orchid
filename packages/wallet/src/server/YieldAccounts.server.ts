@@ -190,6 +190,13 @@ export class YieldAccounts extends Context.Service<
 
           if (!(before instanceof SavingsNotActivated)) return before;
 
+          const accountNonce = yield* ledger
+            .accountNonce(account)
+            .pipe(Effect.catchTag("CallReverted", ledgerFault));
+
+          if (activation.authorization.nonce !== accountNonce)
+            return new SavingsActivationRefused();
+
           const relayer = privateKeyToAccount(Redacted.value(relayerSecret));
 
           const submitted = yield* ledger.submit(relayer, activation).pipe(
@@ -205,15 +212,17 @@ export class YieldAccounts extends Context.Service<
             transaction: submitted.value.transaction,
           });
 
-          yield* ledger
+          const receipt = yield* ledger
             .settled(submitted.value)
             .pipe(Effect.catchTag("CallReverted", ledgerFault));
 
           const after = yield* standing(stellarExit, account);
 
-          return after instanceof SavingsNotActivated
+          if (!(after instanceof SavingsNotActivated)) return after;
+
+          return receipt === null
             ? new SavingsActivationPending({ account })
-            : after;
+            : new SavingsActivationRefused();
         });
 
         const activation = Effect.fn("YieldAccounts.activation")(function* (

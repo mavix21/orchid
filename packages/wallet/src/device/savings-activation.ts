@@ -75,9 +75,15 @@ export const activateSavings = Effect.fn("Device.activateSavings")(function* (
 
     const nonce = yield* port.authorizationNonce(request.stellarExit, account);
 
-    if (!(nonce instanceof AuthorizationNonce)) return nonce;
+    if (nonce instanceof SavingsActivationRefused) return nonce;
 
     if (nonce.account !== account) return new DraftRejected();
+
+    if (!(nonce instanceof AuthorizationNonce)) {
+      yield* rememberSavingsAccount(device, request.stellarExit, account);
+
+      return nonce;
+    }
 
     const activation = yield* withPhrase((phrase) =>
       signSavingsActivation(phrase, {
@@ -105,6 +111,12 @@ export const activateSavings = Effect.fn("Device.activateSavings")(function* (
     release: ([activation], wallet) =>
       rememberSavingsAccount(device, wallet.address, activation.account).pipe(
         Effect.andThen(port.activate(activation)),
+        Effect.map((outcome) =>
+          outcome instanceof SavingsActivationRefused ||
+          outcome.account === activation.account
+            ? outcome
+            : new DraftRejected(),
+        ),
       ),
   });
 });

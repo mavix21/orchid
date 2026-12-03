@@ -7,8 +7,10 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { parseAbi } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import {
   type AccountAddress,
+  AuthorizationNonce,
   EvmAddress,
   SavingsActivated,
   SavingsActivation,
@@ -17,6 +19,7 @@ import {
   type SavingsPort,
 } from "../src/contract";
 import { networkProfiles } from "../src/contract/network-profile";
+import { DraftRejected } from "../src/device/outcomes";
 import { makeSavingsEffects } from "../src/device/savings";
 import {
   type ActivationRequest,
@@ -76,6 +79,14 @@ const savingsPort = Effect.map(YieldAccounts, (accounts): SavingsPort => ({
   activate: accounts.activate,
   activation: accounts.activation,
 }));
+
+const relayerTransactions = Effect.flatMap(BaseLedger, ({ client }) =>
+  Effect.promise(() =>
+    client.getTransactionCount({
+      address: privateKeyToAccount(relayerSecret).address,
+    }),
+  ),
+);
 
 const holder = () => {
   const phrase = generateSecretPhrase();
@@ -169,6 +180,39 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
       }),
   );
 
+  it.effect(
+    "rejects a server answer for another account without signing or storing it",
+    () =>
+      Effect.gen(function* () {
+        const { profile } = yield* BaseLedger;
+        yield* Effect.promise(clearDatabase);
+
+        const enrolled = yield* enrollDisposableWallet();
+        yield* browserKeyStore.installSealed(enrolled.record);
+
+        const port = yield* savingsPort;
+        const substitute = savingsAccountOf(holder().phrase);
+
+        const savings = makeSavingsEffects(
+          {
+            ...port,
+            authorizationNonce: () =>
+              Effect.succeed(
+                new AuthorizationNonce({ account: substitute, nonce: 0 }),
+              ),
+          },
+          sealedKeyStore,
+          approvingDevice(enrolled.auth),
+          profile,
+        );
+
+        expect(yield* savings.activate()).toEqual(new DraftRejected());
+        expect(
+          Option.getOrThrow(yield* browserKeyStore.readPublic()).savingsAccount,
+        ).toBeUndefined();
+      }),
+  );
+
   it.effect.each([
     {
       name: "delegates on another chain",
@@ -184,13 +228,18 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
     },
     { name: "has expired", altered: { deadline: 1 } },
     {
+      name: "delegates with a stale account nonce",
+      altered: { authorizationNonce: 7 },
+    },
+    {
       name: "outlives the activation window",
       altered: { deadline: 4_000_000_000 },
     },
-  ])("refuses an activation that $name", ({ altered }) =>
+  ])("refuses an activation that $name before paying for it", ({ altered }) =>
     Effect.gen(function* () {
       const accounts = yield* YieldAccounts;
       const { phrase, wallet } = holder();
+      const sponsored = yield* relayerTransactions;
 
       const activation = signSavingsActivation(
         phrase,
@@ -203,6 +252,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
       expect(yield* accounts.activation(wallet, activation.account)).toEqual(
         new SavingsNotActivated(),
       );
+      expect(yield* relayerTransactions).toBe(sponsored);
     }),
   );
 
