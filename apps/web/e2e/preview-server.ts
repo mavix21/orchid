@@ -52,6 +52,7 @@ const previewSecrets = {
   ...secrets,
   ...humanCheckTestKeys,
   SESSION_SECRET: randomBytes(32).toString("base64url"),
+  BASE_RELAYER_SECRET: `0x${randomBytes(32).toString("hex")}`,
 };
 
 await writeFile(

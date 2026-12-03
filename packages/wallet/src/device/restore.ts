@@ -42,6 +42,7 @@ import {
 } from "./outcomes";
 import type { PasskeyCancelled, PasskeyFailed, Passkeys } from "./passkeys";
 import { backupSalt, openPhrase } from "./phrase-seal";
+import { savingsAccountOf } from "./savings-key";
 import { phraseAddress } from "./signing";
 
 export interface PendingRestore {
@@ -191,6 +192,7 @@ export function deviceRestore(
               address: profile.address,
               username: profile.username,
               backup: "stored",
+              savingsAccount: savingsAccountOf(phrase.value),
             }),
             credential,
             envelope: sealedEnvelope,

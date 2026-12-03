@@ -6,6 +6,12 @@ export { Wallet } from "./Wallet.server";
 
 export { YieldRoute } from "./YieldRoute.server";
 
+export {
+  YieldAccountSettings,
+  YieldAccounts,
+  relayerSecretFrom,
+} from "./YieldAccounts.server";
+
 export { networkProfile } from "../contract/network-profile";
 
 export { PayoutPartner } from "./PayoutPartner.server";

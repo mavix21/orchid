@@ -21,9 +21,12 @@ import {
   type SessionGrant,
   Wallet,
   WalletSettings,
+  YieldAccountSettings,
+  YieldAccounts,
   YieldRoute,
   concealFailure,
   networkProfile,
+  relayerSecretFrom,
 } from "@workspace/wallet/server";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -113,6 +116,18 @@ const requestRequestPaymentsLayer = Layer.suspend(() =>
 const requestYieldRouteLayer = Layer.suspend(() =>
   YieldRoute.layer.pipe(
     Layer.provide(walletSettingsLayer),
+    Layer.provide(FetchHttpClient.layer),
+  ),
+);
+
+const requestYieldAccountsLayer = Layer.suspend(() =>
+  YieldAccounts.layer.pipe(
+    Layer.provide(walletSettingsLayer),
+    Layer.provide(
+      Layer.succeed(YieldAccountSettings, {
+        relayerSecret: relayerSecretFrom(env.BASE_RELAYER_SECRET),
+      }),
+    ),
     Layer.provide(FetchHttpClient.layer),
   ),
 );
@@ -220,6 +235,10 @@ export const answerRequestPayments = answeringWith(requestRequestPaymentsLayer);
 
 export const answerYieldRoute = answeringWith(
   Layer.merge(requestYieldRouteLayer, requestPrincipalLayer),
+);
+
+export const answerYieldAccounts = answeringWith(
+  Layer.merge(requestYieldAccountsLayer, requestPrincipalLayer),
 );
 
 export const speakingFor = <A, E, R>(

@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   AccountAddress,
+  EvmAddress,
   PaymentLinkReceipt,
   PaymentRequestId,
   type TransferId,
@@ -31,6 +32,7 @@ export class PublicDeviceWallet extends Schema.Class<PublicDeviceWallet>(
   linkReceipt: Schema.optional(PaymentLinkReceipt),
   transferRevision: Schema.optional(Schema.Number),
   paymentRequest: Schema.optional(PaymentRequestId),
+  savingsAccount: Schema.optional(EvmAddress),
 }) {}
 
 export class SealedDeviceWallet extends Schema.Class<SealedDeviceWallet>(

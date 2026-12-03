@@ -181,6 +181,7 @@ const ensureDevVars = async () => {
   const generated = [
     ...funded,
     ["SESSION_SECRET", randomBytes(32).toString("base64url")],
+    ["BASE_RELAYER_SECRET", `0x${randomBytes(32).toString("hex")}`],
     ...Object.entries(humanCheckTestKeys),
   ].filter(([key]) => !existing.has(key));
 

@@ -28,6 +28,13 @@ export * from "./device/enrollment";
 
 export * from "./device/payment-requests";
 
+export {
+  type ActivateSavingsOutcome,
+  type SavingsActivationOutcome,
+  type SavingsEffects,
+  makeSavingsEffects,
+} from "./device/savings";
+
 export { type WalletPorts, freshReads } from "./device/fresh-reads";
 
 export { currentUntil } from "./device/opening-drafts";
