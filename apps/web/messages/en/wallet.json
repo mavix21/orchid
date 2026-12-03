@@ -87,7 +87,7 @@
   "invested_earns_title": "Earn a return",
   "invested_earns_note": "It changes over time. It isn't fixed.",
   "invested_choose_title": "You choose how much",
-  "invested_choose_note": "And you move it back to Available whenever you want.",
+  "invested_choose_note": "And you can ask to move it back to Available whenever you want.",
   "invested_approve_title": "Only you move it",
   "invested_approve_note": "You approve every move with your passkey.",
   "invested_test": "Test version",
