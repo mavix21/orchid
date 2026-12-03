@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import {
+  EvmAddress,
   YieldRouteDisabled,
   YieldRouteIncomplete,
   YieldRouteMismatched,
@@ -104,7 +105,9 @@ type CodeAnswer =
 
 const deployedCode: CodeAnswer = { result: "0x6080" };
 
-const implementationAddress = "0x1111111111111111111111111111111111111111";
+const implementationAddress = EvmAddress.make(
+  "0x1111111111111111111111111111111111111111",
+);
 
 const standardQuotes =
   '[{"finalityThreshold":1000,"minimumFee":1.3},{"finalityThreshold":2000,"minimumFee":0}]';
@@ -288,16 +291,17 @@ const availability = (
 
 const { testnet, mainnet } = networkProfiles;
 
-const delegating: NetworkProfile = {
+const withImplementation = (
+  delegationImplementation: Option.Option<EvmAddress>,
+): NetworkProfile => ({
   ...testnet,
   yieldRoute: {
     ...testnet.yieldRoute,
-    base: {
-      ...testnet.yieldRoute.base,
-      delegationImplementation: Option.some(implementationAddress),
-    },
+    base: { ...testnet.yieldRoute.base, delegationImplementation },
   },
-};
+});
+
+const delegating = withImplementation(Option.some(implementationAddress));
 
 const delegationCases: ReadonlyArray<{
   readonly name: string;
@@ -307,7 +311,7 @@ const delegationCases: ReadonlyArray<{
 }> = [
   {
     name: "none is configured",
-    profile: testnet,
+    profile: withImplementation(Option.none()),
     implementationCode: deployedCode,
     delegationImplementation: "unavailable",
   },

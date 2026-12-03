@@ -14,17 +14,27 @@ import { Button } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import {
-  type WalletUnavailable,
-  type YieldAvailability,
+  type ActivateSavingsOutcome,
+  SavingsActivated,
+  type SavingsActivationOutcome,
+  WalletUnavailable,
   networkSetting,
 } from "@workspace/wallet";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { Screen, ScreenActions } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
-import { savingsAvailability } from "@/savings/savings.functions";
-import { unavailableNotice } from "@/wallet/unavailable";
+import {
+  type SavingsRead,
+  activateSavings,
+  savingsRead,
+} from "@/savings/savings-read";
+import { DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
+import { unavailableMessage, unavailableNotice } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/savings")({
@@ -32,7 +42,7 @@ export const Route = createFileRoute("/_wallet/savings")({
   preload: false,
   pendingMs: 0,
   pendingComponent: SavingsPending,
-  loader: () => Effect.runPromise(savingsAvailability),
+  loader: () => Effect.runPromise(savingsRead),
   component: SavingsScreen,
 });
 
@@ -129,7 +139,13 @@ function Benefit({
   );
 }
 
-function NotActivated() {
+function TestBadge() {
+  return networkSetting === "testnet" ? (
+    <Badge variant="neutral">{m.savings_test()}</Badge>
+  ) : null;
+}
+
+function NotActivated({ action }: { action: React.ReactNode }) {
   return (
     <>
       <main className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8">
@@ -139,9 +155,7 @@ function NotActivated() {
           badges={
             <>
               <Badge variant="neutral">{m.savings_state_not_activated()}</Badge>
-              {networkSetting === "testnet" ? (
-                <Badge variant="neutral">{m.savings_test()}</Badge>
-              ) : null}
+              <TestBadge />
             </>
           }
           title={m.savings_intro_title()}
@@ -168,10 +182,109 @@ function NotActivated() {
           />
         </ul>
       </main>
-      <ScreenActions>
-        <p className="w-full rounded-lg bg-muted px-4 py-3 text-center text-label text-pretty">
-          {m.savings_coming_soon()}
+      <ScreenActions>{action}</ScreenActions>
+    </>
+  );
+}
+
+function ComingSoon() {
+  return (
+    <p className="w-full rounded-lg bg-muted px-4 py-3 text-center text-label text-pretty">
+      {m.savings_coming_soon()}
+    </p>
+  );
+}
+
+type ActivationStep = Data.TaggedEnum<{
+  Ready: { readonly problem: Option.Option<string> };
+  Activating: {};
+}>;
+
+const ActivationStep = Data.taggedEnum<ActivationStep>();
+
+const isUnavailable = Schema.is(WalletUnavailable);
+
+const activationProblem = (
+  answer: ActivateSavingsOutcome | SavingsActivationOutcome | DeviceFailure,
+): Option.Option<string> => {
+  if (isUnavailable(answer)) return Option.some(unavailableMessage(answer));
+
+  return Match.value(answer).pipe(
+    Match.tag("PasskeyCancelled", () => Option.none()),
+    Match.tag("SavingsNotActivated", () =>
+      Option.some(m.savings_activation_waiting()),
+    ),
+    Match.orElse(() => Option.some(m.savings_activation_failed())),
+  );
+};
+
+function Activation() {
+  const router = useRouter();
+  const task = useWalletTask();
+
+  const [step, setStep] = useState<ActivationStep>(
+    ActivationStep.Ready({ problem: Option.none() }),
+  );
+
+  const activate = () => {
+    setStep(ActivationStep.Activating());
+    task.run(activateSavings, (answer) => {
+      if (
+        answer instanceof DeviceFailure ||
+        !(answer instanceof SavingsActivated)
+      )
+        return setStep(
+          ActivationStep.Ready({ problem: activationProblem(answer) }),
+        );
+
+      void router.invalidate();
+    });
+  };
+
+  const activating = ActivationStep.$is("Activating")(step);
+
+  return (
+    <>
+      {ActivationStep.$is("Ready")(step) && Option.isSome(step.problem) ? (
+        <p role="alert" className="text-body text-pretty text-destructive">
+          {step.problem.value}
         </p>
+      ) : null}
+      <Button
+        className="w-full"
+        data-testid="activate-savings"
+        disabled={activating}
+        onClick={activate}
+      >
+        {activating ? m.savings_activating() : m.savings_activate()}
+      </Button>
+    </>
+  );
+}
+
+function Activated() {
+  return (
+    <>
+      <main className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8">
+        <Hero
+          tone="growing"
+          icon={<SproutIcon absoluteStrokeWidth />}
+          badges={<TestBadge />}
+          title={m.savings_ready_title()}
+        >
+          <p className="text-body-lg text-pretty text-muted-foreground">
+            {m.savings_ready_note()}
+          </p>
+        </Hero>
+      </main>
+      <ScreenActions>
+        <Button
+          className="w-full"
+          nativeButton={false}
+          render={<Link to="/home" />}
+        >
+          {m.common_back_home()}
+        </Button>
       </ScreenActions>
     </>
   );
@@ -254,9 +367,23 @@ const unchecked = (failure: WalletUnavailable) => {
   );
 };
 
-const availabilityView = (outcome: YieldAvailability | WalletUnavailable) =>
-  Match.valueTags(outcome, {
-    YieldRouteVerified: () => <NotActivated />,
+const activationView = (outcome: SavingsActivationOutcome) =>
+  isUnavailable(outcome)
+    ? unchecked(outcome)
+    : Match.valueTags(outcome, {
+        SavingsNotActivated: () => <NotActivated action={<Activation />} />,
+        SavingsActivated: () => <Activated />,
+        NoWallet: routeUnavailable,
+        UnsupportedDevice: routeUnavailable,
+      });
+
+const savingsView = ({ availability, activation }: SavingsRead) =>
+  Match.valueTags(availability, {
+    YieldRouteVerified: () =>
+      Option.match(activation, {
+        onNone: () => <NotActivated action={<ComingSoon />} />,
+        onSome: activationView,
+      }),
     YieldRouteMismatched: routeUnavailable,
     YieldRouteIncomplete: routeUnavailable,
     YieldRouteDisabled: routeUnavailable,
@@ -276,17 +403,23 @@ const availabilityView = (outcome: YieldAvailability | WalletUnavailable) =>
     InvalidResponse: unchecked,
   });
 
+const savingsState = ({ availability, activation }: SavingsRead) =>
+  Option.match(activation, {
+    onNone: () => availability._tag,
+    onSome: (outcome) => outcome._tag,
+  });
+
 function SavingsScreen() {
-  const outcome = Route.useLoaderData();
+  const read = Route.useLoaderData();
 
   return (
     <SavingsFrame>
       <div
         data-testid="savings-availability"
-        data-state={outcome._tag}
+        data-state={savingsState(read)}
         className="flex flex-1 flex-col"
       >
-        {availabilityView(outcome)}
+        {savingsView(read)}
       </div>
     </SavingsFrame>
   );

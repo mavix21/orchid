@@ -72,6 +72,7 @@ import {
   walletForDb,
 } from "./wallet-harness";
 import { backupSalt, sealPhrase } from "../src/device/phrase-seal";
+import { savingsAccountOf } from "../src/device/savings-key";
 import { generateSecretPhrase } from "../src/device/secret-phrase";
 import { Backups } from "../src/server/Backups.server";
 import {
@@ -232,6 +233,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(installed.credential.publicKey).toBe(backupRow?.publicKey);
           expect(installed.public.username).toBe("maria");
           expect(installed.public.backup).toBe("stored");
+          expect(installed.public.savingsAccount).toBe(
+            savingsAccountOf(phrase),
+          );
           expect(yield* restoredPhrase(auth)).toBe(phrase);
 
           yield* browserKeyStore.writeSealed(

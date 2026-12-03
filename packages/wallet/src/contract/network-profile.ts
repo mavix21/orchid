@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import { EvmAddress } from "./savings";
 
 export type NetworkSetting = "testnet" | "mainnet";
 
@@ -19,12 +20,12 @@ export interface BaseRouteProfile {
   readonly chainId: number;
   readonly rpcUrl: string;
   readonly domain: number;
-  readonly usdc: string;
-  readonly tokenMessenger: string;
-  readonly messageTransmitter: string;
-  readonly tokenMinter: string;
-  readonly vault: string;
-  readonly delegationImplementation: Option.Option<string>;
+  readonly usdc: EvmAddress;
+  readonly tokenMessenger: EvmAddress;
+  readonly messageTransmitter: EvmAddress;
+  readonly tokenMinter: EvmAddress;
+  readonly vault: EvmAddress;
+  readonly delegationImplementation: Option.Option<EvmAddress>;
 }
 
 export interface YieldRouteProfile {
@@ -63,12 +64,20 @@ export const networkProfiles: Readonly<Record<NetworkSetting, NetworkProfile>> =
           chainId: 84_532,
           rpcUrl: "https://sepolia.base.org",
           domain: 6,
-          usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-          tokenMessenger: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
-          messageTransmitter: "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
-          tokenMinter: "0xb43db544E2c27092c107639Ad201b3dEfAbcF192",
-          vault: "0x55667a441fa5DF209167B9738fB04F78BAa94c21",
-          delegationImplementation: Option.none(),
+          usdc: EvmAddress.make("0x036CbD53842c5426634e7929541eC2318f3dCF7e"),
+          tokenMessenger: EvmAddress.make(
+            "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+          ),
+          messageTransmitter: EvmAddress.make(
+            "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+          ),
+          tokenMinter: EvmAddress.make(
+            "0xb43db544E2c27092c107639Ad201b3dEfAbcF192",
+          ),
+          vault: EvmAddress.make("0x55667a441fa5DF209167B9738fB04F78BAa94c21"),
+          delegationImplementation: Option.some(
+            EvmAddress.make("0x9bF71B15D392056B2CA9F569978Fb495516632d4"),
+          ),
         },
         circleUrl: "https://iris-api-sandbox.circle.com",
       },
@@ -94,11 +103,17 @@ export const networkProfiles: Readonly<Record<NetworkSetting, NetworkProfile>> =
           chainId: 8453,
           rpcUrl: "https://mainnet.base.org",
           domain: 6,
-          usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-          tokenMessenger: "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d",
-          messageTransmitter: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64",
-          tokenMinter: "0xfd78EE919681417d192449715b2594ab58f5D002",
-          vault: "0x050cE30b927Da55177A4914EC73480238BAD56f0",
+          usdc: EvmAddress.make("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
+          tokenMessenger: EvmAddress.make(
+            "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d",
+          ),
+          messageTransmitter: EvmAddress.make(
+            "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64",
+          ),
+          tokenMinter: EvmAddress.make(
+            "0xfd78EE919681417d192449715b2594ab58f5D002",
+          ),
+          vault: EvmAddress.make("0x050cE30b927Da55177A4914EC73480238BAD56f0"),
           delegationImplementation: Option.none(),
         },
         circleUrl: "https://iris-api.circle.com",

@@ -30,6 +30,7 @@
       "TURNSTILE_SECRET_KEY",
       "SESSION_SECRET",
       "AI_GATEWAY_API_KEY",
+      "BASE_RELAYER_SECRET",
     ],
   },
   "ratelimits": [
