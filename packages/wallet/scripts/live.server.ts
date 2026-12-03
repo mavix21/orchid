@@ -24,6 +24,9 @@ import { Wallet } from "../src/server/Wallet.server";
 import { WalletSettings } from "../src/server/settings.server";
 import { WorkQueue } from "../src/server/work-queue.server";
 
+if (networkProfile.setting !== "testnet")
+  throw new Error("The live wallet scripts fund accounts on testnet only");
+
 export const rpcUrl = networkProfile.stellar.rpcUrl;
 
 const databaseUrl = (name: string) =>
