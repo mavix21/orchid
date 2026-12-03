@@ -34,7 +34,7 @@ const proposal: ReadonlyArray<UIMessageChunk> = [
 const eventStream = (chunks: ReadonlyArray<UIMessageChunk>) =>
   `${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("")}data: [DONE]\n\n`;
 
-test("opens the link review from an assistant proposal and creates the link with the passkey", async ({
+test("opens the link review from a Willow proposal and creates the link with the passkey", async ({
   page,
 }) => {
   test.setTimeout(600_000);
@@ -63,9 +63,10 @@ test("opens the link review from an assistant proposal and creates the link with
 
   await fundWithUsdc(address, "1");
 
-  await page.goto("/assistant");
-  await page.getByRole("textbox").fill("link");
-  await page.getByRole("textbox").press("Enter");
+  await page.goto("/home");
+  await page.getByTestId("willow-launcher").click();
+  await page.getByTestId("willow-request").fill("link");
+  await page.getByTestId("willow-request").press("Enter");
   await page.getByTestId("agent-save-link").click();
   await page.getByTestId("agent-review").click();
 

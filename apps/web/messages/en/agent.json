@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "agent_title": "Assistant",
-  "agent_intro": "Tell me what you want to do, for example: create a 5 dollar link.",
+  "agent_title": "Willow",
+  "agent_intro": "Hi, I'm Willow. Tell me what you want to do, for example: create a 5 dollar link.",
   "agent_placeholder": "Type your request",
   "agent_send": "Send",
   "agent_choose_asset": "Which asset?",
@@ -10,7 +10,6 @@
   "agent_link_proposal_note": "You review and approve it on your device.",
   "agent_proposal_refused": "This proposal could not be prepared.",
   "agent_unavailable": "The assistant is unavailable right now. You can still use Send.",
-  "agent_asset_unavailable": "The assistant could not read your wallet.",
   "agent_transfer_proposal": "Send {amount} {asset} to {recipient}",
   "agent_memo": "Memo: {memo}",
   "agent_take_back_proposal": "Take back the {amount} {asset} link",

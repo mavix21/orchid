@@ -15,6 +15,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 import { RecentActivity } from "@/activity/recent-activity";
+import { WillowLauncher } from "@/agent/willow-launcher";
 import { BalanceHeader } from "@/components/balance-header";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
@@ -115,7 +116,7 @@ function Home({
 
   return (
     <Screen>
-      <main className="flex flex-1 flex-col gap-10 px-5 pt-2 pb-30 md:pb-16">
+      <main className="flex flex-1 flex-col gap-10 px-5 pt-2 pb-40 md:pb-24">
         <BalanceHeader username={holding.profile.username} dollars={dollars} />
         {Option.isSome(arrival) ? (
           <WaitingPayment
@@ -130,6 +131,7 @@ function Home({
         <SavingsEntry />
         <RecentActivity activity={activity} />
       </main>
+      <WillowLauncher holding={holding} />
     </Screen>
   );
 }
