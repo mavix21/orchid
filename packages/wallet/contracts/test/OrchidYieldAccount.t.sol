@@ -95,15 +95,6 @@ contract OrchidYieldAccountTest {
         OrchidYieldAccount(payable(owner)).activate(EXIT, DEADLINE, signature);
     }
 
-    function testRejectsAReplayedActivation() public {
-        _delegate();
-        bytes memory signature = _activation(OWNER_KEY, CHAIN, owner, address(implementation), EXIT, 0, DEADLINE);
-        OrchidYieldAccount(payable(owner)).activate(EXIT, DEADLINE, signature);
-
-        vm.expectRevert(OrchidYieldAccount.AlreadyActivated.selector);
-        OrchidYieldAccount(payable(owner)).activate(EXIT, DEADLINE, signature);
-    }
-
     function testKeepsTheFirstExitAfterAFreshlySignedActivation() public {
         _delegate();
         OrchidYieldAccount(payable(owner))
@@ -113,6 +104,7 @@ contract OrchidYieldAccountTest {
 
         vm.expectRevert(OrchidYieldAccount.AlreadyActivated.selector);
         OrchidYieldAccount(payable(owner)).activate(other, DEADLINE, signature);
+        _expect(keccak256(bytes(OrchidYieldAccount(payable(owner)).stellarExit())) == keccak256(bytes(EXIT)));
     }
 
     function testRejectsAnExpiredActivation() public {

@@ -1,3 +1,4 @@
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -59,6 +60,14 @@ const ledgerFault = (fault: CallReverted) =>
 
 const sameAddress = (left: string, right: string) =>
   left.toLowerCase() === right.toLowerCase();
+
+const halfCurveOrder = secp256k1.Point.CURVE().n / 2n;
+
+const canonical = (s: `0x${string}`) => {
+  const value = BigInt(s);
+
+  return value > 0n && value <= halfCurveOrder;
+};
 
 const signedBy = (
   account: EvmAddress,
@@ -129,7 +138,8 @@ export class YieldAccounts extends Context.Service<
             !sameAddress(authorization.address, delegate) ||
             activation.deadline <= now ||
             activation.deadline >
-              now + activationWindowSeconds + clockSkewSeconds
+              now + activationWindowSeconds + clockSkewSeconds ||
+            !canonical(authorization.s)
           )
             return false;
 
@@ -196,6 +206,12 @@ export class YieldAccounts extends Context.Service<
 
           if (activation.authorization.nonce !== accountNonce)
             return new SavingsActivationRefused();
+
+          const implemented = yield* ledger
+            .deployed(implementation.value)
+            .pipe(Effect.catchTag("CallReverted", ledgerFault));
+
+          if (!implemented) return new SavingsActivationRefused();
 
           const relayer = privateKeyToAccount(Redacted.value(relayerSecret));
 

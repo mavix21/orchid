@@ -6,11 +6,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { parseAbi } from "viem";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { hexToBigInt, numberToHex, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   type AccountAddress,
   AuthorizationNonce,
+  DelegationAuthorization,
   EvmAddress,
   SavingsActivated,
   SavingsActivation,
@@ -18,7 +20,10 @@ import {
   SavingsNotActivated,
   type SavingsPort,
 } from "../src/contract";
-import { networkProfiles } from "../src/contract/network-profile";
+import {
+  type NetworkProfile,
+  networkProfiles,
+} from "../src/contract/network-profile";
 import { DraftRejected } from "../src/device/outcomes";
 import { makeSavingsEffects } from "../src/device/savings";
 import {
@@ -27,7 +32,10 @@ import {
   signSavingsActivation,
 } from "../src/device/savings-key";
 import { browserKeyStore } from "../src/device/browser-key-store";
-import { generateSecretPhrase } from "../src/device/secret-phrase";
+import {
+  type SecretPhrase,
+  generateSecretPhrase,
+} from "../src/device/secret-phrase";
 import { activationWindowSeconds } from "../src/evm/savings-activation";
 import { WalletSettings } from "../src/server/settings.server";
 import {
@@ -49,30 +57,33 @@ const yieldAccountAbi = parseAbi([
   "function stellarExit() view returns (string)",
 ]);
 
-const testLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const { profile } = yield* BaseLedger;
-
-    return YieldAccounts.layerFor(profile).pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Layer.succeed(WalletSettings, {
-            rpcUrl: "https://ledger.unused.test",
-            reserveSponsorSecret: Redacted.make("unused"),
-            feePayerSecret: Redacted.make("unused"),
-            passkeyOrigins: [],
-            humanCheckSecret: Redacted.make("unused"),
-            sessionSecret: Redacted.make("unused"),
-          }),
-          Layer.succeed(YieldAccountSettings, {
-            relayerSecret: relayerSecretFrom(relayerSecret),
-          }),
-          FetchHttpClient.layer,
-        ),
+const yieldAccountsFor = (profile: NetworkProfile) =>
+  YieldAccounts.layerFor(profile).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(WalletSettings, {
+          rpcUrl: "https://ledger.unused.test",
+          reserveSponsorSecret: Redacted.make("unused"),
+          feePayerSecret: Redacted.make("unused"),
+          passkeyOrigins: [],
+          humanCheckSecret: Redacted.make("unused"),
+          sessionSecret: Redacted.make("unused"),
+        }),
+        Layer.succeed(YieldAccountSettings, {
+          relayerSecret: relayerSecretFrom(relayerSecret),
+        }),
+        FetchHttpClient.layer,
       ),
-    );
-  }),
+    ),
+  );
+
+const testLayer = Layer.unwrap(
+  Effect.map(BaseLedger, ({ profile }) => yieldAccountsFor(profile)),
 ).pipe(Layer.provideMerge(baseLedgerLayer));
+
+const undeployed = EvmAddress.make(
+  "0x000000000000000000000000000000000000dEaD",
+);
 
 const savingsPort = Effect.map(YieldAccounts, (accounts): SavingsPort => ({
   authorizationNonce: accounts.authorizationNonce,
@@ -112,6 +123,37 @@ const activationFor = (
       authorizationNonce: 0,
       ...overrides,
     } satisfies ActivationRequest;
+  });
+
+const signedWith =
+  (overrides: Partial<ActivationRequest>) =>
+  (phrase: SecretPhrase, wallet: AccountAddress) =>
+    Effect.map(activationFor(wallet, overrides), (request) =>
+      signSavingsActivation(phrase, request),
+    );
+
+const forgedByAnotherKey = (phrase: SecretPhrase, wallet: AccountAddress) =>
+  Effect.map(
+    signedWith({})(holder().phrase, wallet),
+    (forged) =>
+      new SavingsActivation({ ...forged, account: savingsAccountOf(phrase) }),
+  );
+
+const withHighSDelegation = (phrase: SecretPhrase, wallet: AccountAddress) =>
+  Effect.map(signedWith({})(phrase, wallet), (activation) => {
+    const { authorization } = activation;
+
+    return new SavingsActivation({
+      ...activation,
+      authorization: new DelegationAuthorization({
+        ...authorization,
+        yParity: authorization.yParity === 1 ? 0 : 1,
+        s: numberToHex(
+          secp256k1.Point.CURVE().n - hexToBigInt(authorization.s),
+          { size: 32 },
+        ),
+      }),
+    });
   });
 
 layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
@@ -216,35 +258,32 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
   it.effect.each([
     {
       name: "delegates on another chain",
-      altered: { chainId: 8453 },
+      signed: signedWith({ chainId: 8453 }),
     },
     {
       name: "delegates to another implementation",
-      altered: {
-        implementation: EvmAddress.make(
-          "0x000000000000000000000000000000000000dEaD",
-        ),
-      },
+      signed: signedWith({ implementation: undeployed }),
     },
-    { name: "has expired", altered: { deadline: 1 } },
+    { name: "has expired", signed: signedWith({ deadline: 1 }) },
     {
       name: "delegates with a stale account nonce",
-      altered: { authorizationNonce: 7 },
+      signed: signedWith({ authorizationNonce: 7 }),
     },
     {
       name: "outlives the activation window",
-      altered: { deadline: 4_000_000_000 },
+      signed: signedWith({ deadline: 4_000_000_000 }),
     },
-  ])("refuses an activation that $name before paying for it", ({ altered }) =>
+    { name: "was signed by another key", signed: forgedByAnotherKey },
+    {
+      name: "carries a malleable high-s delegation",
+      signed: withHighSDelegation,
+    },
+  ])("refuses an activation that $name before paying for it", ({ signed }) =>
     Effect.gen(function* () {
       const accounts = yield* YieldAccounts;
       const { phrase, wallet } = holder();
       const sponsored = yield* relayerTransactions;
-
-      const activation = signSavingsActivation(
-        phrase,
-        yield* activationFor(wallet, altered),
-      );
+      const activation = yield* signed(phrase, wallet);
 
       expect(yield* accounts.activate(activation)).toEqual(
         new SavingsActivationRefused(),
@@ -256,25 +295,39 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
     }),
   );
 
-  it.effect("refuses an activation signed by another key", () =>
-    Effect.gen(function* () {
-      const accounts = yield* YieldAccounts;
-      const { phrase, wallet } = holder();
-      const impostor = holder();
-      const account = savingsAccountOf(phrase);
+  it.effect(
+    "refuses to pay for a delegation to an implementation with no code",
+    () =>
+      Effect.gen(function* () {
+        const { profile } = yield* BaseLedger;
+        const { phrase, wallet } = holder();
+        const sponsored = yield* relayerTransactions;
 
-      const forged = new SavingsActivation({
-        ...signSavingsActivation(impostor.phrase, yield* activationFor(wallet)),
-        account,
-      });
+        const activation = yield* signedWith({ implementation: undeployed })(
+          phrase,
+          wallet,
+        );
 
-      expect(yield* accounts.activate(forged)).toEqual(
-        new SavingsActivationRefused(),
-      );
-      expect(yield* accounts.activation(wallet, account)).toEqual(
-        new SavingsNotActivated(),
-      );
-    }),
+        const outcome = yield* Effect.flatMap(YieldAccounts, (accounts) =>
+          accounts.activate(activation),
+        ).pipe(
+          Effect.provide(
+            yieldAccountsFor({
+              ...profile,
+              yieldRoute: {
+                ...profile.yieldRoute,
+                base: {
+                  ...profile.yieldRoute.base,
+                  delegationImplementation: Option.some(undeployed),
+                },
+              },
+            }),
+          ),
+        );
+
+        expect(outcome).toEqual(new SavingsActivationRefused());
+        expect(yield* relayerTransactions).toBe(sponsored);
+      }),
   );
 
   it.effect(

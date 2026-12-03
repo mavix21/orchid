@@ -32,41 +32,52 @@ interface SavingsKey {
   };
 }
 
+const wiped = <A>(key: HDKey, use: (key: HDKey) => A): A => {
+  try {
+    return use(key);
+  } finally {
+    key.wipePrivateData();
+  }
+};
+
 const withSavingsKey = <A>(
   phrase: SecretPhrase,
   use: (key: SavingsKey) => A,
 ): A => {
   const seed = mnemonicToSeedSync(phrase);
-  const node = HDKey.fromMasterSeed(seed).derive(savingsDerivationPath);
 
   try {
-    const { privateKey, publicKey } = node;
+    return wiped(HDKey.fromMasterSeed(seed), (master) =>
+      wiped(
+        master.derive(savingsDerivationPath),
+        ({ privateKey, publicKey }) => {
+          if (privateKey === null || publicKey === null)
+            throw new Error("Derived savings key is incomplete");
 
-    if (privateKey === null || publicKey === null)
-      throw new Error("Derived savings key is incomplete");
+          return use({
+            account: Schema.decodeSync(EvmAddress)(
+              publicKeyToAddress(
+                bytesToHex(secp256k1.Point.fromBytes(publicKey).toBytes(false)),
+              ),
+            ),
+            sign: (digest) => {
+              const signature = secp256k1.sign(hexToBytes(digest), privateKey, {
+                prehash: false,
+                format: "recovered",
+              });
 
-    return use({
-      account: Schema.decodeSync(EvmAddress)(
-        publicKeyToAddress(
-          bytesToHex(secp256k1.Point.fromBytes(publicKey).toBytes(false)),
-        ),
+              return {
+                yParity: signature[0] === 1 ? 1 : 0,
+                r: bytesToHex(signature.subarray(1, 33)),
+                s: bytesToHex(signature.subarray(33, 65)),
+              };
+            },
+          });
+        },
       ),
-      sign: (digest) => {
-        const signature = secp256k1.sign(hexToBytes(digest), privateKey, {
-          prehash: false,
-          format: "recovered",
-        });
-
-        return {
-          yParity: signature[0] === 1 ? 1 : 0,
-          r: bytesToHex(signature.subarray(1, 33)),
-          s: bytesToHex(signature.subarray(33, 65)),
-        };
-      },
-    });
+    );
   } finally {
     seed.fill(0);
-    node.wipePrivateData();
   }
 };
 

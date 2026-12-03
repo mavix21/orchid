@@ -49,6 +49,10 @@ const HexData = Schema.TemplateLiteral(["0x", Schema.String]).check(
   Schema.isPattern(/^0x[0-9a-fA-F]*$/u),
 );
 
+const Quantity = Schema.TemplateLiteral(["0x", Schema.String]).check(
+  Schema.isPattern(/^0x[0-9a-fA-F]+$/u),
+);
+
 const Reply = Schema.fromJsonString(
   Schema.Union([
     Schema.Struct({ result: Schema.Unknown }),
@@ -61,11 +65,9 @@ const Reply = Schema.fromJsonString(
   ]),
 );
 
-const Block = Schema.Struct({ baseFeePerGas: HexData });
+const Block = Schema.Struct({ baseFeePerGas: Quantity });
 
-const Receipt = Schema.NullOr(Schema.Struct({ status: HexData }));
-
-export type Receipt = typeof Receipt.Type;
+const Receipt = Schema.NullOr(Schema.Struct({ status: Quantity }));
 
 export class CallReverted extends Schema.TaggedError<CallReverted>()(
   "CallReverted",
@@ -113,7 +115,7 @@ export const yieldAccountLedger = (
     );
 
   const quantity = (method: string, params: ReadonlyArray<unknown>) =>
-    call(method, params, HexData).pipe(Effect.map((value) => BigInt(value)));
+    call(method, params, Quantity).pipe(Effect.map((value) => BigInt(value)));
 
   const delegate = (account: EvmAddress) =>
     call("eth_getCode", [account, "latest"], HexData).pipe(
@@ -139,13 +141,22 @@ export const yieldAccountLedger = (
       ],
       HexData,
     ).pipe(
-      Effect.map((data) =>
-        decodeFunctionResult({
-          abi: yieldAccountAbi,
-          functionName: "stellarExit",
-          data,
+      Effect.flatMap((data) =>
+        Effect.try({
+          try: () =>
+            decodeFunctionResult({
+              abi: yieldAccountAbi,
+              functionName: "stellarExit",
+              data,
+            }),
+          catch: () => new CallReverted(),
         }),
       ),
+    );
+
+  const deployed = (contract: EvmAddress) =>
+    call("eth_getCode", [contract, "latest"], HexData).pipe(
+      Effect.map((code) => code !== "0x"),
     );
 
   const boundExitOf = Effect.fn("YieldAccount.boundExitOf")(function* (
@@ -246,5 +257,5 @@ export const yieldAccountLedger = (
       }),
     );
 
-  return { boundExitOf, accountNonce, submit, settled };
+  return { boundExitOf, deployed, accountNonce, submit, settled };
 };

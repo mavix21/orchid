@@ -384,6 +384,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(installed.credential.id).toBe(profile?.credentialId);
           expect(installed.public.backup).toBe("stored");
+          expect(installed.public.savingsAccount).toBe(
+            savingsAccountOf(phrase),
+          );
           expect(yield* restoredPhrase(auth)).toBe(phrase);
         }),
     );
