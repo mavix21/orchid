@@ -19,7 +19,7 @@ const availabilityFn = createServerFn({ method: "POST" })
     ),
   );
 
-export const investingAvailability = reach(
+export const savingsAvailability = reach(
   YieldAvailability,
   AvailabilityCall,
   {},

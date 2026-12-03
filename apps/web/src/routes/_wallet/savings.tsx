@@ -4,7 +4,6 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   CircleOffIcon,
-  CloudOffIcon,
   FingerprintIcon,
   SproutIcon,
   TrendingUpIcon,
@@ -24,24 +23,24 @@ import * as Match from "effect/Match";
 
 import { Screen, ScreenActions } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
-import { investingAvailability } from "@/invested/invested.functions";
+import { savingsAvailability } from "@/savings/savings.functions";
 import { unavailableNotice } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
-export const Route = createFileRoute("/_wallet/invested")({
+export const Route = createFileRoute("/_wallet/savings")({
   ssr: false,
   preload: false,
   pendingMs: 0,
-  pendingComponent: InvestedPending,
-  loader: () => Effect.runPromise(investingAvailability),
-  component: InvestedScreen,
+  pendingComponent: SavingsPending,
+  loader: () => Effect.runPromise(savingsAvailability),
+  component: SavingsScreen,
 });
 
-function InvestedFrame({ children }: { children: React.ReactNode }) {
+function SavingsFrame({ children }: { children: React.ReactNode }) {
   return (
     <Screen>
       <TopNav
-        title={m.invested_title()}
+        title={m.savings_title()}
         label={m.common_back()}
         icon={<ChevronLeftIcon absoluteStrokeWidth />}
         link={<Link to="/home" />}
@@ -51,12 +50,12 @@ function InvestedFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function InvestedPending() {
+function SavingsPending() {
   return (
-    <InvestedFrame>
+    <SavingsFrame>
       <main
         aria-busy="true"
-        aria-label={m.invested_checking()}
+        aria-label={m.savings_checking()}
         className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8"
       >
         <div className="flex flex-col gap-4">
@@ -70,7 +69,7 @@ function InvestedPending() {
           <Skeleton className="h-11 w-full" />
         </div>
       </main>
-    </InvestedFrame>
+    </SavingsFrame>
   );
 }
 
@@ -79,11 +78,13 @@ type Tone = "growing" | "paused";
 function Hero({
   tone,
   icon,
+  badges,
   title,
   children,
 }: {
   tone: Tone;
   icon: React.ReactNode;
+  badges: React.ReactNode;
   title: string;
   children?: React.ReactNode;
 }) {
@@ -99,6 +100,7 @@ function Hero({
       >
         {icon}
       </span>
+      <div className="flex flex-wrap gap-2">{badges}</div>
       <h1 className="font-display text-h1 text-balance">{title}</h1>
       {children}
     </div>
@@ -127,92 +129,55 @@ function Benefit({
   );
 }
 
-function StillWorks({ children }: { children: string }) {
-  return (
-    <p className="flex items-start gap-3 text-body text-pretty">
-      <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground [&_svg]:size-3.5">
-        <CheckIcon absoluteStrokeWidth />
-      </span>
-      {children}
-    </p>
-  );
-}
-
-function GoHomeButton({ variant }: { variant: "default" | "secondary" }) {
-  return (
-    <Button
-      className="w-full"
-      variant={variant}
-      nativeButton={false}
-      render={<Link to="/home" />}
-    >
-      {m.common_back_home()}
-    </Button>
-  );
-}
-
-function ComingSoon() {
+function NotActivated() {
   return (
     <>
       <main className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8">
         <Hero
           tone="growing"
           icon={<SproutIcon absoluteStrokeWidth />}
-          title={m.invested_intro_title()}
+          badges={
+            <>
+              <Badge variant="neutral">{m.savings_state_not_activated()}</Badge>
+              {networkSetting === "testnet" ? (
+                <Badge variant="neutral">{m.savings_test()}</Badge>
+              ) : null}
+            </>
+          }
+          title={m.savings_intro_title()}
         >
           <p className="text-body-lg text-pretty text-muted-foreground">
-            {m.invested_intro_note()}
+            {m.savings_intro_note()}
           </p>
-          {networkSetting === "testnet" ? (
-            <Badge variant="neutral">{m.invested_test()}</Badge>
-          ) : null}
         </Hero>
         <ul className="flex flex-col gap-6">
           <Benefit
             icon={<TrendingUpIcon absoluteStrokeWidth />}
-            title={m.invested_earns_title()}
-            note={m.invested_earns_note()}
+            title={m.savings_earns_title()}
+            note={m.savings_earns_note()}
           />
           <Benefit
             icon={<ArrowLeftRightIcon absoluteStrokeWidth />}
-            title={m.invested_choose_title()}
-            note={m.invested_choose_note()}
+            title={m.savings_choose_title()}
+            note={m.savings_choose_note()}
           />
           <Benefit
             icon={<FingerprintIcon absoluteStrokeWidth />}
-            title={m.invested_approve_title()}
-            note={m.invested_approve_note()}
+            title={m.savings_approve_title()}
+            note={m.savings_approve_note()}
           />
         </ul>
       </main>
       <ScreenActions>
         <p className="w-full rounded-lg bg-muted px-4 py-3 text-center text-label text-pretty">
-          {m.invested_coming_soon()}
+          {m.savings_coming_soon()}
         </p>
       </ScreenActions>
     </>
   );
 }
 
-function Unavailable() {
-  return (
-    <>
-      <main className="flex flex-1 flex-col gap-6 px-5 pt-4 pb-8">
-        <Hero
-          tone="paused"
-          icon={<CircleOffIcon absoluteStrokeWidth />}
-          title={m.invested_unavailable_title()}
-        />
-        <StillWorks>{m.invested_still_works()}</StillWorks>
-      </main>
-      <ScreenActions>
-        <GoHomeButton variant="default" />
-      </ScreenActions>
-    </>
-  );
-}
-
-function Unchecked({ note, retry }: { note: string; retry: boolean }) {
+function Unavailable({ note, retry }: { note?: string; retry: boolean }) {
   const router = useRouter();
   const [checking, setChecking] = useState(false);
 
@@ -227,14 +192,24 @@ function Unchecked({ note, retry }: { note: string; retry: boolean }) {
       <main className="flex flex-1 flex-col gap-6 px-5 pt-4 pb-8">
         <Hero
           tone="paused"
-          icon={<CloudOffIcon absoluteStrokeWidth />}
-          title={m.invested_check_failed()}
+          icon={<CircleOffIcon absoluteStrokeWidth />}
+          badges={
+            <Badge variant="warning">{m.savings_state_unavailable()}</Badge>
+          }
+          title={m.savings_unavailable_title()}
         >
-          <p className="text-body-lg text-pretty text-muted-foreground">
-            {note}
-          </p>
+          {note ? (
+            <p className="text-body-lg text-pretty text-muted-foreground">
+              {note}
+            </p>
+          ) : null}
         </Hero>
-        <StillWorks>{m.invested_available_unchanged()}</StillWorks>
+        <p className="flex items-start gap-3 text-body text-pretty">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground [&_svg]:size-3.5">
+            <CheckIcon absoluteStrokeWidth />
+          </span>
+          {m.savings_still_works()}
+        </p>
       </main>
       <ScreenActions>
         {retry ? (
@@ -242,48 +217,55 @@ function Unchecked({ note, retry }: { note: string; retry: boolean }) {
             {m.common_retry()}
           </Button>
         ) : null}
-        <GoHomeButton variant={retry ? "secondary" : "default"} />
+        <Button
+          className="w-full"
+          variant={retry ? "secondary" : "default"}
+          nativeButton={false}
+          render={<Link to="/home" />}
+        >
+          {m.common_back_home()}
+        </Button>
       </ScreenActions>
     </>
   );
 }
 
-const walletUnchecked = (failure: WalletUnavailable) => {
+const unchecked = (failure: WalletUnavailable) => {
   const notice = unavailableNotice(failure);
 
-  return <Unchecked note={notice.message} retry={notice.actionable} />;
+  return <Unavailable note={notice.message} retry={notice.actionable} />;
 };
 
 const availabilityView = (outcome: YieldAvailability | WalletUnavailable) =>
   Match.valueTags(outcome, {
-    YieldRouteVerified: () => <ComingSoon />,
-    YieldRouteMismatched: () => <Unavailable />,
-    YieldRouteIncomplete: () => <Unavailable />,
-    YieldRouteDisabled: () => <Unavailable />,
+    YieldRouteVerified: () => <NotActivated />,
+    YieldRouteMismatched: () => <Unavailable retry={false} />,
+    YieldRouteIncomplete: () => <Unavailable retry={false} />,
+    YieldRouteDisabled: () => <Unavailable retry={false} />,
     YieldRouteUnreachable: () => (
-      <Unchecked note={m.invested_check_later()} retry />
+      <Unavailable note={m.savings_check_failed()} retry />
     ),
-    Offline: walletUnchecked,
-    ServerUnreachable: walletUnchecked,
-    LedgerUnreachable: walletUnchecked,
-    ServiceFailed: walletUnchecked,
-    SessionRequired: walletUnchecked,
-    RateLimited: walletUnchecked,
-    InvalidResponse: walletUnchecked,
+    Offline: unchecked,
+    ServerUnreachable: unchecked,
+    LedgerUnreachable: unchecked,
+    ServiceFailed: unchecked,
+    SessionRequired: unchecked,
+    RateLimited: unchecked,
+    InvalidResponse: unchecked,
   });
 
-function InvestedScreen() {
+function SavingsScreen() {
   const outcome = Route.useLoaderData();
 
   return (
-    <InvestedFrame>
+    <SavingsFrame>
       <div
-        data-testid="invested-availability"
+        data-testid="savings-availability"
         data-state={outcome._tag}
         className="flex flex-1 flex-col"
       >
         {availabilityView(outcome)}
       </div>
-    </InvestedFrame>
+    </SavingsFrame>
   );
 }

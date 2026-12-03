@@ -20,7 +20,6 @@ export function HomeSkeleton() {
             <Skeleton className="h-5 w-32" />
           </div>
           <div className="flex flex-col gap-1">
-            <Skeleton className="h-5 w-20" />
             <Skeleton className="h-14 w-44" />
           </div>
           <div className="flex gap-2">

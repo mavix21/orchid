@@ -16,10 +16,10 @@ import { Route as CreateAccountRouteImport } from "./routes/create-account";
 import { Route as RRouteImport } from "./routes/r";
 import { Route as RestoreRouteImport } from "./routes/restore";
 import { Route as WalletAppRouteImport } from "./routes/_wallet/_app";
-import { Route as WalletInvestedRouteImport } from "./routes/_wallet/invested";
 import { Route as WalletLinksRouteImport } from "./routes/_wallet/links";
 import { Route as WalletReceiveRouteImport } from "./routes/_wallet/receive";
 import { Route as WalletRequestRouteImport } from "./routes/_wallet/request";
+import { Route as WalletSavingsRouteImport } from "./routes/_wallet/savings";
 import { Route as ApiAgentRouteImport } from "./routes/api/agent";
 import { Route as PayIdRouteImport } from "./routes/pay/$id";
 import { Route as WalletAppActivityRouteImport } from "./routes/_wallet/_app/activity";
@@ -62,11 +62,6 @@ const WalletAppRoute = WalletAppRouteImport.update({
   id: "/_app",
   getParentRoute: () => WalletRoute,
 } as any);
-const WalletInvestedRoute = WalletInvestedRouteImport.update({
-  id: "/invested",
-  path: "/invested",
-  getParentRoute: () => WalletRoute,
-} as any);
 const WalletLinksRoute = WalletLinksRouteImport.update({
   id: "/links",
   path: "/links",
@@ -80,6 +75,11 @@ const WalletReceiveRoute = WalletReceiveRouteImport.update({
 const WalletRequestRoute = WalletRequestRouteImport.update({
   id: "/request",
   path: "/request",
+  getParentRoute: () => WalletRoute,
+} as any);
+const WalletSavingsRoute = WalletSavingsRouteImport.update({
+  id: "/savings",
+  path: "/savings",
   getParentRoute: () => WalletRoute,
 } as any);
 const ApiAgentRoute = ApiAgentRouteImport.update({
@@ -129,10 +129,10 @@ export interface FileRoutesByFullPath {
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
-  "/invested": typeof WalletInvestedRoute;
   "/links": typeof WalletLinksRoute;
   "/receive": typeof WalletReceiveRoute;
   "/request": typeof WalletRequestRoute;
+  "/savings": typeof WalletSavingsRoute;
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/activity": typeof WalletAppActivityRoute;
@@ -148,10 +148,10 @@ export interface FileRoutesByTo {
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
-  "/invested": typeof WalletInvestedRoute;
   "/links": typeof WalletLinksRoute;
   "/receive": typeof WalletReceiveRoute;
   "/request": typeof WalletRequestRoute;
+  "/savings": typeof WalletSavingsRoute;
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/activity": typeof WalletAppActivityRoute;
@@ -170,10 +170,10 @@ export interface FileRoutesById {
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
   "/_wallet/_app": typeof WalletAppRouteWithChildren;
-  "/_wallet/invested": typeof WalletInvestedRoute;
   "/_wallet/links": typeof WalletLinksRoute;
   "/_wallet/receive": typeof WalletReceiveRoute;
   "/_wallet/request": typeof WalletRequestRoute;
+  "/_wallet/savings": typeof WalletSavingsRoute;
   "/api/agent": typeof ApiAgentRoute;
   "/pay/$id": typeof PayIdRoute;
   "/_wallet/_app/activity": typeof WalletAppActivityRoute;
@@ -191,10 +191,10 @@ export interface FileRouteTypes {
     | "/create-account"
     | "/r"
     | "/restore"
-    | "/invested"
     | "/links"
     | "/receive"
     | "/request"
+    | "/savings"
     | "/api/agent"
     | "/pay/$id"
     | "/activity"
@@ -210,10 +210,10 @@ export interface FileRouteTypes {
     | "/create-account"
     | "/r"
     | "/restore"
-    | "/invested"
     | "/links"
     | "/receive"
     | "/request"
+    | "/savings"
     | "/api/agent"
     | "/pay/$id"
     | "/activity"
@@ -231,10 +231,10 @@ export interface FileRouteTypes {
     | "/r"
     | "/restore"
     | "/_wallet/_app"
-    | "/_wallet/invested"
     | "/_wallet/links"
     | "/_wallet/receive"
     | "/_wallet/request"
+    | "/_wallet/savings"
     | "/api/agent"
     | "/pay/$id"
     | "/_wallet/_app/activity"
@@ -307,13 +307,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WalletAppRouteImport;
       parentRoute: typeof WalletRoute;
     };
-    "/_wallet/invested": {
-      id: "/_wallet/invested";
-      path: "/invested";
-      fullPath: "/invested";
-      preLoaderRoute: typeof WalletInvestedRouteImport;
-      parentRoute: typeof WalletRoute;
-    };
     "/_wallet/links": {
       id: "/_wallet/links";
       path: "/links";
@@ -333,6 +326,13 @@ declare module "@tanstack/react-router" {
       path: "/request";
       fullPath: "/request";
       preLoaderRoute: typeof WalletRequestRouteImport;
+      parentRoute: typeof WalletRoute;
+    };
+    "/_wallet/savings": {
+      id: "/_wallet/savings";
+      path: "/savings";
+      fullPath: "/savings";
+      preLoaderRoute: typeof WalletSavingsRouteImport;
       parentRoute: typeof WalletRoute;
     };
     "/api/agent": {
@@ -414,20 +414,20 @@ const WalletAppRouteWithChildren = WalletAppRoute._addFileChildren(
 
 interface WalletRouteChildren {
   WalletAppRoute: typeof WalletAppRouteWithChildren;
-  WalletInvestedRoute: typeof WalletInvestedRoute;
   WalletLinksRoute: typeof WalletLinksRoute;
   WalletReceiveRoute: typeof WalletReceiveRoute;
   WalletRequestRoute: typeof WalletRequestRoute;
+  WalletSavingsRoute: typeof WalletSavingsRoute;
   WalletSendAssetRoute: typeof WalletSendAssetRoute;
   WalletSendIndexRoute: typeof WalletSendIndexRoute;
 }
 
 const WalletRouteChildren: WalletRouteChildren = {
   WalletAppRoute: WalletAppRouteWithChildren,
-  WalletInvestedRoute: WalletInvestedRoute,
   WalletLinksRoute: WalletLinksRoute,
   WalletReceiveRoute: WalletReceiveRoute,
   WalletRequestRoute: WalletRequestRoute,
+  WalletSavingsRoute: WalletSavingsRoute,
   WalletSendAssetRoute: WalletSendAssetRoute,
   WalletSendIndexRoute: WalletSendIndexRoute,
 };

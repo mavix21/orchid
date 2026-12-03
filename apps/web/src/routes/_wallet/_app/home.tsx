@@ -18,7 +18,7 @@ import { RecentActivity } from "@/activity/recent-activity";
 import { BalanceHeader } from "@/components/balance-header";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
-import { InvestedEntry } from "@/invested/invested-entry";
+import { SavingsEntry } from "@/savings/savings-entry";
 import {
   type DeviceHome,
   OpeningFlow,
@@ -127,7 +127,7 @@ function Home({
         {Option.isSome(backup) && backup.value !== "stored" ? (
           <BackupNotice />
         ) : null}
-        <InvestedEntry />
+        <SavingsEntry />
         <RecentActivity activity={activity} />
       </main>
     </Screen>

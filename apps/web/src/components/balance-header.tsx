@@ -27,7 +27,6 @@ export function BalanceHeader({
         </p>
       </div>
       <div className="flex flex-col gap-1">
-        <p className="text-label text-muted-foreground">{m.home_available()}</p>
         <DollarFigure
           dollars={dollars}
           className="text-display"
