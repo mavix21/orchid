@@ -464,18 +464,22 @@
   --willow-bottom: calc(
     max(env(safe-area-inset-bottom), --spacing(4)) + --spacing(15.5)
   );
-  position: fixed;
-  z-index: 40;
-  right: --spacing(2);
-  bottom: var(--willow-bottom);
-  width: min(calc(100vw - --spacing(4)), 24rem);
-  height: min(
+  --willow-width: min(calc(100vw - --spacing(4)), 24rem);
+  --willow-height: min(
     calc(
       100svh - var(--willow-bottom) -
         max(env(safe-area-inset-top), --spacing(4))
     ),
     36rem
   );
+  --willow-dx: calc(var(--willow-width) - --spacing(18.5));
+  --willow-dy: calc(var(--willow-height) - --spacing(17.5));
+  position: fixed;
+  z-index: 40;
+  right: --spacing(2);
+  bottom: var(--willow-bottom);
+  width: var(--willow-width);
+  height: var(--willow-height);
   pointer-events: none;
 
   @media (width >= 48rem) {
@@ -493,28 +497,35 @@
   border-radius: --spacing(9);
   background-color: var(--card);
   color: var(--card-foreground);
-  box-shadow: var(--shadow-surface);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 6px var(--shadow-color-overlay),
+    0 20px 44px -10px var(--shadow-color-floating);
   clip-path: inset(
     calc(100% - --spacing(16)) --spacing(2) --spacing(2)
       calc(100% - --spacing(16)) round --spacing(7)
   );
+  opacity: 0;
   pointer-events: none;
-  transition: clip-path 240ms var(--ease-out-quint);
+  transition:
+    clip-path 240ms var(--ease-out-quint),
+    opacity 0s linear 240ms;
 
-  &[data-state="open"] {
-    clip-path: inset(--spacing(-10) round --spacing(19));
+  .willow-dock[data-state="open"] & {
+    clip-path: inset(--spacing(-14) round --spacing(23));
+    opacity: 1;
     pointer-events: auto;
-    transition-duration: 380ms;
+    transition:
+      clip-path 380ms var(--ease-out-quint),
+      opacity 0s linear;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    opacity: 0;
     transition:
       opacity 150ms ease,
       clip-path 0s linear 150ms;
 
-    &[data-state="open"] {
-      opacity: 1;
+    .willow-dock[data-state="open"] & {
       transition:
         opacity 150ms ease,
         clip-path 0s linear;
@@ -540,6 +551,12 @@
     scale: 0.97;
   }
 
+  .willow-dock[data-state="open"] & {
+    opacity: 0;
+    scale: 0.9;
+    pointer-events: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     transition: opacity 200ms ease;
 
@@ -547,8 +564,251 @@
       scale: 1;
     }
 
-    &:active {
+    &:active,
+    .willow-dock[data-state="open"] & {
       scale: 1;
     }
+  }
+}
+
+@utility willow-flight {
+  position: absolute;
+  top: --spacing(3);
+  left: --spacing(4);
+  z-index: 1;
+  width: --spacing(11);
+  height: --spacing(11);
+  pointer-events: none;
+  translate: var(--willow-dx) 0;
+  transition: translate 420ms var(--ease-in-out-cubic);
+
+  .willow-dock[data-state="open"] & {
+    translate: 0 0;
+    transition: translate 600ms var(--ease-in-out-cubic);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    .willow-dock[data-state="open"] & {
+      transition: none;
+    }
+  }
+}
+
+@keyframes willow-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes willow-reappear {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility willow-flight-rise {
+  position: absolute;
+  inset: 0;
+  translate: 0 var(--willow-dy);
+  transition: translate 420ms var(--ease-in-out-cubic);
+
+  @starting-style {
+    opacity: 0;
+    scale: 0.95;
+  }
+
+  .willow-dock[data-state="open"] & {
+    translate: 0 0;
+    transition: translate 600ms var(--ease-out-cubic);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    animation: willow-reappear 200ms ease both;
+
+    .willow-dock[data-state="open"] & {
+      transition: none;
+      animation: willow-appear 200ms ease both;
+    }
+  }
+}
+
+@keyframes willow-petal-drift {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(0deg);
+  }
+  25% {
+    opacity: 0.9;
+    transform: scale(1) rotate(35deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(--spacing(4)) scale(0.8) rotate(120deg);
+  }
+}
+
+@keyframes willow-petal-return {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(0deg);
+  }
+  25% {
+    opacity: 0.9;
+    transform: scale(1) rotate(-35deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(--spacing(4)) scale(0.8) rotate(-120deg);
+  }
+}
+
+@utility willow-trail {
+  position: absolute;
+  top: calc(--spacing(3) + --spacing(4));
+  left: calc(--spacing(4) + --spacing(4));
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@utility willow-petal {
+  position: absolute;
+  width: --spacing(3);
+  height: --spacing(3);
+  border-radius: 100% 0;
+  background-color: var(--primary);
+  opacity: 0;
+  translate: calc(var(--willow-dx) * var(--along-x))
+    calc(var(--willow-dy) * var(--along-y));
+
+  &:nth-child(even) {
+    background-color: var(--flower-blush);
+  }
+
+  &:nth-child(1) {
+    --along-x: 0.9865;
+    --along-y: 0.614;
+    --at: 0.15;
+  }
+
+  &:nth-child(2) {
+    --along-x: 0.892;
+    --along-y: 0.343;
+    --at: 0.3;
+  }
+
+  &:nth-child(3) {
+    --along-x: 0.6355;
+    --along-y: 0.166;
+    --at: 0.45;
+  }
+
+  &:nth-child(4) {
+    --along-x: 0.256;
+    --along-y: 0.064;
+    --at: 0.6;
+  }
+
+  &:nth-child(5) {
+    --along-x: 0.0625;
+    --along-y: 0.016;
+    --at: 0.75;
+  }
+
+  .willow-dock[data-state="open"] & {
+    animation: willow-petal-drift 650ms var(--ease-out-quad) both;
+    animation-delay: calc(var(--at) * 600ms);
+  }
+
+  .willow-dock[data-state="closing"] & {
+    animation: willow-petal-return 500ms var(--ease-out-quad) both;
+    animation-delay: calc((1 - var(--at)) * 420ms);
+  }
+}
+
+@keyframes willow-breathe {
+  to {
+    scale: 1.035;
+  }
+}
+
+@keyframes willow-blink {
+  0%,
+  92%,
+  100% {
+    scale: 1 1;
+  }
+  95% {
+    scale: 1 0.1;
+  }
+}
+
+@utility willow-face {
+  position: relative;
+  display: block;
+  transform-origin: 50% 85%;
+  animation: willow-breathe 3.2s var(--ease-in-out-quad) infinite alternate;
+
+  .willow-dock:not([data-state="closed"]) &,
+  .willow-dock[data-page="hidden"] & {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility willow-face-eyes {
+  transform-origin: 51% 62%;
+  animation: willow-blink 5.2s linear infinite;
+
+  .willow-dock:not([data-state="closed"]) &,
+  .willow-dock[data-page="hidden"] & {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes willow-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(--spacing(-1));
+  }
+}
+
+@utility willow-dot {
+  display: block;
+  width: --spacing(1.5);
+  height: --spacing(1.5);
+  border-radius: 9999px;
+  background-color: currentColor;
+  animation: willow-dot 1.2s var(--ease-in-out-quad) infinite;
+
+  &:nth-child(2) {
+    animation-delay: 150ms;
+  }
+
+  &:nth-child(3) {
+    animation-delay: 300ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.6;
   }
 }

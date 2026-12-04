@@ -78,11 +78,7 @@ const waitingOnServer = (): HumanCheckStatus => "waiting";
 export const useHumanCheckStatus = () =>
   useSyncExternalStore(watchHumanCheck, humanCheckStatus, waitingOnServer);
 
-export function HumanCheckWidget({ quiet = false }: { quiet?: boolean }) {
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const status = useHumanCheckStatus();
-
+function useTurnstile(host: HTMLDivElement | null) {
   useEffect(() => {
     if (host === null) return;
 
@@ -130,6 +126,51 @@ export function HumanCheckWidget({ quiet = false }: { quiet?: boolean }) {
       if (widgetId !== undefined) window.turnstile?.remove(widgetId);
     };
   }, [host]);
+}
+
+const challengeRetries = 3;
+
+const challengeRetryMs = 3000;
+
+export function HumanCheckChallenge() {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const status = useHumanCheckStatus();
+
+  useTurnstile(host);
+
+  useEffect(() => {
+    if (status !== "unavailable" || attempt >= challengeRetries) return;
+
+    const again = setTimeout(
+      () => setAttempt((current) => current + 1),
+      challengeRetryMs,
+    );
+
+    return () => clearTimeout(again);
+  }, [status, attempt]);
+
+  return (
+    <div
+      key={attempt}
+      ref={setHost}
+      aria-hidden={status !== "interactive"}
+      data-testid="human-check-challenge"
+      className={
+        status === "interactive"
+          ? "absolute inset-x-3 bottom-full z-10 mb-2 flex justify-center rounded-lg bg-card p-2 shadow-overlay"
+          : "pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0"
+      }
+    />
+  );
+}
+
+export function HumanCheckWidget({ quiet = false }: { quiet?: boolean }) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const status = useHumanCheckStatus();
+
+  useTurnstile(host);
 
   const retry = (
     <div
