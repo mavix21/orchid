@@ -36,7 +36,7 @@ const petalAngles = Array.from(
 
 function Bloom() {
   return (
-    <g transform="translate(47 13) rotate(-14)">
+    <g transform="translate(46 9) rotate(-14)">
       <g transform={`scale(${bloomScale})`}>
         {petalAngles.map((angle) => (
           <path
@@ -56,7 +56,7 @@ function Ear({ side }: { side: 1 | -1 }) {
   return (
     <g transform={side === 1 ? undefined : "translate(120 0) scale(-1 1)"}>
       <path
-        d="M25 38C22 30 23 23 27 20C33 20 39 24 42 30Z"
+        d="M28 40C22 31 23 23 27 20C33 20 39 24 42 30Z"
         fill={shade}
         stroke={outline}
         strokeWidth={2}
@@ -98,7 +98,13 @@ export function PiggyBank({ className }: { className?: string }) {
       aria-hidden="true"
       className={cn("overflow-visible", className)}
     >
-      <ellipse cx={60} cy={112} rx={34} ry={4} fill={shade} opacity={0.35} />
+      <ellipse
+        cx={60}
+        cy={112}
+        rx={34}
+        ry={4}
+        fill="var(--shadow-color-floating)"
+      />
       <path
         d="M101 74C108 72 111 78 107 81C104 83 101 79 105 77C108 76 111 79 112 82"
         fill="none"
@@ -128,16 +134,17 @@ export function PiggyBank({ className }: { className?: string }) {
       />
       <Ear side={1} />
       <Ear side={-1} />
+      <ellipse cx={60} cy={66} rx={44} ry={42} fill={hide} />
+      <ellipse cx={57} cy={62} rx={38} ry={37} fill={belly} />
       <ellipse
         cx={60}
         cy={66}
         rx={44}
         ry={42}
-        fill={hide}
+        fill="none"
         stroke={outline}
         strokeWidth={2.2}
       />
-      <ellipse cx={57} cy={62} rx={38} ry={37} fill={belly} />
       <ellipse
         cx={42}
         cy={38}
@@ -170,13 +177,13 @@ export function PiggyBank({ className }: { className?: string }) {
       <ellipse cx={55.5} cy={62} rx={1.8} ry={3} fill={outline} />
       <ellipse cx={64.5} cy={62} rx={1.8} ry={3} fill={outline} />
       <path
-        d="M50 25C49 21 48 18 47 15"
+        d="M50 25C49 20 48 15 46 11"
         fill="none"
         stroke={stem}
         strokeWidth={2.2}
         strokeLinecap="round"
       />
-      <path d="M49 21C45 17 41 18 40 19C42 22 46 23 49 21Z" fill={stem} />
+      <path d="M50 23C54 19 58 20 59 21C57 24 53 25 50 23Z" fill={stem} />
       <Bloom />
     </svg>
   );
