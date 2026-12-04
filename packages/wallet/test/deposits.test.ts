@@ -59,10 +59,15 @@ const outsider = () => addressOf(Keypair.random());
 const depositEntries = (entries: ReadonlyArray<ActivityEntry>) =>
   entries.flatMap((entry) => (entry instanceof DepositActivity ? [entry] : []));
 
-const listedDeposits = Effect.fn(function* (address: AccountAddress) {
+const listedDeposits = Effect.fn(function* (
+  address: AccountAddress,
+  movedLedger?: number,
+) {
   const wallet = yield* Wallet;
 
-  return depositEntries((yield* activityOf(wallet, address)).entries);
+  return depositEntries(
+    (yield* activityOf(wallet, address, movedLedger)).entries,
+  );
 });
 
 const storedAmounts = (address: AccountAddress) =>
@@ -388,6 +393,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           yield* makeWalletCheckStale;
           expect(yield* listedDeposits(alice)).toHaveLength(2);
+
+          ledgers.latestLedger = 230;
+          paymentEvent(outsider(), alice, 6_000_000n);
+          expect(yield* listedDeposits(alice)).toHaveLength(2);
+          expect(yield* listedDeposits(alice, 230)).toHaveLength(3);
         }),
     );
 

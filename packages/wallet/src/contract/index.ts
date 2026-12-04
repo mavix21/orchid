@@ -1,12 +1,10 @@
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Approval, type Approvals, SigningRequest } from "./approval";
+import { SigningRequest } from "./approval";
 import {
   AssetBusy,
   AssetDraft,
   AssetFailed,
-  AssetOrder,
   AssetOrderId,
   AssetPending,
   AssetSettled,
@@ -20,18 +18,12 @@ import {
 } from "./asset-orders";
 import { Amount, Asset, PositiveAmount, withinAssetMaximum } from "./assets";
 import {
-  type BackupEnrollment,
   ChallengeIssued,
   ChallengeRefused,
-  type PasskeyAssertion,
-  type PasskeyChallenge,
   RegistrationRefused,
-  type RestoreStep,
-  type SessionStep,
 } from "./backup";
 import { UnclaimedFundsId } from "./unclaimed-funds";
-import type { WalletUnavailable } from "./failures";
-import { HumanCheckRefused, type HumanCheckToken } from "./human-check";
+import { HumanCheckRefused } from "./human-check";
 import {
   AccountAddress,
   DestinationAddress,
@@ -43,7 +35,6 @@ import {
   PaymentLinkChecking,
   PaymentLinkNotFound,
   PaymentLinkOpen,
-  PaymentLinkReceipt,
   PaymentLinkReceiptInvalid,
   PaymentLinkUnrecognized,
   PaymentLinkUnresolved,
@@ -52,21 +43,15 @@ import {
   TransferId,
 } from "./payment-links";
 import {
-  type CancelPaymentRequestStep,
-  type OpenPaymentRequestsStep,
   PayPaymentRequestRefusal,
-  type PaymentRequestId,
   PaymentRequestPaid,
-  type PaymentRequestStep,
 } from "./payment-requests";
 import {
   PayoutDestination,
   PayoutQuote,
   PayoutQuoteChanged,
-  type PayoutStep,
   PayoutUnavailable,
   LocalAmount,
-  type LocalCurrency,
 } from "./payouts";
 import { NeedsReopening, NotOpened, UnclaimedFunds } from "./standing";
 
@@ -93,6 +78,8 @@ export * from "./payment-links";
 export * from "./payment-requests";
 
 export * from "./payouts";
+
+export * from "./ports";
 
 export * from "./standing";
 
@@ -759,73 +746,3 @@ export const Overview = Schema.Union([
 ]);
 
 export type Overview = typeof Overview.Type;
-
-export interface WalletPort<E = WalletUnavailable> {
-  overview(address: AccountAddress): Effect.Effect<Overview, E>;
-  open(
-    claim: WalletClaim,
-    approvals: Option.Option<Approvals>,
-    humanCheck?: Option.Option<HumanCheckToken>,
-  ): Effect.Effect<OpenStep, E>;
-  transfer(
-    order: TransferOrder,
-    approval: Option.Option<Approval>,
-  ): Effect.Effect<TransferStep, E>;
-  manage(
-    order: AssetOrder,
-    approval: Option.Option<Approval>,
-  ): Effect.Effect<AssetStep, E>;
-  paymentLinks(address: AccountAddress): Effect.Effect<PaymentLinksStep, E>;
-  activity(
-    address: AccountAddress,
-    before?: ActivityCursor,
-  ): Effect.Effect<ActivityStep, E>;
-  paymentLink(link: AccountAddress): Effect.Effect<PaymentLinkStep, E>;
-  claimPaymentLink(
-    order: ExternalLinkOrder,
-    approval: Option.Option<Approval>,
-  ): Effect.Effect<ExternalLinkStep, E>;
-  resolvePaymentLink(
-    sender: AccountAddress,
-    receipt: PaymentLinkReceipt,
-  ): Effect.Effect<ResolveReceiptStep, E>;
-  quotePayout(
-    link: AccountAddress,
-    currency: LocalCurrency,
-  ): Effect.Effect<PayoutQuoteStep, E>;
-  requestPayout(
-    order: PayoutOrder,
-    approval: Option.Option<Approval>,
-  ): Effect.Effect<PayoutClaimStep, E>;
-  payout(id: AssetOrderId): Effect.Effect<PayoutStep, E>;
-  restoreChallenge(): Effect.Effect<PasskeyChallenge, E>;
-  enrollmentChallenge(
-    claim: WalletClaim,
-    humanCheck?: Option.Option<HumanCheckToken>,
-  ): Effect.Effect<EnrollmentChallengeStep, E>;
-  enroll(
-    enrollment: BackupEnrollment,
-    approvals: Approvals,
-  ): Effect.Effect<EnrollStep, E>;
-  restore(assertion: PasskeyAssertion): Effect.Effect<RestoreStep, E>;
-  sessionChallenge(): Effect.Effect<PasskeyChallenge, E>;
-  beginSession(assertion: PasskeyAssertion): Effect.Effect<SessionStep, E>;
-}
-
-export interface RequestPaymentsPort<E = WalletUnavailable> {
-  pay(
-    id: PaymentRequestId,
-    order: TransferOrder,
-    approval: Option.Option<Approval>,
-  ): Effect.Effect<PayPaymentRequestStep, E>;
-  read(id: PaymentRequestId): Effect.Effect<PaymentRequestStep, E>;
-  open(address: AccountAddress): Effect.Effect<OpenPaymentRequestsStep, E>;
-  cancel(
-    address: AccountAddress,
-    id: PaymentRequestId,
-  ): Effect.Effect<CancelPaymentRequestStep, E>;
-  activity(
-    address: AccountAddress,
-    before?: ActivityCursor,
-  ): Effect.Effect<RequestActivityStep, E>;
-}

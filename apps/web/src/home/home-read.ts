@@ -94,7 +94,12 @@ const encodeHomeRead = Schema.encodeSync(HomeRead);
 const decodeHomeRead = Schema.decodeSync(HomeRead);
 
 const prefetchedHome = sessionPrefetch<HomePrefetch>();
-const foregroundHome = sessionPrefetch<DeviceHome>();
+
+const foregroundHome = sessionPrefetch<{
+  readonly shown: DeviceHome;
+  readonly movedLedger: number | undefined;
+}>();
+
 const isUnavailable = Schema.is(WalletUnavailable);
 const staleOnReturnMillis = 15_000;
 
@@ -119,7 +124,8 @@ const shownPrefetch = ({
 const readOnDevice = async (reloading: boolean) => {
   releaseRenderedView();
 
-  const previous = reloading ? foregroundHome.take() : Option.none();
+  const foreground = reloading ? foregroundHome.take() : Option.none();
+  const previous = Option.map(foreground, ({ shown }) => shown);
 
   const prefetched = Option.isSome(previous)
     ? Option.none()
@@ -128,7 +134,10 @@ const readOnDevice = async (reloading: boolean) => {
   const [overview, saved, activity] = await Promise.all([
     overviewOnDevice(prefetched),
     walletClient.saved(),
-    activityOnDevice(prefetched),
+    activityOnDevice(
+      prefetched,
+      Option.getOrUndefined(foreground)?.movedLedger,
+    ),
   ]);
 
   if (Option.isSome(previous) && isUnavailable(overview))
@@ -201,10 +210,10 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
       ? read.overview.profile.address
       : undefined;
 
-  const refresh = useEffectEvent(() => {
+  const refresh = useEffectEvent((movedLedger?: number) => {
     if (!Predicate.isTagged(read, "DeviceHome")) return;
 
-    foregroundHome.hold(Option.some(read));
+    foregroundHome.hold(Option.some({ shown: read, movedLedger }));
     Effect.runSync(devicePorts.expire);
     void router.invalidate({ filter: (match) => match.routeId === routeId });
   });
@@ -226,7 +235,7 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
       stop?.();
       stop =
         document.visibilityState === "visible"
-          ? watchAccount(watched, () => refresh())
+          ? watchAccount(watched, (movedLedger) => refresh(movedLedger))
           : undefined;
     };
 

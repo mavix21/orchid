@@ -49,20 +49,25 @@ it("replays an operation that arrived just before the watch stopped", async () =
     "GDRXE2BQUC3AZNPVFSCEZ76NJ3WWL25FYFK6RGZGIEKWE4SOOHSUJUJ6",
   );
 
-  let rereads = 0;
-  const stop = watchAccount(address, () => rereads++);
+  const movedLedgers: Array<number | undefined> = [];
+
+  const reread = (movedLedger?: number) => {
+    movedLedgers.push(movedLedger);
+  };
+
+  const stop = watchAccount(address, reread);
   const first = await latestStream();
 
-  first.deliver("101");
+  first.deliver("26056729066221569");
   await vi.advanceTimersByTimeAsync(2_000);
-  first.deliver("102");
+  first.deliver("26056737656152065");
   stop();
   await vi.advanceTimersByTimeAsync(2_000);
 
-  const stopAgain = watchAccount(address, () => rereads++);
+  const stopAgain = watchAccount(address, reread);
 
-  expect((await latestStream()).cursor).toBe("101");
-  expect(rereads).toBe(1);
+  expect((await latestStream()).cursor).toBe("26056729066221569");
+  expect(movedLedgers).toEqual([6_066_805]);
   stopAgain();
 });
 

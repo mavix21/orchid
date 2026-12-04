@@ -74,7 +74,10 @@ export interface PaymentRequestEffects {
   ): Effect.Effect<CreatePaymentRequestOutcome>;
   open(): Effect.Effect<OpenPaymentRequestsOutcome>;
   cancel(id: PaymentRequestId): Effect.Effect<CancelPaymentRequestOutcome>;
-  activity(before?: ActivityCursor): Effect.Effect<ActivityOutcome>;
+  activity(
+    before?: ActivityCursor,
+    movedLedger?: number,
+  ): Effect.Effect<ActivityOutcome>;
   adoptActivity(
     address: AccountAddress,
     prefetched: RequestActivityStep,
@@ -113,8 +116,8 @@ export function makePaymentRequestEffects(
       asRequester((address) => port.create(address, request)),
     open: () => asRequester((address) => port.open(address)),
     cancel: (id) => asRequester((address) => port.cancel(address, id)),
-    activity: (before) =>
-      asRequester((address) => port.activity(address, before)),
+    activity: (before, movedLedger) =>
+      asRequester((address) => port.activity(address, before, movedLedger)),
     adoptActivity: (address, prefetched) =>
       asRequester((stored) =>
         stored === address ? Effect.succeed(prefetched) : port.activity(stored),

@@ -56,6 +56,7 @@ export const depositFlow = Effect.gen(function* () {
 
   const catchUp = Effect.fn("Wallet.catchUpDeposits")(function* (
     address: AccountAddress,
+    movedLedger: number,
   ) {
     const now = yield* DateTime.now;
 
@@ -63,9 +64,12 @@ export const depositFlow = Effect.gen(function* () {
       DateTime.toEpochMillis(now) - DateTime.toEpochMillis(check.closedAt) <=
       seconds * 1000;
 
+    const current = (check: DepositCheck) =>
+      within(depositFreshness)(check) && check.ledger >= movedLedger;
+
     const walletCheck = yield* deposits.checked(address);
 
-    if (Option.exists(walletCheck, within(depositFreshness))) return;
+    if (Option.exists(walletCheck, current)) return;
 
     const feedCheck = Option.flatMap(
       yield* deposits.cursor(chain.depositFeed),
@@ -73,7 +77,7 @@ export const depositFlow = Effect.gen(function* () {
         Option.map(closedAt, (at): DepositCheck => ({ ledger, closedAt: at })),
     );
 
-    if (Option.exists(feedCheck, within(depositFreshness))) return;
+    if (Option.exists(feedCheck, current)) return;
 
     const recentLedgers = [walletCheck, feedCheck]
       .flatMap((check) =>
@@ -105,8 +109,8 @@ export const depositFlow = Effect.gen(function* () {
 
   return {
     ingest,
-    catchUp: (address: AccountAddress) =>
-      catchUp(address).pipe(
+    catchUp: (address: AccountAddress, movedLedger: number) =>
+      catchUp(address, movedLedger).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Deposit catch-up failed", Cause.pretty(cause)),
         ),
