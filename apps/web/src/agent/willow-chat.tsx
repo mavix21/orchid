@@ -8,21 +8,18 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@workspace/ui/components/input-group";
-import {
-  Message,
-  MessageContent,
-  MessageGroup,
-} from "@workspace/ui/components/message";
+import { Message, MessageContent } from "@workspace/ui/components/message";
 import { type Holding, baseAsset } from "@workspace/wallet";
 import * as Match from "effect/Match";
 
-import { HumanCheckWidget } from "@/wallet/human-check-widget";
+import { HumanCheckChallenge } from "@/wallet/human-check-widget";
 import { m } from "@/paraglide/messages";
 import type { AgentMessage, AgentPart, DroppedProposal } from "./agent-message";
 import { AgentToolPart } from "./agent-parts";
 import { requestLimit } from "./agent-turn";
 import { conversationOf, refusalStatusOf } from "./assistant-conversation";
 import { useLiveWillow, useWillowLook } from "./willow-avatar";
+import { isBusy, isWritingReply, runningToolOf } from "./willow-state";
 
 const pickableAssetsOf = (holding: Holding) => {
   const held = holding.balances.map((balance) => balance.asset);
@@ -64,6 +61,38 @@ function ToolPart({
   );
 }
 
+const stepText = (tool: string | undefined) =>
+  Match.value(tool).pipe(
+    Match.when("tool-wallet_overview", () => m.agent_step_balance()),
+    Match.when("tool-recent_activity", () => m.agent_step_activity()),
+    Match.when("tool-payment_links", () => m.agent_step_links()),
+    Match.when("tool-propose_transfer", () => m.agent_step_transfer()),
+    Match.when("tool-propose_payment_link", () => m.agent_step_link()),
+    Match.when("tool-propose_take_back", () => m.agent_step_take_back()),
+    Match.orElse(() => m.agent_step_thinking()),
+  );
+
+function WillowWorking({ tool }: { tool: string | undefined }) {
+  return (
+    <Message data-testid="willow-progress">
+      <MessageContent>
+        <Bubble variant="muted">
+          <BubbleContent>
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <span aria-hidden className="flex items-center gap-1">
+                <span className="willow-dot" />
+                <span className="willow-dot" />
+                <span className="willow-dot" />
+              </span>
+              <span role="status">{stepText(tool)}</span>
+            </span>
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
 function WillowSays({ children }: { children: React.ReactNode }) {
   return (
     <Message>
@@ -93,7 +122,9 @@ export function WillowChat({
   const { messages, sendMessage, setMessages, addToolOutput, status, error } =
     useChat<AgentMessage>({ chat: conversationOf(holding.profile.address) });
 
-  const { look, noteTyping, stopTyping } = useWillowLook(status);
+  const busy = isBusy(status);
+  const running = busy ? runningToolOf(messages) : undefined;
+  const look = useWillowLook(status, running !== undefined);
 
   useLiveWillow(face, look, onAwake);
 
@@ -127,7 +158,6 @@ export function WillowChat({
 
     if (draft.trim() === "") return;
 
-    stopTyping();
     void sendMessage({ text: draft });
     setDraft("");
   };
@@ -138,12 +168,7 @@ export function WillowChat({
         ref={transcript}
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4"
       >
-        <MessageGroup>
-          <WillowSays>{m.agent_intro()}</WillowSays>
-          <p className="text-caption text-muted-foreground">
-            {m.agent_disclosure()}
-          </p>
-        </MessageGroup>
+        <WillowSays>{m.agent_intro()}</WillowSays>
         {messages.map((message) => (
           <Message
             key={message.id}
@@ -182,14 +207,17 @@ export function WillowChat({
             </MessageContent>
           </Message>
         ))}
+        {busy && !isWritingReply(messages) ? (
+          <WillowWorking tool={running} />
+        ) : null}
         {error === undefined ? null : (
           <p role="alert" className="text-body text-destructive">
             {failureText(error)}
           </p>
         )}
       </div>
-      <HumanCheckWidget quiet />
-      <form className="p-2 pr-18" onSubmit={send}>
+      <form className="relative p-3" onSubmit={send}>
+        <HumanCheckChallenge />
         <InputGroup>
           <InputGroupInput
             ref={request}
@@ -198,10 +226,7 @@ export function WillowChat({
             placeholder={m.agent_placeholder()}
             aria-label={m.agent_placeholder()}
             data-testid="willow-request"
-            onChange={(event) => {
-              setDraft(event.target.value);
-              noteTyping();
-            }}
+            onChange={(event) => setDraft(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
             <InputGroupButton

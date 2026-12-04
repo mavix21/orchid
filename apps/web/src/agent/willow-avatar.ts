@@ -3,22 +3,16 @@ import type { ChatStatus } from "ai";
 import { type MountedAvatar, mountAvatar } from "open-bot-avatar/dom";
 
 import { willowBody, willowDefinition, willowInk } from "./willow-definition";
-import { type WillowLook, willowLookOf } from "./willow-state";
-
-const typingPauseMs = 1200;
+import { type WillowLook, isBusy, willowLookOf } from "./willow-state";
 
 const celebrationMs = 4000;
 
-const busy: ReadonlySet<ChatStatus> = new Set(["submitted", "streaming"]);
-
-export function useWillowLook(status: ChatStatus) {
-  const [typing, setTyping] = useState(false);
+export function useWillowLook(status: ChatStatus, running: boolean) {
   const [answered, setAnswered] = useState(false);
   const previous = useRef(status);
-  const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    const finished = busy.has(previous.current) && status === "ready";
+    const finished = isBusy(previous.current) && status === "ready";
 
     previous.current = status;
     setAnswered(finished);
@@ -30,25 +24,7 @@ export function useWillowLook(status: ChatStatus) {
     return () => clearTimeout(settle);
   }, [status]);
 
-  useEffect(() => () => clearTimeout(typingTimer.current), []);
-
-  const noteTyping = () => {
-    setTyping(true);
-    setAnswered(false);
-    clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => setTyping(false), typingPauseMs);
-  };
-
-  const stopTyping = () => {
-    clearTimeout(typingTimer.current);
-    setTyping(false);
-  };
-
-  return {
-    look: willowLookOf({ status, typing, answered }),
-    noteTyping,
-    stopTyping,
-  };
+  return willowLookOf({ status, answered, running });
 }
 
 export function useLiveWillow(

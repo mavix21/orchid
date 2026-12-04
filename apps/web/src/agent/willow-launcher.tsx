@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { XIcon } from "lucide-react";
+import { InfoIcon, XIcon } from "lucide-react";
 import { Button } from "@workspace/ui/components/button";
 import type { Holding } from "@workspace/wallet";
 
@@ -22,10 +22,21 @@ const WillowChat = lazy(() =>
 
 const staysHydrated = () => () => undefined;
 
+const watchPage = (onChange: () => void) => {
+  document.addEventListener("visibilitychange", onChange);
+
+  return () => document.removeEventListener("visibilitychange", onChange);
+};
+
+const pageShown = () => document.visibilityState === "visible";
+
+const petals = ["first", "second", "third", "fourth", "fifth"];
+
 export function WillowLauncher({ holding }: { holding: Holding }) {
   const [open, setOpen] = useState(false);
   const [present, setPresent] = useState(false);
   const [awake, setAwake] = useState(false);
+  const [about, setAbout] = useState(false);
   const [face, setFace] = useState<HTMLSpanElement | null>(null);
 
   const launcher = useRef<HTMLButtonElement>(null);
@@ -33,12 +44,15 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
 
   const panelId = useId();
   const titleId = useId();
+  const aboutId = useId();
 
   const hydrated = useSyncExternalStore(
     staysHydrated,
     () => true,
     () => false,
   );
+
+  const shown = useSyncExternalStore(watchPage, pageShown, () => false);
 
   useEffect(() => {
     if (open) panel.current?.focus({ preventScroll: true });
@@ -56,8 +70,15 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
 
   if (!hydrated) return null;
 
+  const state = open ? "open" : present ? "closing" : "closed";
+
   return (
-    <div className="willow-dock">
+    <div
+      className="willow-dock"
+      data-state={state}
+      data-page={shown ? "shown" : "hidden"}
+      data-testid="willow-dock"
+    >
       <section
         ref={panel}
         id={panelId}
@@ -65,7 +86,6 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         aria-labelledby={titleId}
         tabIndex={-1}
         inert={!open}
-        data-state={open ? "open" : "closed"}
         data-testid="willow-panel"
         className="willow-surface outline-none"
         onKeyDown={(event) => {
@@ -75,10 +95,23 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
           if (event.target === event.currentTarget && !open) setPresent(false);
         }}
       >
-        <header className="flex items-center gap-2 py-3 pr-3 pl-5">
-          <h2 id={titleId} className="flex-1 font-display text-h2">
+        <header className="flex items-center gap-1 py-3 pr-3 pl-4">
+          <span aria-hidden className="size-11 shrink-0" />
+          <h2 id={titleId} className="pl-1 font-display text-h2">
             {m.agent_title()}
           </h2>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={m.agent_about()}
+            aria-expanded={about}
+            aria-controls={aboutId}
+            data-testid="willow-about"
+            onClick={() => setAbout((current) => !current)}
+          >
+            <InfoIcon />
+          </Button>
+          <span className="flex-1" />
           <Button
             variant="ghost"
             size="icon"
@@ -88,6 +121,13 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
             <XIcon />
           </Button>
         </header>
+        <p
+          id={aboutId}
+          hidden={!about}
+          className="px-5 pb-3 text-caption text-muted-foreground"
+        >
+          {m.agent_disclosure()}
+        </p>
         {present ? (
           <Suspense fallback={<div className="flex-1" />}>
             <WillowChat holding={holding} face={face} onAwake={setAwake} />
@@ -101,19 +141,21 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         aria-expanded={open}
         aria-controls={panelId}
         data-testid="willow-launcher"
-        className="willow-launcher flex size-14 items-center justify-center rounded-full bg-accent shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="willow-launcher size-14 rounded-full bg-accent shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onPointerDown={() => void loadChat()}
         onClick={open ? close : show}
-      >
-        <WillowFace
-          className={
-            awake
-              ? "size-11 opacity-0 transition-opacity duration-200"
-              : "size-11"
-          }
-        />
-        <span ref={setFace} className="absolute size-11" />
-      </button>
+      />
+      <span aria-hidden className="willow-trail">
+        {petals.map((petal) => (
+          <span key={petal} className="willow-petal" />
+        ))}
+      </span>
+      <span aria-hidden className="willow-flight">
+        <span className="willow-flight-rise">
+          <WillowFace awake={awake} />
+          <span ref={setFace} className="absolute inset-0" />
+        </span>
+      </span>
     </div>
   );
 }
