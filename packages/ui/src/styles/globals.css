@@ -612,7 +612,10 @@
   position: absolute;
   inset: 0;
   translate: 0 var(--willow-dy);
-  transition: translate 420ms var(--ease-in-out-cubic);
+  transition:
+    translate 420ms var(--ease-in-cubic),
+    opacity 200ms var(--ease-out-quad),
+    scale 200ms var(--ease-out-quad);
 
   @starting-style {
     opacity: 0;
