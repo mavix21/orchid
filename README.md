@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/core-flow.gif" alt="Orchid core flow in nine steps: Rosa starts on Home with 50 USDC, creates and shares a 20 USDC payment link, Lucia opens it to create a passkey wallet or pick a local wallet, Rosa asks Willow to prepare a 5 dollar payment link, opens Savings so her dollars earn while they rest, and sees everything settled on Home" width="700" />
+  <img src="docs/assets/core-flow.gif" alt="Orchid core flow in nine steps: Rosa starts on Home with 50 USDC, creates and shares a 20 USDC payment link, Lucia opens it to create a passkey wallet or pick a local wallet, Rosa asks Willow to prepare a 5 dollar payment link, opens Savings so her dollars can earn while they rest, and sees Lucia's 20 USDC payment link settled on Home" width="700" />
 </p>
 
 <p align="center">
@@ -198,6 +198,7 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 - [x] Willow, the in-app assistant for balances, activity and payment proposals
 - [x] Savings ("Ahorro") opt-in setup with passkey approval on testnet
 - [ ] Savings ("Ahorro") deposits and withdrawals
+- [ ] Tokenized stocks
 - [ ] Licensed payout partners, starting with Yape in Peru
 - [ ] Payment requests payable from other Stellar wallets
 - [ ] Mainnet launch
