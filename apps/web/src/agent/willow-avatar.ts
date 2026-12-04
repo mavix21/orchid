@@ -34,6 +34,7 @@ export function useWillowLook(status: ChatStatus) {
 
   const noteTyping = () => {
     setTyping(true);
+    setAnswered(false);
     clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => setTyping(false), typingPauseMs);
   };

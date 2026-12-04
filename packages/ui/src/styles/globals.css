@@ -527,9 +527,28 @@
   right: --spacing(2);
   bottom: --spacing(2);
   pointer-events: auto;
-  transition: scale 150ms var(--ease-out-quad);
+  transition:
+    scale 150ms var(--ease-out-quad),
+    opacity 200ms var(--ease-out-quad);
+
+  @starting-style {
+    opacity: 0;
+    scale: 0.95;
+  }
 
   &:active {
     scale: 0.97;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 200ms ease;
+
+    @starting-style {
+      scale: 1;
+    }
+
+    &:active {
+      scale: 1;
+    }
   }
 }
