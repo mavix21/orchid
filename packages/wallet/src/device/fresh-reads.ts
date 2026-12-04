@@ -37,10 +37,8 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
       { capacity: 1, timeToLive: keptWhile(window, "RequestActivityPage") },
     );
 
-    const expireOverview = Cache.invalidateAll(overviews);
-
     const expire = Effect.all(
-      [expireOverview, Cache.invalidateAll(activities)],
+      [Cache.invalidateAll(overviews), Cache.invalidateAll(activities)],
       { discard: true },
     );
 
@@ -97,5 +95,5 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
       },
     };
 
-    return { ...fresh, expireOverview };
+    return { ...fresh, expire };
   });

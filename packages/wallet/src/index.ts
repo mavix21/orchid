@@ -37,6 +37,8 @@ export {
 
 export { type WalletPorts, freshReads } from "./device/fresh-reads";
 
+export { watchAccount } from "./account-watch";
+
 export { currentUntil } from "./device/opening-drafts";
 
 export { receiveCurrentUntil } from "./device/link-receive";
