@@ -14,7 +14,7 @@ import * as Match from "effect/Match";
 
 import { HumanCheckChallenge } from "@/wallet/human-check-widget";
 import { m } from "@/paraglide/messages";
-import type { AgentMessage, AgentPart, DroppedProposal } from "./agent-message";
+import type { AgentMessage } from "./agent-message";
 import { AgentToolPart } from "./agent-parts";
 import { requestLimit } from "./agent-turn";
 import { conversationOf, refusalStatusOf } from "./assistant-conversation";
@@ -35,11 +35,6 @@ const pickableAssetsOf = (holding: Holding) => {
     : [baseAsset, ...held];
 };
 
-const droppedText: Readonly<Record<DroppedProposal, () => string>> = {
-  cancelled: m.agent_proposal_cancelled,
-  changing: m.agent_proposal_changing,
-};
-
 const failureText = (error: Error) =>
   Match.value(refusalStatusOf(error)).pipe(
     Match.when(401, () => m.agent_session_required()),
@@ -49,23 +44,6 @@ const failureText = (error: Error) =>
     Match.when(429, () => m.agent_rate_limited()),
     Match.orElse(() => m.agent_unavailable()),
   );
-
-const droppedOf = (message: AgentMessage, part: AgentPart) =>
-  "toolCallId" in part ? message.metadata?.dropped[part.toolCallId] : undefined;
-
-function ToolPart({
-  dropped,
-  children,
-}: {
-  dropped: DroppedProposal | undefined;
-  children: React.ReactNode;
-}) {
-  return dropped === undefined ? (
-    children
-  ) : (
-    <p className="text-body text-muted-foreground">{droppedText[dropped]()}</p>
-  );
-}
 
 const stepText = (tool: string | undefined) =>
   Match.value(tool).pipe(
@@ -120,10 +98,9 @@ export function WillowChat({
 }) {
   const [draft, setDraft] = useState("");
 
-  const request = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
 
-  const { messages, sendMessage, setMessages, addToolOutput, status, error } =
+  const { messages, sendMessage, addToolOutput, status, error } =
     useChat<AgentMessage>({ chat: conversationOf(holding.profile.address) });
 
   const busy = isBusy(status);
@@ -138,26 +115,11 @@ export function WillowChat({
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
   }, [messages, error, working]);
 
-  const drop = (toolCallId: string, reason: DroppedProposal) =>
-    setMessages((current) =>
-      current.map((message) =>
-        message.parts.some(
-          (part) => "toolCallId" in part && part.toolCallId === toolCallId,
-        )
-          ? {
-              ...message,
-              metadata: {
-                dropped: {
-                  ...message.metadata?.dropped,
-                  [toolCallId]: reason,
-                },
-              },
-            }
-          : message,
-      ),
-    );
-
   const assets = pickableAssetsOf(holding);
+
+  const lastAskedAt = messages
+    .map((message) => message.role)
+    .lastIndexOf("user");
 
   const send = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -202,21 +164,13 @@ export function WillowChat({
                     </Bubble>
                   )
                 ) : (
-                  <ToolPart
+                  <AgentToolPart
                     key={`${message.id}-${index}`}
-                    dropped={droppedOf(message, part)}
-                  >
-                    <AgentToolPart
-                      part={part}
-                      assets={assets}
-                      answer={addToolOutput}
-                      onCancel={(toolCallId) => drop(toolCallId, "cancelled")}
-                      onChange={(toolCallId) => {
-                        drop(toolCallId, "changing");
-                        request.current?.focus();
-                      }}
-                    />
-                  </ToolPart>
+                    part={part}
+                    assets={assets}
+                    answer={addToolOutput}
+                    outdated={at < lastAskedAt}
+                  />
                 ),
               )}
               {working && at === lastAt && message.role === "assistant" ? (
@@ -242,7 +196,6 @@ export function WillowChat({
         <HumanCheckChallenge />
         <InputGroup>
           <InputGroupInput
-            ref={request}
             value={draft}
             maxLength={requestLimit}
             placeholder={m.agent_placeholder()}

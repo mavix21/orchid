@@ -144,17 +144,9 @@ const UserTurn = Schema.Struct({
   parts: Schema.Array(TextPart).check(Schema.isMaxLength(partLimit)),
 });
 
-const DroppedProposals = Schema.Record(
-  ToolCallId,
-  Schema.Literals(["cancelled", "changing"]),
-);
-
-type DroppedProposals = typeof DroppedProposals.Type;
-
 const AssistantTurn = Schema.Struct({
   role: Schema.Literal("assistant"),
   parts: Schema.Array(AssistantPart).check(Schema.isMaxLength(partLimit)),
-  metadata: Schema.optional(Schema.Struct({ dropped: DroppedProposals })),
 });
 
 type AssistantTurn = typeof AssistantTurn.Type;
@@ -168,14 +160,7 @@ export const ChatRequest = Schema.Struct({
 
 export type ChatRequest = typeof ChatRequest.Type;
 
-const proposals: ReadonlySet<string> = new Set(proposalTypes);
-
 const skippedQuestion = "The user did not answer and wrote a new message.";
-
-const droppedResult = {
-  cancelled: "The user cancelled this proposal.",
-  changing: "The user dropped this proposal to change it.",
-};
 
 const toolCallOf = (part: AssistantPart) =>
   part.type === "text" || part.type === "step-start"
@@ -189,26 +174,10 @@ const toolCallOf = (part: AssistantPart) =>
         }),
       ];
 
-const toolResultOf = (part: AssistantPart, dropped: DroppedProposals) => {
+const toolResultOf = (part: AssistantPart) => {
   if (part.type === "text" || part.type === "step-start") return [];
 
   const name = part.type.slice("tool-".length);
-
-  const reason =
-    proposals.has(part.type) && Object.hasOwn(dropped, part.toolCallId)
-      ? dropped[part.toolCallId]
-      : undefined;
-
-  if (reason !== undefined)
-    return [
-      Prompt.toolResultPart({
-        id: part.toolCallId,
-        name,
-        isFailure: true,
-        result: droppedResult[reason],
-        providerExecuted: false,
-      }),
-    ];
 
   if (part.state === "input-available")
     return [
@@ -254,7 +223,7 @@ const stepsOf = (parts: ReadonlyArray<AssistantPart>) => {
   return steps;
 };
 
-const assistantMessagesOf = ({ parts, metadata }: AssistantTurn) =>
+const assistantMessagesOf = ({ parts }: AssistantTurn) =>
   stepsOf(parts).flatMap((step) => {
     const texts = step.flatMap((part) =>
       part.type === "text" ? [Prompt.textPart({ text: part.text })] : [],
@@ -262,9 +231,7 @@ const assistantMessagesOf = ({ parts, metadata }: AssistantTurn) =>
 
     const calls = step.flatMap(toolCallOf);
 
-    const results = step.flatMap((part) =>
-      toolResultOf(part, metadata?.dropped ?? {}),
-    );
+    const results = step.flatMap(toolResultOf);
 
     const content = [...texts, ...calls];
 
@@ -303,15 +270,8 @@ const memoAnswerOf = (part: AssistantPart): ReadonlyArray<TypedMemo> =>
     ? [{ destination: part.input.recipient, value: part.output.value }]
     : [];
 
-const spentMemoOf = (
-  part: AssistantPart,
-  dropped: DroppedProposals,
-): ReadonlyArray<TypedMemo> => {
-  if (
-    part.type !== transferType ||
-    part.state !== "output-available" ||
-    Object.hasOwn(dropped, part.toolCallId)
-  )
+const spentMemoOf = (part: AssistantPart): ReadonlyArray<TypedMemo> => {
+  if (part.type !== transferType || part.state !== "output-available")
     return [];
 
   return Option.match(
@@ -340,10 +300,6 @@ export const typedMemosOf = (request: ChatRequest) => {
 
   return withoutSpent(
     answered.flatMap((turn) => turn.parts.flatMap(memoAnswerOf)),
-    answered.flatMap((turn) =>
-      turn.parts.flatMap((part) =>
-        spentMemoOf(part, turn.metadata?.dropped ?? {}),
-      ),
-    ),
+    answered.flatMap((turn) => turn.parts.flatMap(spentMemoOf)),
   );
 };

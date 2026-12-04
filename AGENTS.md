@@ -14,6 +14,8 @@ Docs describe only code that exists. Write no docs for unbuilt designs. Keep doc
 
 Never write code comments, including JSDoc, inline explanations, TODOs, or commented-out code. Convey meaning and functionality through precise names, domain language from `GLOSSARY.md`, and clear code structure. Preserve executable shebangs and machine-required migration separators. Generated files (`apps/web/src/routeTree.gen.ts`, `apps/web/worker-configuration.d.ts`) are exempt from this rule and from linting and formatting; keep them exactly as their generators write them.
 
+Write user-facing copy (`apps/web/messages/` and Willow's system prompt) in plain everyday words for people new to crypto: say dollars, payment link, an account outside Orchid. Show an issuer, asset id, address, trustline, network or other blockchain detail only on a screen whose job is to show it, such as a payment review. `GLOSSARY.md` names code, not copy.
+
 ## Safety
 
 Never open, read or print `spikes/testnet-sponsored-flow/.sponsor.local`, any `.dev.vars` or any other secret, and never commit one.
