@@ -16,9 +16,26 @@ import { WillowFace } from "./willow-face";
 
 const loadChat = () => import("./willow-chat");
 
+const loadAbout = () => import("./willow-about");
+
 const WillowChat = lazy(() =>
   loadChat().then((chat) => ({ default: chat.WillowChat })),
 );
+
+const WillowAbout = lazy(() =>
+  loadAbout().then((about) => ({ default: about.WillowAbout })),
+);
+
+function WillowAboutResting() {
+  return (
+    <span
+      aria-hidden
+      className="flex size-10 shrink-0 items-center justify-center"
+    >
+      <InfoIcon className="size-5" />
+    </span>
+  );
+}
 
 const staysHydrated = () => () => undefined;
 
@@ -48,7 +65,6 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
 
   const panelId = useId();
   const titleId = useId();
-  const aboutId = useId();
 
   const hydrated = useSyncExternalStore(
     staysHydrated,
@@ -68,6 +84,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
   };
 
   const close = () => {
+    setAbout(false);
     setOpen(false);
     launcher.current?.focus({ preventScroll: true });
   };
@@ -97,7 +114,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         data-testid="willow-panel"
         className="willow-surface outline-none"
         onKeyDown={(event) => {
-          if (event.key === "Escape") close();
+          if (event.key === "Escape" && !about) close();
         }}
         onTransitionEnd={(event) => {
           if (event.target === event.currentTarget && !flies()) settle();
@@ -108,17 +125,13 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
           <h2 id={titleId} className="pl-1 font-display text-h2">
             {m.agent_title()}
           </h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={m.agent_about()}
-            aria-expanded={about}
-            aria-controls={aboutId}
-            data-testid="willow-about"
-            onClick={() => setAbout((current) => !current)}
-          >
-            <InfoIcon />
-          </Button>
+          {present ? (
+            <Suspense fallback={<WillowAboutResting />}>
+              <WillowAbout open={about} onOpenChange={setAbout} />
+            </Suspense>
+          ) : (
+            <WillowAboutResting />
+          )}
           <span className="flex-1" />
           <Button
             variant="ghost"
@@ -129,13 +142,6 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
             <XIcon />
           </Button>
         </header>
-        <p
-          id={aboutId}
-          hidden={!about}
-          className="px-5 pb-3 text-caption text-muted-foreground"
-        >
-          {m.agent_disclosure()}
-        </p>
         {present ? (
           <Suspense fallback={<div className="flex-1" />}>
             <WillowChat holding={holding} face={face} onAwake={setAwake} />
@@ -152,7 +158,10 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         tabIndex={open ? -1 : undefined}
         data-testid="willow-launcher"
         className="willow-launcher size-14 rounded-full bg-accent shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        onPointerDown={() => void loadChat()}
+        onPointerDown={() => {
+          void loadChat();
+          void loadAbout();
+        }}
         onClick={open ? close : show}
       />
       <span aria-hidden className="willow-trail">
