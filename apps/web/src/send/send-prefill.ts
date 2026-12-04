@@ -5,7 +5,6 @@ const PrefilledSend = Schema.Union([
   Schema.Struct({
     destination: Schema.Literal("link"),
     amount: Schema.String,
-    saveOnDevice: Schema.Boolean,
   }),
   Schema.Struct({
     destination: Schema.Literals(["username", "address"]),

@@ -67,8 +67,7 @@ test("opens the link review from a Willow proposal and creates the link with the
   await page.getByTestId("willow-launcher").click();
   await page.getByTestId("willow-request").fill("link");
   await page.getByTestId("willow-request").press("Enter");
-  await page.getByTestId("agent-save-link").click();
-  await page.getByTestId("agent-review").click();
+  await page.getByTestId("agent-confirm").click();
 
   await expect(page.getByTestId("link-review")).toHaveAttribute(
     "data-amount",
@@ -77,7 +76,7 @@ test("opens the link review from a Willow proposal and creates the link with the
   );
   await expect(page.getByTestId("link-review")).toHaveAttribute(
     "data-saved",
-    "false",
+    "true",
   );
 
   await page.getByTestId("confirm-link").click();

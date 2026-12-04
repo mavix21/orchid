@@ -66,10 +66,7 @@ interface Draft {
 
 type SendStep = Data.TaggedEnum<{
   Choosing: {};
-  Linking: {
-    readonly amount: Option.Option<PositiveAmount>;
-    readonly saveOnDevice: boolean;
-  };
+  Linking: { readonly amount: Option.Option<PositiveAmount> };
   Offering: { readonly draft: Draft; readonly problem: FieldProblem };
   Entering: { readonly field: EntryField; readonly entry: Entry };
   Reviewing: { readonly draft: Draft };
@@ -145,7 +142,7 @@ const reduceSendFlow = (step: SendStep, event: SendEvent): SendStep =>
       if (!Predicate.isTagged(step, "Choosing")) return step;
 
       return choice === "link"
-        ? SendStep.Linking({ amount: Option.none(), saveOnDevice: true })
+        ? SendStep.Linking({ amount: Option.none() })
         : SendStep.Entering({
             field: "recipient",
             entry: {
@@ -162,10 +159,7 @@ const reduceSendFlow = (step: SendStep, event: SendEvent): SendStep =>
         : step,
     LinkAccepted: () =>
       Predicate.isTagged(step, "Offering")
-        ? SendStep.Linking({
-            amount: Option.some(step.draft.intent.amount),
-            saveOnDevice: true,
-          })
+        ? SendStep.Linking({ amount: Option.some(step.draft.intent.amount) })
         : step,
     LinkDeclined: () =>
       Predicate.isTagged(step, "Offering")
@@ -368,11 +362,7 @@ function TransferStatus({
 
 export type SendPrefill =
   | { readonly destination: Destination; readonly form: SendForm }
-  | {
-      readonly destination: "link";
-      readonly amount: string;
-      readonly saveOnDevice: boolean;
-    };
+  | { readonly destination: "link"; readonly amount: string };
 
 const proposedStep = (
   destination: Destination,
@@ -401,7 +391,6 @@ const startingStep = (
           filled.destination === "link"
             ? SendStep.Linking({
                 amount: parseAmount(filled.amount, precisionOf(asset)),
-                saveOnDevice: filled.saveOnDevice,
               })
             : proposedStep(filled.destination, filled.form, asset),
       }),
@@ -482,12 +471,11 @@ export function SendFlow({
   );
 
   return Match.valueTags(step, {
-    Linking: ({ amount, saveOnDevice }) => (
+    Linking: ({ amount }) => (
       <LinkFlow
         asset={asset}
         available={available}
         initialAmount={amount}
-        initialSaving={saveOnDevice}
         nav={nav}
         onChangeDestination={() => send(SendEvent.Unchose())}
       />
