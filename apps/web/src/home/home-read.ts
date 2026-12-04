@@ -194,13 +194,16 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
   const router = useRouter();
 
   useEffect(() => {
-    if (!Predicate.isTagged(read, "DeviceHome")) return;
+    if (
+      !Predicate.isTagged(read, "DeviceHome") ||
+      !Predicate.isTagged(read.overview, "Holding")
+    )
+      return;
 
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
 
-      if (Predicate.isTagged(read.overview, "Holding"))
-        foregroundHome.hold(Option.some(read));
+      foregroundHome.hold(Option.some(read));
 
       Effect.runSync(devicePorts.expireOverview);
       void router.invalidate({ filter: (match) => match.routeId === routeId });
