@@ -1,5 +1,4 @@
 import {
-  ArrowLeftRightIcon,
   ClockIcon,
   HouseIcon,
   MoonIcon,
@@ -100,12 +99,6 @@ export function AppSidebar() {
                 <SidebarMenuButton render={<Link to="/home" />}>
                   <HouseIcon />
                   <span>{m.nav_home()}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton>
-                  <ArrowLeftRightIcon />
-                  <span>{m.nav_swap()}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
