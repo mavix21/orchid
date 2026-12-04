@@ -1,14 +1,17 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
   AccountAddress,
+  type Holding,
   SavedBackup,
   type SavedOutcome,
   UnclaimedFunds,
+  WalletUnavailable,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -167,38 +170,81 @@ export const readHome = createIsomorphicFn()
 
 const balancePollInterval = 45_000;
 
-function useHomeRefresh(routeId: string) {
+const isUnavailable = Schema.is(WalletUnavailable);
+
+function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
   const router = useRouter();
 
+  const [refreshed, setRefreshed] = useState<{
+    source: DeviceHome;
+    overview: Holding;
+  }>();
+
   useEffect(() => {
+    if (
+      !Predicate.isTagged(read, "DeviceHome") ||
+      !Predicate.isTagged(read.overview, "Holding")
+    )
+      return;
+
+    const address = read.overview.profile.address;
+    let latest = read.overview;
+    let active = true;
+    let refreshing = false;
     let poll: number | undefined;
     let resume: number | undefined;
 
-    const refresh = (returning: boolean) => {
-      if (document.visibilityState !== "visible") return;
+    const visible = () => document.visibilityState === "visible";
 
-      if (returning) {
-        prefetchedHome.take();
-        Effect.runSync(devicePorts.expireOverview);
+    const refresh = async (returning: boolean) => {
+      if (!visible() || refreshing) return;
+
+      refreshing = true;
+
+      try {
+        if (returning) Effect.runSync(devicePorts.expireOverview);
+
+        const overview = await walletClient.overview();
+
+        if (!active || !visible() || isUnavailable(overview)) return;
+
+        if (
+          !Predicate.isTagged(overview, "Holding") ||
+          overview.profile.address !== address
+        ) {
+          await router.invalidate({
+            filter: (match) => match.routeId === routeId,
+          });
+
+          return;
+        }
+
+        if (Equal.equals(latest, overview)) return;
+
+        latest = overview;
+        setRefreshed({ source: read, overview });
+      } finally {
+        refreshing = false;
       }
-
-      void router.invalidate({ filter: (match) => match.routeId === routeId });
     };
 
-    const startPolling = () => {
+    const syncPolling = () => {
       window.clearInterval(poll);
 
-      if (document.visibilityState === "visible") {
-        poll = window.setInterval(() => refresh(false), balancePollInterval);
+      if (visible()) {
+        poll = window.setInterval(
+          () => void refresh(false),
+          balancePollInterval,
+        );
       }
     };
 
     const resumeHome = () => {
       window.clearTimeout(resume);
-      startPolling();
+      syncPolling();
 
-      if (document.visibilityState === "visible") {
-        resume = window.setTimeout(() => refresh(true), 0);
+      if (visible()) {
+        resume = window.setTimeout(() => void refresh(true), 0);
       }
     };
 
@@ -206,17 +252,30 @@ function useHomeRefresh(routeId: string) {
       if (event.persisted) resumeHome();
     };
 
-    startPolling();
+    syncPolling();
     document.addEventListener("visibilitychange", resumeHome);
     window.addEventListener("pageshow", restoreHome);
 
     return () => {
+      active = false;
       window.clearInterval(poll);
       window.clearTimeout(resume);
       document.removeEventListener("visibilitychange", resumeHome);
       window.removeEventListener("pageshow", restoreHome);
     };
-  }, [router, routeId]);
+  }, [read, router, routeId]);
+
+  if (Predicate.isTagged(read, "SessionHome")) return read.shown;
+
+  if (refreshed?.source !== read) return Option.some(read);
+
+  return Option.some(
+    DeviceHome.make({
+      ...read,
+      overview: refreshed.overview,
+      arrival: arrivalOf(refreshed.overview),
+    }),
+  );
 }
 
 export function useHomeRead(
@@ -241,9 +300,6 @@ export function useHomeRead(
   );
 
   useDeviceRead(routeId, prefetchedHome, pending);
-  useHomeRefresh(routeId);
 
-  return Predicate.isTagged(read, "SessionHome")
-    ? read.shown
-    : Option.some(read);
+  return useHomeRefresh(routeId, read);
 }

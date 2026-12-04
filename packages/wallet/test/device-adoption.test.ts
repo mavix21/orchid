@@ -216,14 +216,16 @@ it.effect(
       yield* TestClock.adjust("19 seconds");
       expect(yield* shown(ports, wallet.address)).toEqual(first);
 
-      yield* ports.expireOverview;
-      expect(yield* shown(ports, wallet.address)).toEqual({
-        overview: latest.overview,
-        activity: first.activity,
-      });
-
       yield* TestClock.adjust("1 second");
       expect(yield* shown(ports, wallet.address)).toEqual(latest);
+
+      const deposited = moved();
+
+      yield* ports.expireOverview;
+      expect(yield* shown(ports, wallet.address)).toEqual({
+        overview: deposited.overview,
+        activity: latest.activity,
+      });
     }),
 );
 
