@@ -1,26 +1,15 @@
 import { useState } from "react";
 import { CheckIcon } from "lucide-react";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import { useNavigate } from "@tanstack/react-router";
 import type { ChatAddToolOutputFunction } from "ai";
 import { Button } from "@workspace/ui/components/button";
-import {
-  Field,
-  FieldContent,
-  FieldLabel,
-  FieldTitle,
-} from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemFooter,
-  ItemTitle,
-} from "@workspace/ui/components/item";
-import { Switch } from "@workspace/ui/components/switch";
+import { Item, ItemContent, ItemFooter } from "@workspace/ui/components/item";
+import { baseAsset, parseAmount, precisionOf } from "@workspace/wallet";
 
-import { FullValue } from "@/links/recovery";
+import { DollarFigure } from "@/components/dollar-figure";
 import { formattingLocale, formattingTimeZone } from "@/locale/format";
 import { memoByteLimit, memoBytes } from "@/send/intent";
 import { m } from "@/paraglide/messages";
@@ -64,123 +53,65 @@ function Chosen({ children }: { children: React.ReactNode }) {
   );
 }
 
-interface ProposalActions {
-  readonly onReview: () => void;
-  readonly onChange: () => void;
-  readonly onCancel: () => void;
+function ProposedAmount({
+  amount,
+  asset,
+}: {
+  amount: string;
+  asset: AssetView;
+}) {
+  const dollars =
+    asset.id === baseAsset.id
+      ? parseAmount(amount, precisionOf(baseAsset))
+      : Option.none();
+
+  return Option.match(dollars, {
+    onSome: (value) => <DollarFigure dollars={value} className="text-h1" />,
+    onNone: () => (
+      <p className="font-display text-h1">
+        {m.agent_amount({ amount, asset: asset.code })}
+      </p>
+    ),
+  });
 }
 
 function Proposal({
   title,
+  amount,
+  asset,
   risks,
-  actions,
-  children,
+  outdated,
+  onConfirm,
 }: {
   title: string;
+  amount: string;
+  asset: AssetView;
   risks: ReadonlyArray<RiskFlag>;
-  actions: ProposalActions;
-  children?: React.ReactNode;
+  outdated: boolean;
+  onConfirm: () => void;
 }) {
   return (
     <Item variant="outline" data-testid="agent-proposal">
       <ItemContent>
-        <ItemTitle className="break-all">{title}</ItemTitle>
-        {children}
+        <p className="text-body text-muted-foreground">{title}</p>
+        <ProposedAmount amount={amount} asset={asset} />
         {risks.map((risk) => (
           <p key={risk} className="text-body text-destructive">
             {riskText[risk]()}
           </p>
         ))}
-        <ItemDescription>{m.agent_link_proposal_note()}</ItemDescription>
       </ItemContent>
-      <ItemFooter className="flex-wrap">
-        <Button size="sm" onClick={actions.onReview} data-testid="agent-review">
-          {m.agent_review_approve()}
+      <ItemFooter>
+        <Button
+          className="w-full"
+          disabled={outdated}
+          onClick={onConfirm}
+          data-testid="agent-confirm"
+        >
+          {m.agent_confirm()}
         </Button>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={actions.onChange}
-            data-testid="agent-change"
-          >
-            {m.agent_change()}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={actions.onCancel}
-            data-testid="agent-cancel"
-          >
-            {m.agent_cancel()}
-          </Button>
-        </div>
       </ItemFooter>
     </Item>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: string }) {
-  return (
-    <p className="flex flex-col text-caption text-muted-foreground">
-      <span>{label}</span>
-      <FullValue>{children}</FullValue>
-    </p>
-  );
-}
-
-function AssetIssuer({ asset }: { asset: AssetView }) {
-  const issuer = asset.id.split(":").at(1);
-
-  return issuer === undefined ? (
-    <ItemDescription>
-      {m.agent_native_asset({ asset: asset.code })}
-    </ItemDescription>
-  ) : (
-    <Detail label={m.agent_issuer({ asset: asset.code })}>{issuer}</Detail>
-  );
-}
-
-function LinkProposal({
-  id,
-  asset,
-  amount,
-  risks,
-  onReview,
-  onChange,
-  onCancel,
-}: {
-  id: string;
-  asset: AssetView;
-  amount: string;
-  risks: ReadonlyArray<RiskFlag>;
-  onReview: (saveOnDevice: boolean) => void;
-  onChange: () => void;
-  onCancel: () => void;
-}) {
-  const [saveOnDevice, setSaveOnDevice] = useState(true);
-
-  return (
-    <Proposal
-      title={m.agent_link_proposal({ amount, asset: asset.code })}
-      risks={risks}
-      actions={{ onReview: () => onReview(saveOnDevice), onChange, onCancel }}
-    >
-      <AssetIssuer asset={asset} />
-      <FieldLabel htmlFor={`save-${id}`}>
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldTitle>{m.link_save()}</FieldTitle>
-          </FieldContent>
-          <Switch
-            id={`save-${id}`}
-            checked={saveOnDevice}
-            onCheckedChange={setSaveOnDevice}
-            data-testid="agent-save-link"
-          />
-        </Field>
-      </FieldLabel>
-    </Proposal>
   );
 }
 
@@ -273,17 +204,14 @@ function ValueQuestion({
 }
 
 function MemoQuestion({
-  recipient,
   question,
   onSubmit,
 }: {
-  recipient: string;
   question: string;
   onSubmit: (value: string) => void;
 }) {
   return (
     <AnswerForm problem={memoProblem} onSubmit={onSubmit}>
-      <Detail label={m.agent_memo_for()}>{recipient}</Detail>
       <p>{question}</p>
     </AnswerForm>
   );
@@ -323,7 +251,10 @@ const assetOptions = (assets: ReadonlyArray<AssetView>) =>
     label: assets.some(
       (other) => other.code === asset.code && other.id !== asset.id,
     )
-      ? `${asset.code} · ${(asset.id.split(":").at(1) ?? "").slice(0, 6)}`
+      ? m.agent_asset_variant({
+          asset: asset.code,
+          mark: (asset.id.split(":").at(1) ?? "").slice(0, 4),
+        })
       : asset.code,
   }));
 
@@ -346,14 +277,12 @@ export function AgentToolPart({
   part,
   assets,
   answer,
-  onChange,
-  onCancel,
+  outdated,
 }: {
   part: AgentPart;
   assets: ReadonlyArray<AssetView>;
   answer: Answer;
-  onChange: (toolCallId: string) => void;
-  onCancel: (toolCallId: string) => void;
+  outdated: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -433,7 +362,6 @@ export function AgentToolPart({
       { type: "tool-ask_memo", state: "input-available" },
       ({ toolCallId, input }) => (
         <MemoQuestion
-          recipient={input.recipient}
           question={input.question}
           onSubmit={(value) =>
             void answer({ tool: "ask_memo", toolCallId, output: { value } })
@@ -443,74 +371,36 @@ export function AgentToolPart({
     ),
     Match.when(
       { type: "tool-propose_transfer", state: "output-available" },
-      ({ toolCallId, output }) => (
+      ({ output }) => (
         <Proposal
           title={m.agent_transfer_proposal({
-            amount: output.amount,
-            asset: output.asset.code,
             recipient: recipientLabel(output.recipient),
           })}
-          risks={output.risks}
-          actions={{
-            onChange: () => onChange(toolCallId),
-            onCancel: () => onCancel(toolCallId),
-            onReview: () =>
-              void navigate({
-                to: "/send/$asset",
-                params: { asset: output.asset.id },
-                state: {
-                  prefilledSend: {
-                    destination: Match.value(output.recipient).pipe(
-                      Match.withReturnType<"username" | "address">(),
-                      Match.tag("Wallet", () => "username"),
-                      Match.tag("External", () => "address"),
-                      Match.exhaustive,
-                    ),
-                    form: {
-                      recipient: Match.value(output.recipient).pipe(
-                        Match.tag("Wallet", ({ username }) => username),
-                        Match.tag("External", ({ address }) => address),
-                        Match.exhaustive,
-                      ),
-                      amount: output.amount,
-                      memo: output.memo?.value ?? "",
-                    },
-                  },
-                },
-              }),
-          }}
-        >
-          <Detail label={m.agent_destination_address()}>
-            {output.recipient.address}
-          </Detail>
-          <AssetIssuer asset={output.asset} />
-          {output.memo === undefined ? null : (
-            <ItemDescription>
-              {m.agent_memo({ memo: output.memo.value })}
-            </ItemDescription>
-          )}
-        </Proposal>
-      ),
-    ),
-    Match.when(
-      { type: "tool-propose_payment_link", state: "output-available" },
-      ({ toolCallId, output }) => (
-        <LinkProposal
-          id={toolCallId}
-          asset={output.asset}
           amount={output.amount}
+          asset={output.asset}
           risks={output.risks}
-          onChange={() => onChange(toolCallId)}
-          onCancel={() => onCancel(toolCallId)}
-          onReview={(saveOnDevice) =>
+          outdated={outdated}
+          onConfirm={() =>
             void navigate({
               to: "/send/$asset",
               params: { asset: output.asset.id },
               state: {
                 prefilledSend: {
-                  destination: "link",
-                  amount: output.amount,
-                  saveOnDevice,
+                  destination: Match.value(output.recipient).pipe(
+                    Match.withReturnType<"username" | "address">(),
+                    Match.tag("Wallet", () => "username"),
+                    Match.tag("External", () => "address"),
+                    Match.exhaustive,
+                  ),
+                  form: {
+                    recipient: Match.value(output.recipient).pipe(
+                      Match.tag("Wallet", ({ username }) => username),
+                      Match.tag("External", ({ address }) => address),
+                      Match.exhaustive,
+                    ),
+                    amount: output.amount,
+                    memo: output.memo?.value ?? "",
+                  },
                 },
               },
             })
@@ -519,28 +409,41 @@ export function AgentToolPart({
       ),
     ),
     Match.when(
+      { type: "tool-propose_payment_link", state: "output-available" },
+      ({ output }) => (
+        <Proposal
+          title={m.agent_link_proposal()}
+          amount={output.amount}
+          asset={output.asset}
+          risks={output.risks}
+          outdated={outdated}
+          onConfirm={() =>
+            void navigate({
+              to: "/send/$asset",
+              params: { asset: output.asset.id },
+              state: {
+                prefilledSend: { destination: "link", amount: output.amount },
+              },
+            })
+          }
+        />
+      ),
+    ),
+    Match.when(
       { type: "tool-propose_take_back", state: "output-available" },
-      ({ toolCallId, output }) => (
+      ({ output }) => (
         <Proposal
           title={m.agent_take_back_proposal({
-            amount: output.amount,
-            asset: output.asset.code,
+            date: createdOn(output.createdAt),
           })}
+          amount={output.amount}
+          asset={output.asset}
           risks={[]}
-          actions={{
-            onChange: () => onChange(toolCallId),
-            onCancel: () => onCancel(toolCallId),
-            onReview: () =>
-              void navigate({
-                to: "/links",
-                state: { takeBack: output.link },
-              }),
-          }}
-        >
-          <ItemDescription>
-            {m.agent_link_created({ date: createdOn(output.createdAt) })}
-          </ItemDescription>
-        </Proposal>
+          outdated={outdated}
+          onConfirm={() =>
+            void navigate({ to: "/links", state: { takeBack: output.link } })
+          }
+        />
       ),
     ),
     Match.when(

@@ -216,52 +216,6 @@ it("hands the answer to the model and resolves the proposal on the server", asyn
   });
 });
 
-it("tells the model which proposal the user cancelled", async () => {
-  const { chunks, prompts } = runTurn(
-    [
-      asked("crea un link de 5 dólares"),
-      {
-        ...assetChosen,
-        metadata: { dropped: { "choose_asset-answer": "cancelled" } },
-      },
-      {
-        role: "assistant",
-        metadata: { dropped: { "link-1": "cancelled" } },
-        parts: [
-          { type: "step-start" },
-          {
-            type: "tool-propose_payment_link",
-            toolCallId: "link-1",
-            state: "output-available",
-            input: { asset: baseAsset.id, amount: "5" },
-            output: { asset: usdc, amount: "5", risks: [] },
-          },
-        ],
-      },
-      asked("¿qué tengo pendiente?"),
-    ],
-    [said("Nada")],
-  );
-
-  await chunks;
-
-  expect(prompts[0]?.content.at(3)).toMatchObject({
-    role: "tool",
-    content: [{ id: "choose_asset-answer", isFailure: false }],
-  });
-
-  expect(prompts[0]?.content.at(-2)).toMatchObject({
-    role: "tool",
-    content: [
-      {
-        id: "link-1",
-        isFailure: true,
-        result: "The user cancelled this proposal.",
-      },
-    ],
-  });
-});
-
 it.each<{
   name: string;
   history: ReadonlyArray<Turn>;

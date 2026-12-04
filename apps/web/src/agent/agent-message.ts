@@ -58,15 +58,11 @@ type AgentTools = {
   };
 };
 
-type DroppedProposal = "cancelled" | "changing";
-
-type AgentMetadata = { dropped: Record<string, DroppedProposal> };
-
-export type AgentMessage = UIMessage<AgentMetadata, UIDataTypes, AgentTools>;
+export type AgentMessage = UIMessage<never, UIDataTypes, AgentTools>;
 
 export type AgentPart = AgentMessage["parts"][number];
 
-export type { AssetView, DroppedProposal, RiskFlag };
+export type { AssetView, RiskFlag };
 
 const clientTools = new Set([
   "tool-choose_asset",
