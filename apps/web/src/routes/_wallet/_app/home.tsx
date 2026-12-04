@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_wallet/_app/home")({
   ssr: rendersForSession,
   pendingMs: 0,
   pendingComponent: HomeSkeleton,
-  loader: () => readHome(),
+  loader: ({ cause }) => readHome(cause === "stay"),
   component: HomeScreen,
 });
 
