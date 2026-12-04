@@ -23,31 +23,100 @@ const shine = "var(--flower-shine)";
 
 const stem = "color-mix(in oklch, var(--positive), var(--background) 25%)";
 
+const stemShade = "color-mix(in oklch, var(--positive), black 30%)";
+
+const petalLight = "color-mix(in oklch, var(--primary), white 45%)";
+
+const bloomCenter = "color-mix(in oklch, var(--flower-blush), white 20%)";
+
 const petalCount = 5;
 
-const bloomPetal = petalPath("round", petalLength * 0.62);
+const bloomPetal = petalPath("round", petalLength * 0.42);
 
-const bloomScale = (8.5 / petalLength).toFixed(3);
+const bloomRadius = 13;
 
 const petalAngles = Array.from(
   { length: petalCount },
   (_, index) => (360 / petalCount) * index,
 );
 
-function Bloom() {
+function Petals({
+  scale,
+  fill,
+  outlined,
+}: {
+  scale: number;
+  fill: string;
+  outlined: boolean;
+}) {
   return (
-    <g transform="translate(46 9) rotate(-14)">
-      <g transform={`scale(${bloomScale})`}>
-        {petalAngles.map((angle) => (
-          <path
-            key={angle}
-            d={bloomPetal}
-            className="fill-primary"
-            transform={`rotate(${angle})`}
-          />
-        ))}
+    <g transform={`scale(${((bloomRadius * scale) / petalLength).toFixed(3)})`}>
+      {petalAngles.map((angle) => (
+        <path
+          key={angle}
+          d={bloomPetal}
+          fill={fill}
+          stroke={outlined ? "var(--primary-pressed)" : "none"}
+          strokeWidth={4}
+          strokeLinejoin="round"
+          transform={`rotate(${angle})`}
+        />
+      ))}
+    </g>
+  );
+}
+
+function Leaf({ d, vein }: { d: string; vein: string }) {
+  return (
+    <>
+      <path d={d} fill={stem} />
+      <path
+        d={vein}
+        fill="none"
+        stroke={stemShade}
+        strokeWidth={0.9}
+        strokeLinecap="round"
+      />
+    </>
+  );
+}
+
+function Sprout() {
+  return (
+    <g>
+      <ellipse
+        cx={15}
+        cy={112}
+        rx={9}
+        ry={2.2}
+        fill="var(--shadow-color-floating)"
+      />
+      <path
+        d="M15 112C15 104 13 96 13 86"
+        fill="none"
+        stroke={stem}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+      />
+      <Leaf
+        d="M14 104C9 105 4 102 2 98C7 96 12 98 14 104Z"
+        vein="M13 103C9 101 6 100 4 99"
+      />
+      <Leaf
+        d="M13 97C17 95 21 91 22 87C17 87 13 91 13 97Z"
+        vein="M13.5 96C16 93 18 91 20.5 88.5"
+      />
+      <g transform="translate(13 77) rotate(-8)">
+        <Petals scale={1} fill="var(--primary)" outlined />
+        <Petals scale={0.55} fill={petalLight} outlined={false} />
+        <circle
+          r={4.2}
+          fill={bloomCenter}
+          stroke="var(--primary-pressed)"
+          strokeWidth={0.9}
+        />
+        <circle cx={-1.1} cy={-1.2} r={1.1} fill={shine} />
       </g>
-      <circle r={3.2} fill={shine} />
     </g>
   );
 }
@@ -154,13 +223,7 @@ export function PiggyBank({ className }: { className?: string }) {
         opacity={0.45}
         transform="rotate(-25 42 38)"
       />
-      <path
-        d="M63 31Q70 29.5 77 31"
-        fill="none"
-        stroke={outline}
-        strokeWidth={3.4}
-        strokeLinecap="round"
-      />
+      <rect x={51} y={27.5} width={18} height={3.6} rx={1.8} fill={outline} />
       <Eye x={39} />
       <Eye x={81} />
       <Cheek x={32} />
@@ -176,15 +239,7 @@ export function PiggyBank({ className }: { className?: string }) {
       />
       <ellipse cx={55.5} cy={62} rx={1.8} ry={3} fill={outline} />
       <ellipse cx={64.5} cy={62} rx={1.8} ry={3} fill={outline} />
-      <path
-        d="M50 25C49 20 48 15 46 11"
-        fill="none"
-        stroke={stem}
-        strokeWidth={2.2}
-        strokeLinecap="round"
-      />
-      <path d="M50 23C54 19 58 20 59 21C57 24 53 25 50 23Z" fill={stem} />
-      <Bloom />
+      <Sprout />
     </svg>
   );
 }
