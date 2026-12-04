@@ -26,7 +26,7 @@ export function SavingsEntry() {
           />
         </p>
       </div>
-      <PiggyBank className="-my-2 h-28 w-32 shrink-0 transition-transform duration-200 ease-out group-hover/entry:-rotate-4 motion-reduce:transition-none" />
+      <PiggyBank className="-my-2 size-28 shrink-0 transition-transform duration-200 ease-out group-hover/entry:-rotate-4 motion-reduce:transition-none" />
     </Link>
   );
 }

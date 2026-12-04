@@ -7,87 +7,85 @@ const hideTone = (lightness: number, chroma: number) =>
 
 const hide = hideTone(0.13, 0.7);
 
-const snoutFace = hideTone(0.06, 0.85);
+const belly = hideTone(0.21, 0.35);
+
+const snoutFace = hideTone(0.05, 0.9);
 
 const shade = hideTone(-0.02, 0.8);
 
-const deepShade = hideTone(-0.1, 0.9);
+const outline = hideTone(-0.2, 0.9);
 
 const ink = "var(--flower-ink)";
 
 const blush = "var(--flower-blush)";
 
+const shine = "var(--flower-shine)";
+
 const stem = "color-mix(in oklch, var(--positive), var(--background) 25%)";
 
 const petalCount = 5;
 
-const bloomPetal = petalPath("round", petalLength * 0.55);
+const bloomPetal = petalPath("round", petalLength * 0.62);
 
-const bloomScale = (10.5 / petalLength).toFixed(3);
+const bloomScale = (8.5 / petalLength).toFixed(3);
 
 const petalAngles = Array.from(
   { length: petalCount },
   (_, index) => (360 / petalCount) * index,
 );
 
-const isBehind = (angle: number) => angle < 90 || angle > 270;
-
-const bloomPetals = [
-  ...petalAngles.filter(isBehind),
-  ...petalAngles.filter((angle) => !isBehind(angle)),
-].map((angle) => ({ angle, behind: isBehind(angle) }));
-
 function Bloom() {
   return (
-    <g transform="translate(90 19) rotate(-12) scale(1 0.62)">
+    <g transform="translate(47 13) rotate(-14)">
       <g transform={`scale(${bloomScale})`}>
-        {bloomPetals.map(({ angle, behind }) => (
+        {petalAngles.map((angle) => (
           <path
             key={angle}
             d={bloomPetal}
-            className={behind ? "fill-primary-pressed" : "fill-primary"}
+            className="fill-primary"
             transform={`rotate(${angle})`}
           />
         ))}
       </g>
-      <circle r={3.2} fill="var(--flower-shine)" />
+      <circle r={3.2} fill={shine} />
     </g>
   );
 }
 
-function Ear({ near }: { near: boolean }) {
-  return near ? (
-    <>
+function Ear({ side }: { side: 1 | -1 }) {
+  return (
+    <g transform={side === 1 ? undefined : "translate(120 0) scale(-1 1)"}>
       <path
-        d="M72 47C70 38 72 30 76 25C82 29 87 36 87 44Z"
-        fill={hide}
-        stroke={hide}
-        strokeWidth={3}
+        d="M25 38C22 30 23 23 27 20C33 20 39 24 42 30Z"
+        fill={shade}
+        stroke={outline}
+        strokeWidth={2}
         strokeLinejoin="round"
       />
       <path
-        d="M75.5 42C74.5 36 75.5 32 77.5 29C80.5 32 83 36 83.5 41Z"
-        fill={shade}
+        d="M27 20C33 20 39 24 42 30C37 29 32 30 29 33C28 28 27 24 27 20Z"
+        fill={hide}
+        stroke={outline}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
       />
-    </>
-  ) : (
-    <path
-      d="M93 43C95 35 99 29 106 27C107 34 105 41 101 47Z"
-      fill={shade}
-      stroke={shade}
-      strokeWidth={3}
-      strokeLinejoin="round"
-    />
+    </g>
   );
 }
 
-function Eye({ d, width }: { d: string; width: number }) {
+function Cheek({ x }: { x: number }) {
+  return (
+    <ellipse cx={x} cy={66} rx={7.5} ry={4.6} fill={blush} opacity={0.55} />
+  );
+}
+
+function Eye({ x }: { x: number }) {
   return (
     <path
-      d={d}
+      d={`M${x - 5} 55Q${x} 50 ${x + 5} 55`}
       fill="none"
       stroke={ink}
-      strokeWidth={width}
+      strokeWidth={2.6}
       strokeLinecap="round"
     />
   );
@@ -96,54 +94,90 @@ function Eye({ d, width }: { d: string; width: number }) {
 export function PiggyBank({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 120 108"
+      viewBox="0 0 120 120"
       aria-hidden="true"
       className={cn("overflow-visible", className)}
     >
-      <rect x={27} y={78} width={11} height={20} rx={5.5} fill={shade} />
-      <rect x={72} y={80} width={11} height={19} rx={5.5} fill={shade} />
+      <ellipse cx={60} cy={112} rx={34} ry={4} fill={shade} opacity={0.35} />
       <path
-        d="M17 60C11 60 9 54 13 52C17 50 19 56 14 58C11 59 8 57 8 54"
+        d="M101 74C108 72 111 78 107 81C104 83 101 79 105 77C108 76 111 79 112 82"
         fill="none"
-        stroke={shade}
-        strokeWidth={2.6}
+        stroke={outline}
+        strokeWidth={2}
         strokeLinecap="round"
       />
-      <Ear near={false} />
-      <ellipse cx={54} cy={67} rx={40} ry={29} fill={hide} />
-      <circle cx={86} cy={60} r={21} fill={hide} />
-      <path
-        d="M20 76C30 92 70 98 92 80C82 90 44 94 20 76Z"
+      <rect
+        x={38}
+        y={96}
+        width={14}
+        height={15}
+        rx={6}
         fill={shade}
-        opacity={0.2}
+        stroke={outline}
+        strokeWidth={2}
       />
-      <rect x={37} y={82} width={12} height={20} rx={6} fill={hide} />
-      <rect x={80} y={81} width={12} height={20} rx={6} fill={hide} />
+      <rect
+        x={68}
+        y={96}
+        width={14}
+        height={15}
+        rx={6}
+        fill={shade}
+        stroke={outline}
+        strokeWidth={2}
+      />
+      <Ear side={1} />
+      <Ear side={-1} />
+      <ellipse
+        cx={60}
+        cy={66}
+        rx={44}
+        ry={42}
+        fill={hide}
+        stroke={outline}
+        strokeWidth={2.2}
+      />
+      <ellipse cx={57} cy={62} rx={38} ry={37} fill={belly} />
+      <ellipse
+        cx={42}
+        cy={38}
+        rx={9}
+        ry={5}
+        fill={shine}
+        opacity={0.45}
+        transform="rotate(-25 42 38)"
+      />
       <path
-        d="M38 41Q48 37 59 39"
+        d="M63 31Q70 29.5 77 31"
         fill="none"
-        stroke={deepShade}
-        strokeWidth={4}
+        stroke={outline}
+        strokeWidth={3.4}
         strokeLinecap="round"
       />
+      <Eye x={39} />
+      <Eye x={81} />
+      <Cheek x={32} />
+      <Cheek x={88} />
+      <ellipse
+        cx={60}
+        cy={62}
+        rx={13}
+        ry={9}
+        fill={snoutFace}
+        stroke={outline}
+        strokeWidth={1.8}
+      />
+      <ellipse cx={55.5} cy={62} rx={1.8} ry={3} fill={outline} />
+      <ellipse cx={64.5} cy={62} rx={1.8} ry={3} fill={outline} />
       <path
-        d="M89 41C89 34 91 28 90 22"
+        d="M50 25C49 21 48 18 47 15"
         fill="none"
         stroke={stem}
         strokeWidth={2.2}
         strokeLinecap="round"
       />
-      <path d="M90 32C94 28 98 29 99 30C96 33 93 33 90 32Z" fill={stem} />
-      <Ear near />
+      <path d="M49 21C45 17 41 18 40 19C42 22 46 23 49 21Z" fill={stem} />
       <Bloom />
-      <ellipse cx={95} cy={68} rx={9.5} ry={7.5} fill={shade} />
-      <ellipse cx={97} cy={67} rx={8.5} ry={6.8} fill={snoutFace} />
-      <ellipse cx={94.3} cy={67} rx={1.4} ry={2.1} fill={ink} />
-      <ellipse cx={99.7} cy={67} rx={1.4} ry={2.1} fill={ink} />
-      <Eye d="M81 56Q84 52.5 87 56" width={2.6} />
-      <Eye d="M99 55Q101.2 52.5 103.4 55" width={2.3} />
-      <ellipse cx={82} cy={65} rx={4.5} ry={2.8} fill={blush} opacity={0.6} />
-      <ellipse cx={104} cy={63} rx={2.4} ry={2.2} fill={blush} opacity={0.6} />
     </svg>
   );
 }

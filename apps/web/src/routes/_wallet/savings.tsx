@@ -128,7 +128,7 @@ function NotActivated({ action }: { action: React.ReactNode }) {
     <>
       <main className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-4 pb-8 text-center">
         <span className="flex size-52 items-center justify-center rounded-full bg-accent">
-          <PiggyBank className="h-36 w-40" />
+          <PiggyBank className="size-40" />
         </span>
         <div className="flex max-w-sm flex-col items-center gap-3">
           <p className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-label text-accent-foreground">
