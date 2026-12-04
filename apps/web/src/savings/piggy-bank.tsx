@@ -30,7 +30,7 @@ const petalAngles = Array.from(
   (_, index) => (360 / petalCount) * index,
 );
 
-const isBehind = (angle: number) => angle > 90 && angle < 270;
+const isBehind = (angle: number) => angle < 90 || angle > 270;
 
 const bloomPetals = [
   ...petalAngles.filter(isBehind),
@@ -143,7 +143,7 @@ export function PiggyBank({ className }: { className?: string }) {
       <Eye d="M81 56Q84 52.5 87 56" width={2.6} />
       <Eye d="M99 55Q101.2 52.5 103.4 55" width={2.3} />
       <ellipse cx={82} cy={65} rx={4.5} ry={2.8} fill={blush} opacity={0.6} />
-      <ellipse cx={106} cy={63} rx={2.4} ry={2.2} fill={blush} opacity={0.6} />
+      <ellipse cx={104} cy={63} rx={2.4} ry={2.2} fill={blush} opacity={0.6} />
     </svg>
   );
 }
