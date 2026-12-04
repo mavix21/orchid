@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
@@ -7,6 +7,7 @@ import {
   type SavedOutcome,
   UnclaimedFunds,
   WalletUnavailable,
+  watchAccount,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -95,6 +96,7 @@ const decodeHomeRead = Schema.decodeSync(HomeRead);
 const prefetchedHome = sessionPrefetch<HomePrefetch>();
 const foregroundHome = sessionPrefetch<DeviceHome>();
 const isUnavailable = Schema.is(WalletUnavailable);
+const staleOnReturnMillis = 15_000;
 
 const shownPrefetch = ({
   overview,
@@ -193,29 +195,56 @@ export const readHome = createIsomorphicFn()
 function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
   const router = useRouter();
 
+  const watched =
+    Predicate.isTagged(read, "DeviceHome") &&
+    Predicate.isTagged(read.overview, "Holding")
+      ? read.overview.profile.address
+      : undefined;
+
+  const refresh = useEffectEvent(() => {
+    if (!Predicate.isTagged(read, "DeviceHome")) return;
+
+    foregroundHome.hold(Option.some(read));
+    Effect.runSync(devicePorts.expire);
+    void router.invalidate({ filter: (match) => match.routeId === routeId });
+  });
+
+  const refreshStale = useEffectEvent(() => {
+    const shown = router.state.matches.find(
+      (match) => match.routeId === routeId,
+    );
+
+    if (shown && Date.now() - shown.updatedAt >= staleOnReturnMillis) refresh();
+  });
+
   useEffect(() => {
-    if (
-      !Predicate.isTagged(read, "DeviceHome") ||
-      !Predicate.isTagged(read.overview, "Holding")
-    )
-      return;
+    if (watched === undefined) return;
 
-    const refresh = () => {
-      if (document.visibilityState !== "visible") return;
+    let stop: (() => void) | undefined;
 
-      foregroundHome.hold(Option.some(read));
-
-      Effect.runSync(devicePorts.expireOverview);
-      void router.invalidate({ filter: (match) => match.routeId === routeId });
+    const follow = () => {
+      stop?.();
+      stop =
+        document.visibilityState === "visible"
+          ? watchAccount(watched, () => refresh())
+          : undefined;
     };
 
-    document.addEventListener("visibilitychange", refresh);
+    const turn = () => {
+      follow();
+
+      if (stop) refreshStale();
+    };
+
+    follow();
+    document.addEventListener("visibilitychange", turn);
 
     return () => {
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", turn);
+      stop?.();
       foregroundHome.take();
     };
-  }, [read, router, routeId]);
+  }, [watched]);
 }
 
 export function useHomeRead(

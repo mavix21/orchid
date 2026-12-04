@@ -221,11 +221,8 @@ it.effect(
 
       const deposited = moved();
 
-      yield* ports.expireOverview;
-      expect(yield* shown(ports, wallet.address)).toEqual({
-        overview: deposited.overview,
-        activity: latest.activity,
-      });
+      yield* ports.expire;
+      expect(yield* shown(ports, wallet.address)).toEqual(deposited);
     }),
 );
 
