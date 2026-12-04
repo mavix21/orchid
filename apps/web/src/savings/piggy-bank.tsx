@@ -23,7 +23,7 @@ const shine = "var(--flower-shine)";
 
 const stem = "color-mix(in oklch, var(--positive), var(--background) 25%)";
 
-const stemShade = "color-mix(in oklch, var(--positive), black 30%)";
+const stemShade = `color-mix(in oklch, ${stem}, black 30%)`;
 
 const petalLight = "color-mix(in oklch, var(--primary), white 45%)";
 
@@ -106,7 +106,7 @@ function Sprout() {
         d="M13 97C17 95 21 91 22 87C17 87 13 91 13 97Z"
         vein="M13.5 96C16 93 18 91 20.5 88.5"
       />
-      <g transform="translate(13 77) rotate(-8)">
+      <g transform="translate(14 77) rotate(-8)">
         <Petals scale={1} fill="var(--primary)" outlined />
         <Petals scale={0.55} fill={petalLight} outlined={false} />
         <circle
