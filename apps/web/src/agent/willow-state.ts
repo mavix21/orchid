@@ -59,3 +59,9 @@ export const isWritingReply = (messages: ReadonlyArray<AgentMessage>) => {
 
   return tail?.type === "text" && tail.text.trim() !== "";
 };
+
+export const replyStepOf = (message: AgentMessage) => {
+  const tail = message.parts.at(-1);
+
+  return `${message.parts.length}-${tail !== undefined && "state" in tail ? tail.state : "open"}`;
+};

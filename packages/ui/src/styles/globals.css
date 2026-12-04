@@ -571,6 +571,41 @@
   }
 }
 
+@utility willow-reply {
+  display: flex;
+  flex-direction: column;
+  gap: --spacing(2);
+
+  & ul {
+    list-style-type: disc;
+    padding-inline-start: --spacing(5);
+  }
+
+  & ol {
+    list-style-type: decimal;
+    padding-inline-start: --spacing(5);
+  }
+
+  & li + li,
+  & li > * + * {
+    margin-top: --spacing(1);
+  }
+
+  & strong {
+    font-weight: 600;
+  }
+
+  & a {
+    color: var(--primary);
+    text-decoration-line: underline;
+    text-underline-offset: 2px;
+  }
+
+  & hr {
+    border-color: var(--border);
+  }
+}
+
 @utility willow-transcript {
   scrollbar-gutter: stable;
 }

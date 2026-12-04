@@ -19,7 +19,13 @@ import { AgentToolPart } from "./agent-parts";
 import { requestLimit } from "./agent-turn";
 import { conversationOf, refusalStatusOf } from "./assistant-conversation";
 import { useLiveWillow, useWillowLook } from "./willow-avatar";
-import { isBusy, isWritingReply, runningToolOf } from "./willow-state";
+import { WillowReply } from "./willow-reply";
+import {
+  isBusy,
+  isWritingReply,
+  replyStepOf,
+  runningToolOf,
+} from "./willow-state";
 
 const pickableAssetsOf = (holding: Holding) => {
   const held = holding.balances.map((balance) => balance.asset);
@@ -183,7 +189,16 @@ export function WillowChat({
                       variant={message.role === "user" ? "default" : "muted"}
                       align={message.role === "user" ? "end" : "start"}
                     >
-                      <BubbleContent>{part.text}</BubbleContent>
+                      <BubbleContent>
+                        {message.role === "user" ? (
+                          part.text
+                        ) : (
+                          <WillowReply
+                            text={part.text}
+                            streaming={part.state === "streaming"}
+                          />
+                        )}
+                      </BubbleContent>
                     </Bubble>
                   )
                 ) : (
@@ -205,7 +220,7 @@ export function WillowChat({
                 ),
               )}
               {working && at === lastAt && message.role === "assistant" ? (
-                <WillowWorking tool={running} />
+                <WillowWorking key={replyStepOf(message)} tool={running} />
               ) : null}
             </MessageContent>
           </Message>
