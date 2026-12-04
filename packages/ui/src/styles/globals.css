@@ -505,27 +505,23 @@
     calc(100% - --spacing(16)) --spacing(2) --spacing(2)
       calc(100% - --spacing(16)) round --spacing(7)
   );
-  opacity: 0;
   pointer-events: none;
-  transition:
-    clip-path 240ms var(--ease-out-quint),
-    opacity 0s linear 240ms;
+  transition: clip-path 240ms var(--ease-out-quint);
 
   .willow-dock[data-state="open"] & {
-    clip-path: inset(--spacing(-14) round --spacing(23));
-    opacity: 1;
+    clip-path: inset(--spacing(-10) round --spacing(19));
     pointer-events: auto;
-    transition:
-      clip-path 380ms var(--ease-out-quint),
-      opacity 0s linear;
+    transition-duration: 380ms;
   }
 
   @media (prefers-reduced-motion: reduce) {
+    opacity: 0;
     transition:
       opacity 150ms ease,
       clip-path 0s linear 150ms;
 
     .willow-dock[data-state="open"] & {
+      opacity: 1;
       transition:
         opacity 150ms ease,
         clip-path 0s linear;
