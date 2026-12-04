@@ -73,6 +73,7 @@ const PaymentLinksCall = Schema.Struct({ address: AccountAddress });
 const ActivityCall = Schema.Struct({
   address: AccountAddress,
   before: Schema.optional(ActivityCursor),
+  movedLedger: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 
 const PaymentLinkCall = Schema.Struct({ link: AccountAddress });
@@ -226,7 +227,7 @@ const activityFn = createServerFn({ method: "POST" })
       speakingFor(
         decoded.address,
         Wallet.use((wallet) =>
-          wallet.activity(decoded.address, decoded.before),
+          wallet.activity(decoded.address, decoded.before, decoded.movedLedger),
         ),
       ),
     ),
@@ -383,8 +384,13 @@ export const port: WalletPort = {
     reach(AssetStep, ManageCall, { order, approval }, manageFn),
   paymentLinks: (address) =>
     reach(PaymentLinksStep, PaymentLinksCall, { address }, paymentLinksFn),
-  activity: (address, before) =>
-    reach(ActivityStep, ActivityCall, { address, before }, activityFn),
+  activity: (address, before, movedLedger) =>
+    reach(
+      ActivityStep,
+      ActivityCall,
+      { address, before, movedLedger },
+      activityFn,
+    ),
   paymentLink: (link) =>
     reach(PaymentLinkStep, PaymentLinkCall, { link }, paymentLinkFn),
   claimPaymentLink: (order, approval) =>
