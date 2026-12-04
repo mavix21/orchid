@@ -1,4 +1,12 @@
-import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { XIcon } from "lucide-react";
 import { Button } from "@workspace/ui/components/button";
 import type { Holding } from "@workspace/wallet";
@@ -12,6 +20,8 @@ const WillowChat = lazy(() =>
   loadChat().then((chat) => ({ default: chat.WillowChat })),
 );
 
+const staysHydrated = () => () => undefined;
+
 export function WillowLauncher({ holding }: { holding: Holding }) {
   const [open, setOpen] = useState(false);
   const [present, setPresent] = useState(false);
@@ -23,6 +33,12 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
 
   const panelId = useId();
   const titleId = useId();
+
+  const hydrated = useSyncExternalStore(
+    staysHydrated,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     if (open) panel.current?.focus({ preventScroll: true });
@@ -37,6 +53,8 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
     setOpen(false);
     launcher.current?.focus({ preventScroll: true });
   };
+
+  if (!hydrated) return null;
 
   return (
     <div className="willow-dock">
@@ -91,7 +109,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
           className={
             awake
               ? "size-11 opacity-0 transition-opacity duration-200"
-              : "size-11 transition-opacity duration-200"
+              : "size-11"
           }
         />
         <span ref={setFace} className="absolute size-11" />

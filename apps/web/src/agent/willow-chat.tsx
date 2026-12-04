@@ -152,13 +152,15 @@ export function WillowChat({
             <MessageContent>
               {message.parts.map((part, index) =>
                 part.type === "text" ? (
-                  <Bubble
-                    key={`${message.id}-${index}`}
-                    variant={message.role === "user" ? "default" : "muted"}
-                    align={message.role === "user" ? "end" : "start"}
-                  >
-                    <BubbleContent>{part.text}</BubbleContent>
-                  </Bubble>
+                  part.text.trim() === "" ? null : (
+                    <Bubble
+                      key={`${message.id}-${index}`}
+                      variant={message.role === "user" ? "default" : "muted"}
+                      align={message.role === "user" ? "end" : "start"}
+                    >
+                      <BubbleContent>{part.text}</BubbleContent>
+                    </Bubble>
+                  )
                 ) : (
                   <ToolPart
                     key={`${message.id}-${index}`}
