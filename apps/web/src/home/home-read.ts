@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
   AccountAddress,
@@ -21,6 +22,7 @@ import {
   holdRenderedView,
   releaseRenderedView,
 } from "@/locale/format";
+import { devicePorts } from "@/wallet/device-ports";
 import { arrivalOf } from "@/wallet/arrival";
 import { walletClient } from "@/wallet";
 import {
@@ -163,6 +165,60 @@ export const readHome = createIsomorphicFn()
   .server(readForSession)
   .client(readOnDevice);
 
+const balancePollInterval = 45_000;
+
+function useHomeRefresh(routeId: string) {
+  const router = useRouter();
+
+  useEffect(() => {
+    let poll: number | undefined;
+    let resume: number | undefined;
+
+    const refresh = (returning: boolean) => {
+      if (document.visibilityState !== "visible") return;
+
+      if (returning) {
+        prefetchedHome.take();
+        Effect.runSync(devicePorts.expireOverview);
+      }
+
+      void router.invalidate({ filter: (match) => match.routeId === routeId });
+    };
+
+    const startPolling = () => {
+      window.clearInterval(poll);
+
+      if (document.visibilityState === "visible") {
+        poll = window.setInterval(() => refresh(false), balancePollInterval);
+      }
+    };
+
+    const resumeHome = () => {
+      window.clearTimeout(resume);
+      startPolling();
+
+      if (document.visibilityState === "visible") {
+        resume = window.setTimeout(() => refresh(true), 0);
+      }
+    };
+
+    const restoreHome = (event: PageTransitionEvent) => {
+      if (event.persisted) resumeHome();
+    };
+
+    startPolling();
+    document.addEventListener("visibilitychange", resumeHome);
+    window.addEventListener("pageshow", restoreHome);
+
+    return () => {
+      window.clearInterval(poll);
+      window.clearTimeout(resume);
+      document.removeEventListener("visibilitychange", resumeHome);
+      window.removeEventListener("pageshow", restoreHome);
+    };
+  }, [router, routeId]);
+}
+
 export function useHomeRead(
   routeId: string,
   loaded: typeof HomeRead.Encoded,
@@ -185,6 +241,7 @@ export function useHomeRead(
   );
 
   useDeviceRead(routeId, prefetchedHome, pending);
+  useHomeRefresh(routeId);
 
   return Predicate.isTagged(read, "SessionHome")
     ? read.shown
