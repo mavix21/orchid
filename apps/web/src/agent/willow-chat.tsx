@@ -76,22 +76,18 @@ const stepText = (tool: string | undefined) =>
 
 function WillowWorking({ tool }: { tool: string | undefined }) {
   return (
-    <Message data-testid="willow-progress">
-      <MessageContent>
-        <Bubble variant="muted">
-          <BubbleContent>
-            <span className="flex items-center gap-2 text-muted-foreground">
-              <span aria-hidden className="flex items-center gap-1">
-                <span className="willow-dot" />
-                <span className="willow-dot" />
-                <span className="willow-dot" />
-              </span>
-              <span role="status">{stepText(tool)}</span>
-            </span>
-          </BubbleContent>
-        </Bubble>
-      </MessageContent>
-    </Message>
+    <Bubble variant="muted" data-testid="willow-progress">
+      <BubbleContent>
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <span aria-hidden className="flex items-center gap-1">
+            <span className="willow-dot" />
+            <span className="willow-dot" />
+            <span className="willow-dot" />
+          </span>
+          <span role="status">{stepText(tool)}</span>
+        </span>
+      </BubbleContent>
+    </Bubble>
   );
 }
 
@@ -127,12 +123,14 @@ export function WillowChat({
   const busy = isBusy(status);
   const running = busy ? runningToolOf(messages) : undefined;
   const look = useWillowLook(status, running !== undefined);
+  const working = busy && !isWritingReply(messages);
+  const lastAt = messages.length - 1;
 
   useLiveWillow(face, look, onAwake);
 
   useEffect(() => {
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
-  }, [messages, error]);
+  }, [messages, error, working]);
 
   const drop = (toolCallId: string, reason: DroppedProposal) =>
     setMessages((current) =>
@@ -168,10 +166,10 @@ export function WillowChat({
     <>
       <div
         ref={transcript}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4"
+        className="willow-transcript flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4"
       >
         <WillowSays>{m.agent_intro()}</WillowSays>
-        {messages.map((message) => (
+        {messages.map((message, at) => (
           <Message
             key={message.id}
             align={message.role === "user" ? "end" : "start"}
@@ -206,11 +204,18 @@ export function WillowChat({
                   </ToolPart>
                 ),
               )}
+              {working && at === lastAt && message.role === "assistant" ? (
+                <WillowWorking tool={running} />
+              ) : null}
             </MessageContent>
           </Message>
         ))}
-        {busy && !isWritingReply(messages) ? (
-          <WillowWorking tool={running} />
+        {working && messages.at(-1)?.role !== "assistant" ? (
+          <Message>
+            <MessageContent>
+              <WillowWorking tool={running} />
+            </MessageContent>
+          </Message>
         ) : null}
         {error === undefined ? null : (
           <p role="alert" className="text-body text-destructive">

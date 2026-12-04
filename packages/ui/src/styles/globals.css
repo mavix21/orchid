@@ -571,6 +571,10 @@
   }
 }
 
+@utility willow-transcript {
+  scrollbar-gutter: stable;
+}
+
 @utility willow-flight {
   position: absolute;
   top: --spacing(3);
