@@ -47,5 +47,7 @@
   "agent_step_links": "Revisando tus links de pago",
   "agent_step_transfer": "Preparando el envío",
   "agent_step_link": "Preparando el link de pago",
-  "agent_step_take_back": "Preparando la recuperación del link"
+  "agent_step_take_back": "Preparando la recuperación del link",
+  "agent_step_recipient": "Revisando el destinatario",
+  "agent_step_payment": "Revisando el pago"
 }

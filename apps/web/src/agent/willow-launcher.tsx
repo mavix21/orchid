@@ -32,6 +32,10 @@ const pageShown = () => document.visibilityState === "visible";
 
 const petals = ["first", "second", "third", "fourth", "fifth"];
 
+const lastPetalHome = petals[0];
+
+const flies = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function WillowLauncher({ holding }: { holding: Holding }) {
   const [open, setOpen] = useState(false);
   const [present, setPresent] = useState(false);
@@ -68,6 +72,10 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
     launcher.current?.focus({ preventScroll: true });
   };
 
+  const settle = () => {
+    if (!open) setPresent(false);
+  };
+
   if (!hydrated) return null;
 
   const state = open ? "open" : present ? "closing" : "closed";
@@ -92,7 +100,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
           if (event.key === "Escape") close();
         }}
         onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget && !open) setPresent(false);
+          if (event.target === event.currentTarget && !flies()) settle();
         }}
       >
         <header className="flex items-center gap-1 py-3 pr-3 pl-4">
@@ -140,6 +148,8 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         aria-label={m.agent_title()}
         aria-expanded={open}
         aria-controls={panelId}
+        aria-hidden={open}
+        tabIndex={open ? -1 : undefined}
         data-testid="willow-launcher"
         className="willow-launcher size-14 rounded-full bg-accent shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onPointerDown={() => void loadChat()}
@@ -147,7 +157,17 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
       />
       <span aria-hidden className="willow-trail">
         {petals.map((petal) => (
-          <span key={petal} className="willow-petal" />
+          <span
+            key={petal}
+            className="willow-petal"
+            onAnimationEnd={(event) => {
+              if (
+                petal === lastPetalHome &&
+                event.animationName === "willow-petal-return"
+              )
+                settle();
+            }}
+          />
         ))}
       </span>
       <span aria-hidden className="willow-flight">

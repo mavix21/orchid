@@ -66,6 +66,8 @@ const stepText = (tool: string | undefined) =>
     Match.when("tool-wallet_overview", () => m.agent_step_balance()),
     Match.when("tool-recent_activity", () => m.agent_step_activity()),
     Match.when("tool-payment_links", () => m.agent_step_links()),
+    Match.when("tool-check_recipient", () => m.agent_step_recipient()),
+    Match.when("tool-assess_transfer", () => m.agent_step_payment()),
     Match.when("tool-propose_transfer", () => m.agent_step_transfer()),
     Match.when("tool-propose_payment_link", () => m.agent_step_link()),
     Match.when("tool-propose_take_back", () => m.agent_step_take_back()),
@@ -234,7 +236,7 @@ export function WillowChat({
               variant="default"
               size="icon-sm"
               aria-label={m.agent_send()}
-              disabled={status === "submitted" || status === "streaming"}
+              disabled={busy}
             >
               <ArrowUpIcon />
             </InputGroupButton>
