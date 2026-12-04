@@ -1,12 +1,10 @@
 import { useState } from "react";
 import {
-  ArrowLeftRightIcon,
   CheckIcon,
   ChevronLeftIcon,
   CircleOffIcon,
   FingerprintIcon,
   SproutIcon,
-  TrendingUpIcon,
 } from "lucide-react";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
@@ -28,6 +26,7 @@ import * as Schema from "effect/Schema";
 
 import { Screen, ScreenActions } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
+import { PiggyBank } from "@/savings/piggy-bank";
 import {
   type SavingsRead,
   activateSavings,
@@ -66,17 +65,12 @@ function SavingsPending() {
       <main
         aria-busy="true"
         aria-label={m.savings_checking()}
-        className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8"
+        className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-4 pb-8"
       >
-        <div className="flex flex-col gap-4">
-          <Skeleton variant="avatar" className="size-16" />
+        <Skeleton variant="avatar" className="size-52" />
+        <div className="flex w-full max-w-sm flex-col items-center gap-3">
           <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-11 w-full" />
-        </div>
-        <div className="flex flex-col gap-6">
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-14 w-full" />
         </div>
       </main>
     </SavingsFrame>
@@ -117,28 +111,6 @@ function Hero({
   );
 }
 
-function Benefit({
-  icon,
-  title,
-  note,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  note: string;
-}) {
-  return (
-    <li className="flex items-start gap-4">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-accent text-icon-accent [&_svg]:size-5">
-        {icon}
-      </span>
-      <div className="flex flex-col gap-0.5">
-        <p className="text-label-lg">{title}</p>
-        <p className="text-body text-pretty text-muted-foreground">{note}</p>
-      </div>
-    </li>
-  );
-}
-
 function TestBadge() {
   return networkSetting === "testnet" ? (
     <Badge variant="neutral">{m.savings_test()}</Badge>
@@ -148,41 +120,26 @@ function TestBadge() {
 function NotActivated({ action }: { action: React.ReactNode }) {
   return (
     <>
-      <main className="flex flex-1 flex-col gap-8 px-5 pt-4 pb-8">
-        <Hero
-          tone="growing"
-          icon={<SproutIcon absoluteStrokeWidth />}
-          badges={
-            <>
-              <Badge variant="neutral">{m.savings_state_not_activated()}</Badge>
-              <TestBadge />
-            </>
-          }
-          title={m.savings_intro_title()}
-        >
+      <main className="flex flex-1 flex-col items-center justify-center gap-6 px-5 pt-4 pb-8 text-center">
+        <span className="flex size-52 items-center justify-center rounded-full bg-accent">
+          <PiggyBank className="h-36 w-40" />
+        </span>
+        <div className="flex max-w-sm flex-col items-center gap-3">
+          <h1 className="font-display text-h1 text-balance">
+            {m.savings_intro_title()}
+          </h1>
           <p className="text-body-lg text-pretty text-muted-foreground">
             {m.savings_intro_note()}
           </p>
-        </Hero>
-        <ul className="flex flex-col gap-6">
-          <Benefit
-            icon={<TrendingUpIcon absoluteStrokeWidth />}
-            title={m.savings_earns_title()}
-            note={m.savings_earns_note()}
-          />
-          <Benefit
-            icon={<ArrowLeftRightIcon absoluteStrokeWidth />}
-            title={m.savings_choose_title()}
-            note={m.savings_choose_note()}
-          />
-          <Benefit
-            icon={<FingerprintIcon absoluteStrokeWidth />}
-            title={m.savings_approve_title()}
-            note={m.savings_approve_note()}
-          />
-        </ul>
+        </div>
       </main>
-      <ScreenActions>{action}</ScreenActions>
+      <ScreenActions>
+        <p className="flex items-center gap-1.5 text-label text-muted-foreground">
+          <FingerprintIcon absoluteStrokeWidth className="size-4" />
+          {m.savings_approve_note()}
+        </p>
+        {action}
+      </ScreenActions>
     </>
   );
 }
