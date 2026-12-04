@@ -5,6 +5,7 @@ import {
   CircleOffIcon,
   FingerprintIcon,
   SproutIcon,
+  TrendingUpIcon,
 } from "lucide-react";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
@@ -69,8 +70,9 @@ function SavingsPending() {
       >
         <Skeleton variant="avatar" className="size-52" />
         <div className="flex w-full max-w-sm flex-col items-center gap-3">
+          <Skeleton variant="avatar" className="h-7 w-60" />
           <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-14 w-full" />
         </div>
       </main>
       <ScreenActions>
@@ -129,6 +131,10 @@ function NotActivated({ action }: { action: React.ReactNode }) {
           <PiggyBank className="h-36 w-40" />
         </span>
         <div className="flex max-w-sm flex-col items-center gap-3">
+          <p className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-label text-accent-foreground">
+            <TrendingUpIcon absoluteStrokeWidth className="size-4 shrink-0" />
+            {m.savings_hook()}
+          </p>
           <h1 className="font-display text-h1 text-balance">
             {m.savings_intro_title()}
           </h1>
