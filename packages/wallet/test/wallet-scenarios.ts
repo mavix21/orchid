@@ -236,8 +236,9 @@ export const username = (name: string) => Schema.decodeSync(Username)(name);
 export const activityOf = Effect.fn(function* (
   wallet: WalletPort,
   address: AccountAddress,
+  movedLedger?: number,
 ) {
-  const page = yield* wallet.activity(address);
+  const page = yield* wallet.activity(address, undefined, movedLedger);
 
   assertTagged(page, "ActivityPage");
 

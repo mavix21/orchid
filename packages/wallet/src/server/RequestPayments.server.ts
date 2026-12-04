@@ -392,10 +392,11 @@ export class RequestPayments extends Context.Service<
       const activity = Effect.fn("RequestPayments.activity")(function* (
         address: AccountAddress,
         before?: ActivityCursor,
+        movedLedger?: number,
       ): Effect.fn.Return<RequestActivityStep, Failure> {
         yield* convergeOpen(address);
 
-        const page = yield* wallet.activity(address, before);
+        const page = yield* wallet.activity(address, before, movedLedger);
 
         if (!(page instanceof ActivityPage)) return page;
 

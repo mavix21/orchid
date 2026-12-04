@@ -56,6 +56,7 @@ const PayCall = Schema.Struct({
 const ActivityCall = Schema.Struct({
   address: AccountAddress,
   before: Schema.optional(ActivityCursor),
+  movedLedger: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 
 const createRequestFn = createServerFn({ method: "POST" })
@@ -131,7 +132,11 @@ const requestActivityFn = createServerFn({ method: "POST" })
       speakingFor(
         decoded.address,
         RequestPayments.use((payments) =>
-          payments.activity(decoded.address, decoded.before),
+          payments.activity(
+            decoded.address,
+            decoded.before,
+            decoded.movedLedger,
+          ),
         ),
       ),
     ),
@@ -195,11 +200,11 @@ export const paymentRequestPort: PaymentRequestPort & RequestPaymentsPort = {
       { id, order, approval },
       payRequestFn,
     ),
-  activity: (address, before) =>
+  activity: (address, before, movedLedger) =>
     reach(
       RequestActivityStep,
       ActivityCall,
-      { address, before },
+      { address, before, movedLedger },
       requestActivityFn,
     ),
 };

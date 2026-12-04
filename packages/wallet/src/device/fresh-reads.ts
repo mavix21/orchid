@@ -81,10 +81,10 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
         beginSession: (assertion) => changing(wallet.beginSession(assertion)),
       },
       requests: {
-        activity: (address, before) =>
-          before === undefined
+        activity: (address, before, movedLedger) =>
+          before === undefined && movedLedger === undefined
             ? watched(Cache.get(activities, address))
-            : watched(requests.activity(address, before)),
+            : watched(requests.activity(address, before, movedLedger)),
         read: (id) => watched(requests.read(id)),
         open: (address) => watched(requests.open(address)),
         create: (address, request) =>

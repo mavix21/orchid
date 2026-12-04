@@ -455,7 +455,8 @@ export class Wallet extends Context.Service<
         transfer: (order, approval) => wrap(transfer(order, approval)),
         overview: (address) => wrap(overview(address)),
         paymentLinks: (address) => wrap(links.paymentLinks(address)),
-        activity: (address, before) => wrap(history(address, before)),
+        activity: (address, before, movedLedger) =>
+          wrap(history(address, before, movedLedger)),
         paymentLink: (link) => wrap(assetActions.paymentLink(link)),
         claimPaymentLink: (order, approval) =>
           wrap(assetActions.claimPaymentLink(order, approval)),

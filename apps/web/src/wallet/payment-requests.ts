@@ -36,8 +36,8 @@ export const paymentRequestEffects: PaymentRequestEffects = {
     withPaymentRequests((requests) => requests.create(request)),
   open: () => withPaymentRequests((requests) => requests.open()),
   cancel: (id) => withPaymentRequests((requests) => requests.cancel(id)),
-  activity: (before) =>
-    withPaymentRequests((requests) => requests.activity(before)),
+  activity: (before, movedLedger) =>
+    withPaymentRequests((requests) => requests.activity(before, movedLedger)),
   adoptActivity: (address, prefetched) =>
     withPaymentRequests((requests) =>
       requests.adoptActivity(address, prefetched),

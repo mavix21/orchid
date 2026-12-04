@@ -73,10 +73,11 @@ export const activityOnDevice = (
     readonly address: AccountAddress;
     readonly activity: typeof PrefetchedActivity.Type;
   }>,
+  movedLedger?: number,
 ) =>
   Effect.runPromise(
     Option.match(prefetched, {
-      onNone: () => paymentRequestEffects.activity(),
+      onNone: () => paymentRequestEffects.activity(undefined, movedLedger),
       onSome: ({ address, activity }) =>
         isActivity(activity)
           ? paymentRequestEffects.adoptActivity(address, activity)

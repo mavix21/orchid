@@ -21,6 +21,8 @@ const decodeOperations = Schema.decodeSync(
   ),
 );
 
+const ledgerOf = (cursor: string) => Number(BigInt(cursor) >> 32n);
+
 const latestCursor = async (operations: string) => {
   const response = await fetch(`${operations}?order=desc&limit=1`);
   const { _embedded } = decodeOperations(await response.text());
@@ -35,12 +37,14 @@ export const watchStellarAccount: AccountWatch = (address, changed) => {
   let source: EventSource | undefined;
   let reconnecting: ReturnType<typeof setTimeout> | undefined;
   let settling: ReturnType<typeof setTimeout> | undefined;
+  let movedLedger: number | undefined;
   let stopped = false;
 
   const report = () => {
     if (seen !== undefined) reportedCursors.set(address, seen);
 
-    changed();
+    changed(movedLedger);
+    movedLedger = undefined;
   };
 
   const reconnectAfter = (delay: number, before?: () => void) => {
@@ -69,6 +73,7 @@ export const watchStellarAccount: AccountWatch = (address, changed) => {
 
     source.onmessage = ({ lastEventId }) => {
       seen = lastEventId;
+      movedLedger = ledgerOf(lastEventId);
       clearTimeout(settling);
       settling = setTimeout(report, settleMillis);
     };

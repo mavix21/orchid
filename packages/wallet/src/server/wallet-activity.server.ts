@@ -21,6 +21,7 @@ export const activityFlow = Effect.gen(function* () {
   return Effect.fn("Wallet.activity")(function* (
     address: AccountAddress,
     before: ActivityCursor | undefined,
+    movedLedger: number | undefined,
   ): Effect.fn.Return<ActivityStep, StoreFailure> {
     if (!chain.validAddress(address)) return new InvalidAddress({ address });
 
@@ -29,7 +30,7 @@ export const activityFlow = Effect.gen(function* () {
     if (Option.isNone(row) || row.value.status !== "active")
       return new NotOpened();
 
-    if (before === undefined) yield* catchUp(address);
+    if (before === undefined) yield* catchUp(address, movedLedger ?? 0);
 
     return yield* transfers.activity(
       address,
