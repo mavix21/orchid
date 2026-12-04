@@ -22,7 +22,7 @@ export function SavingsEntry() {
           {m.savings_entry()}
           <ChevronRightIcon
             absoluteStrokeWidth
-            className="size-4 transition-transform duration-150 ease-out group-hover/entry:translate-x-0.5"
+            className="size-4 shrink-0 transition-transform duration-150 ease-out group-hover/entry:translate-x-0.5"
           />
         </p>
       </div>

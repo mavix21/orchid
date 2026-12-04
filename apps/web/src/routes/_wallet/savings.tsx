@@ -70,9 +70,13 @@ function SavingsPending() {
         <Skeleton variant="avatar" className="size-52" />
         <div className="flex w-full max-w-sm flex-col items-center gap-3">
           <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
       </main>
+      <ScreenActions>
+        <Skeleton className="h-5 w-60" />
+        <Skeleton variant="avatar" className="h-14 w-full" />
+      </ScreenActions>
     </SavingsFrame>
   );
 }
@@ -135,7 +139,7 @@ function NotActivated({ action }: { action: React.ReactNode }) {
       </main>
       <ScreenActions>
         <p className="flex items-center gap-1.5 text-label text-muted-foreground">
-          <FingerprintIcon absoluteStrokeWidth className="size-4" />
+          <FingerprintIcon absoluteStrokeWidth className="size-4 shrink-0" />
           {m.savings_approve_note()}
         </p>
         {action}
