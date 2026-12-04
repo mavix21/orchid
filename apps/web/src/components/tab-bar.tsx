@@ -1,9 +1,4 @@
-import {
-  ArrowLeftRightIcon,
-  ClockIcon,
-  HouseIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { ClockIcon, HouseIcon, SettingsIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 
 import { m } from "@/paraglide/messages";
@@ -20,9 +15,6 @@ export function TabBar() {
       <Link to="/home" aria-label={m.nav_home()} className={itemClass}>
         <HouseIcon />
       </Link>
-      <button type="button" aria-label={m.nav_swap()} className={itemClass}>
-        <ArrowLeftRightIcon />
-      </button>
       <Link to="/activity" aria-label={m.nav_activity()} className={itemClass}>
         <ClockIcon />
       </Link>
