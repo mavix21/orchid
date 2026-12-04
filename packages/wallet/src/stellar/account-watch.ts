@@ -11,17 +11,21 @@ const retryMillis = 45_000;
 
 const reportedCursors = new Map<AccountAddress, string>();
 
+const PagingToken = Schema.String.check(Schema.isPattern(/^\d{1,19}$/u));
+
+const isPagingToken = Schema.is(PagingToken);
+
 const decodeOperations = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Struct({
       _embedded: Schema.Struct({
-        records: Schema.Array(Schema.Struct({ paging_token: Schema.String })),
+        records: Schema.Array(Schema.Struct({ paging_token: PagingToken })),
       }),
     }),
   ),
 );
 
-const ledgerOf = (cursor: string) => Number(BigInt(cursor) >> 32n);
+const ledgerOf = (token: string) => Number(BigInt(token) >> 32n) || undefined;
 
 const latestCursor = async (operations: string) => {
   const response = await fetch(`${operations}?order=desc&limit=1`);
@@ -72,8 +76,11 @@ export const watchStellarAccount: AccountWatch = (address, changed) => {
     );
 
     source.onmessage = ({ lastEventId }) => {
-      seen = lastEventId;
-      movedLedger = ledgerOf(lastEventId);
+      if (isPagingToken(lastEventId)) {
+        seen = lastEventId;
+        movedLedger = ledgerOf(lastEventId) ?? movedLedger;
+      }
+
       clearTimeout(settling);
       settling = setTimeout(report, settleMillis);
     };

@@ -53,8 +53,8 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
     const fresh: WalletPorts = {
       wallet: {
         overview: (address) => watched(Cache.get(overviews, address)),
-        activity: (address, before) =>
-          watched(wallet.activity(address, before)),
+        activity: (address, before, movedLedger) =>
+          watched(wallet.activity(address, before, movedLedger)),
         paymentLinks: (address) => watched(wallet.paymentLinks(address)),
         paymentLink: (link) => watched(wallet.paymentLink(link)),
         quotePayout: (link, currency) =>

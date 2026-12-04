@@ -59,6 +59,7 @@ it("replays an operation that arrived just before the watch stopped", async () =
   const first = await latestStream();
 
   first.deliver("26056729066221569");
+  first.deliver("");
   await vi.advanceTimersByTimeAsync(2_000);
   first.deliver("26056737656152065");
   stop();
