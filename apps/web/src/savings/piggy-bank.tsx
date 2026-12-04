@@ -145,15 +145,15 @@ function Ear({ side }: { side: 1 | -1 }) {
 function CoinSlot() {
   return (
     <g fill="none" strokeLinecap="round">
-      <path d="M51 29.4Q60 31.6 69 29.4" stroke={outline} strokeWidth={4} />
+      <path d="M51 31.6Q60 29.4 69 31.6" stroke={outline} strokeWidth={4} />
       <path
-        d="M51.6 28.9Q60 31 68.4 28.9"
+        d="M51.6 31.1Q60 28.8 68.4 31.1"
         stroke={ink}
         strokeWidth={1.8}
         opacity={0.5}
       />
       <path
-        d="M51.4 31.9Q60 34.2 68.6 31.9"
+        d="M51.4 34.1Q60 31.8 68.6 34.1"
         stroke={shine}
         strokeWidth={0.9}
         opacity={0.85}
