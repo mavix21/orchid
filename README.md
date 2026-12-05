@@ -222,4 +222,4 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 | ---------------- | ------------------------------- | -------------------------------------- |
 | Marcelo Vizcarra | Founder and Full-Stack Engineer | [@mavix21](https://github.com/mavix21) |
 
-More at [mavix.dev](https://mavix.dev). Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](LICENSE).
