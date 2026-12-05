@@ -14,14 +14,24 @@
 
 <p align="center">
   <a href="https://orchid-testnet.getorchid.workers.dev"><img src="https://img.shields.io/badge/live_demo-try_it_on_testnet-c11ca6?style=for-the-badge" alt="Live demo on Stellar testnet" /></a>
+  <a href="https://youtu.be/DFcZkOj8zEw"><img src="https://img.shields.io/badge/watch-youtube_demo-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch YouTube demo" /></a>
 </p>
 
 <p align="center">
-  <sub>Testnet USDC: <a href="https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"><code>USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5</code></a></sub>
+  <sub>
+    Testnet USDC: <a href="https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"><code>USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5</code></a> ·
+    Asset contract: <a href="https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"><code>CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA</code></a>
+  </sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/payment-link-offer.png" alt="Payment link offer showing 50 USDC from @rosa with Receive in Orchid, Local wallet and Another wallet options" width="195" />
+  <img src="docs/assets/core-flow.gif" alt="Orchid core flow in nine steps: Rosa starts on Home with 50 USDC, creates and shares a 20 USDC payment link, Lucia opens it to create a passkey wallet or pick a local wallet, Rosa asks Willow to prepare a 5 dollar payment link, opens Savings so her dollars can earn while they rest, and sees Lucia's 20 USDC payment link settled on Home" width="700" />
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/DFcZkOj8zEw"><img src="https://img.youtube.com/vi/DFcZkOj8zEw/maxresdefault.jpg" alt="Watch the full Orchid demo video on YouTube" width="700" /></a>
+  <br />
+  <sub>Watch the full demo video on YouTube</sub>
 </p>
 
 ## The Problem
@@ -30,15 +40,37 @@ Roughly 4 in 10 adults in Peru have no account at a bank or mobile-money provide
 
 ## Our Solution
 
-Orchid lets anyone send USDC as a link in a chat message. The person who opens it needs nothing in advance: a self-custodial wallet secured by a passkey is created on the spot, with fees and reserves paid by Orchid. If they would rather have local money, the same link pays out to the local wallet they already use, such as Yape in Peru. Every payment becomes a way in for a new user.
+Orchid lets anyone send USDC as a link in a chat message. The person who opens it needs nothing in advance: a self-custodial wallet secured by a passkey is created on the spot, with fees and reserves paid by Orchid. If they would rather have local money, the same link pays out to the local wallet they already use, such as Yape in Peru. Once inside, **Willow** helps with everyday wallet actions in plain language, and **Savings ("Ahorro")** lets resting dollars earn while staying ready to move back anytime. Every payment becomes a way in for a new user.
 
 ## Key Features
 
 - **Payment links that onboard.** A Stellar claimable balance holds the unclaimed funds, and the link code stays in the URL `#fragment`, so the server never sees it. A recipient with no wallet receives straight into a new passkey wallet, with network fees and reserves sponsored. The sender can take the money back at any time; whichever of claim or reclaim lands first wins.
 - **Receive in a local wallet.** On the same link, the recipient taps **Local wallet**, picks Yape (Peru), Pix (Brazil), Nequi (Colombia) or Mercado Pago (Mexico), enters a phone number, Pix key or email, reviews the local-currency quote and follows the payout to completion. _On testnet a simulated payout partner receives the funds and nobody is paid; live payouts need a licensed partner._
+- **Savings ("Ahorro").** Your dollars earn while they rest, and you can move them back to your wallet balance anytime. Savings stays separate from the dollars you send, and you approve every move with your passkey.
+- **Willow, the in-app assistant.** A floating chat on Home that answers in plain words, checks your balance, recent activity and links, flags recipient risks, and prepares transfer, payment link or reclaim proposals with a single **Confirm** — your passkey still signs every transaction on your device.
 - **Payment requests.** Share a public `/pay/<id>` link for an exact USDC amount and an optional note. Anyone can pay it with Orchid, creating an account on the spot or signing in to the one they have.
 - **Activity in plain language.** Every payment reads in plain language, such as "Paid your request" or "You took the money back". When someone opens a new wallet by claiming your link, your activity welcomes them: "@lucia joined Orchid with your link".
 - **Money that doesn't get lost.** Orchid checks every destination before you sign: an outside account that can't receive USDC yet is refused, with the option to send a link instead, and an account that publishes SEP-29 `config.memo_required` needs a memo. An Orchid user who can't hold the asset yet receives it as a claimable balance, which the sender can take back after seven days.
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/assets/payment-link-offer.png" alt="Payment link offer showing 20 USDC from @rosa with Receive in Orchid, Local wallet and Another wallet options" width="195" />
+      <br />
+      <sub><strong>Payment link</strong></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/willow-assistant.png" alt="Willow floating assistant on Home preparing a 5 dollar payment link with a single Confirm button" width="195" />
+      <br />
+      <sub><strong>Willow assistant</strong></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/savings-ahorro.png" alt="Savings screen showing the flowered piggy bank with Your dollars earn while they rest and Turn on Savings" width="195" />
+      <br />
+      <sub><strong>Savings ("Ahorro")</strong></sub>
+    </td>
+  </tr>
+</table>
 
 ## How It Works
 
@@ -74,14 +106,16 @@ sequenceDiagram
 - **Self-custody:** each wallet's signing key derives from a secret phrase that stays on the device. Orchid stores only a backup encrypted with the passkey's PRF output, so only that passkey can restore it.
 - **Sponsorship:** Orchid's reserve sponsor carries the reserves of every account, trustline and claimable balance it drafts, and its fee payer pays every network fee through fee bumps. Users never need XLM.
 - **Settlement:** the server concludes a payment only from Stellar RPC results, looking up both the fee-bump and the inner hash, and tells an expired transaction apart from one the RPC node cannot show yet.
+- **Assistant safety:** Willow can read your wallet and prepare payment proposals, but it never holds signing keys or submits transactions on its own — every action hands off to the normal passkey review on your device.
 
 ## On-chain
 
-Orchid deploys no smart contract: payment links are native Stellar claimable balances, drafted in [asset-envelopes.ts](packages/wallet/src/stellar/asset-envelopes.ts) and [link-receive.ts](packages/wallet/src/stellar/link-receive.ts). Everything below can be checked on Stellar testnet.
+Orchid deploys no custom Soroban smart contract for payments or payment links: payment links are native Stellar claimable balances, drafted in [asset-envelopes.ts](packages/wallet/src/stellar/asset-envelopes.ts) and [link-receive.ts](packages/wallet/src/stellar/link-receive.ts), and external deposits are read from the USDC Stellar Asset Contract's transfer events. Everything below can be checked on Stellar testnet.
 
-| Item                     | Testnet address                                                                                                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| USDC asset Orchid trusts | [`USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`](https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5) |
+| Item                                   | Testnet address                                                                                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| USDC asset Orchid trusts               | [`USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`](https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5) |
+| USDC Stellar Asset Contract (deposits) | [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA)        |
 
 | Transaction | What it does                                                                                                                                                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -96,16 +130,26 @@ Orchid deploys no smart contract: payment links are native Stellar claimable bal
 | Channel accounts       | The fee payer's key, eight of them | Transaction source for wallet openings and link receives, leased per draft                                       |
 | Sandbox payout partner | The fee payer's key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
 
+| Testnet transaction                            | Hash                                                                                                                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Open a sponsored passkey wallet (0 XLM + USDC) | [`5667ac5e…`](https://stellar.expert/explorer/testnet/tx/5667ac5e62315583d1c143c541d402f50f13be20700f83d83a65261d69c7bbcb) |
+| Send a fee-bumped 1 USDC payment               | [`662ace0c…`](https://stellar.expert/explorer/testnet/tx/662ace0c05d47bd402420adeafed4afcc7654b1ad982080d03698222020fd351) |
+| Create a 20 USDC payment link                  | [`c790e834…`](https://stellar.expert/explorer/testnet/tx/c790e8349c90d55e7af7a329a28916b039315f69407626e271ef3eec07ac96a6) |
+| Receive that 20 USDC link into a new wallet    | [`b12602cc…`](https://stellar.expert/explorer/testnet/tx/b12602ccee229ce615dbcfdff1765c653ec5557ca7b7171b96843be31bb139cb) |
+| Clean up the spent link account                | [`692591a9…`](https://stellar.expert/explorer/testnet/tx/692591a9c088601c37cbbaeca9042e1bc8feaac84f4cf88c693925d7925e10e7) |
+| Reclaim an unclaimed 0.5 USDC payment link     | [`43352db0…`](https://stellar.expert/explorer/testnet/tx/43352db02e43f5833a38addb4565e9462545ac5a2c92fa921543aa7d5724d594) |
+
 ## Tech Stack
 
-| Layer    | Technologies                                                                             |
-| -------- | ---------------------------------------------------------------------------------------- |
-| On-chain | Stellar classic accounts, claimable balances, sponsored reserves, fee bumps, Circle USDC |
-| Network  | Stellar RPC, Stellar SDK                                                                 |
-| Identity | WebAuthn passkeys with the PRF extension, Cloudflare Turnstile                           |
-| App      | TanStack Start, React, Tailwind CSS, shadcn, Base UI, Paraglide (English and Spanish)    |
-| Backend  | Effect, Drizzle, Postgres, Cloudflare Workers, Hyperdrive, Queues, Cron Triggers         |
-| Tooling  | Bun, Turborepo, Oxlint, Oxfmt, Vitest, Playwright                                        |
+| Layer     | Technologies                                                                             |
+| --------- | ---------------------------------------------------------------------------------------- |
+| On-chain  | Stellar classic accounts, claimable balances, sponsored reserves, fee bumps, Circle USDC |
+| Network   | Stellar RPC, Horizon, Stellar SDK                                                        |
+| Identity  | WebAuthn passkeys with the PRF extension, Cloudflare Turnstile                           |
+| Assistant | Willow on Vercel AI SDK &amp; Vercel AI Gateway, read-only MCP                           |
+| App       | TanStack Start, React, Tailwind CSS, shadcn, Base UI, Paraglide (English and Spanish)    |
+| Backend   | Effect, Drizzle, Postgres, Cloudflare Workers, Hyperdrive, Queues, Cron Triggers         |
+| Tooling   | Bun, Turborepo, Oxlint, Oxfmt, Vitest, Playwright                                        |
 
 ## Quickstart
 
@@ -119,9 +163,9 @@ Setup installs dependencies, starts the local Postgres container `orchid-postgre
 
 Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. A testnet reset wipes these accounts; rerun setup to fund and open them again.
 
-### Payments assistant
+### Willow (payments assistant)
 
-The assistant runs on Vercel AI Gateway:
+Willow runs on Vercel AI Gateway:
 
 - `AI_GATEWAY_API_KEY` in `apps/web/.dev.vars` is a required Worker secret. It runs `openai/gpt-5-mini` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), or the `provider/model` slug set in `AI_GATEWAY_MODEL`.
 
@@ -142,7 +186,8 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 - **Passkeys inside chat apps.** The in-app browsers of WhatsApp, Instagram, Facebook and TikTok cannot use passkeys, which is exactly where links get opened. Orchid detects them and hands the user off to their own browser before any passkey prompt.
 - **Honest settlement on Stellar.** Deciding that a transaction expired is unsafe when an RPC node lags or no longer holds the history. Settlement only reports expiry when the sender's account, read no earlier than the node's latest ledger, has not used the transaction's sequence number, the node still holds the history from when the transaction was drafted, and a ledger has closed after its time bounds.
 - **Deposits from anywhere.** USDC sent from an exchange or another wallet is read from the USDC contract's transfer events on Stellar RPC, with a stored cursor that survives restarts.
-- **Real end-to-end coverage.** The whole app runs in Playwright tests against Stellar testnet, including passkey enrollment, sending, payment requests and claiming a link.
+- **An assistant that never holds keys.** Willow runs as a floating chat on Home with access to wallet reads and risk checks, but every payment, link or reclaim it proposes opens the standard passkey confirmation on the device.
+- **Real end-to-end coverage.** The whole app runs in Playwright tests against Stellar testnet, including passkey enrollment, sending, payment requests, Willow proposals and claiming a link.
 
 ## What's Next
 
@@ -150,9 +195,12 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 - [x] Payment links backed by Stellar claimable balances, with reclaim at any time
 - [x] Payment requests payable with Orchid
 - [x] Local wallet payouts through a simulated payout partner
+- [x] Willow, the in-app assistant for balances, activity and payment proposals
+- [x] Savings ("Ahorro") opt-in setup with passkey approval on testnet
+- [ ] Savings ("Ahorro") deposits and withdrawals
+- [ ] Tokenized stocks
 - [ ] Licensed payout partners, starting with Yape in Peru
 - [ ] Payment requests payable from other Stellar wallets
-- [ ] Savings, swaps and tokenized stocks
 - [ ] Mainnet launch
 
 ## The Team
