@@ -19,6 +19,14 @@ import type { BaseRouteProfile } from "../contract/network-profile";
 
 const executionReverted = 3;
 
+const rateLimitedStatus = 429;
+
+const rateLimitedCode = -32_007;
+
+const rateLimitBackoff = [250, 500, 1000].map((millis) =>
+  Duration.millis(millis),
+);
+
 const usdcDecimals = 6n;
 
 const previewedAssets = 100_000_000n;
@@ -40,6 +48,11 @@ interface Query {
   readonly params: ReadonlyArray<
     string | { readonly to: string; readonly data: string }
   >;
+}
+
+interface Entry {
+  readonly id: number;
+  readonly query: Query;
 }
 
 interface Expectation {
@@ -87,23 +100,73 @@ const unreachable = <E>(cause: E) =>
     Effect.andThen(Effect.fail(new YieldRouteUnreachable())),
   );
 
+const isRateLimited = (reply: (typeof BatchReply.Type)[number]) =>
+  "error" in reply && reply.error.code === rateLimitedCode;
+
 const baseRpc = (
   client: HttpClient.HttpClient,
   rpcUrl: string,
   deadline: Duration.Duration,
 ) => {
-  const send = (queries: ReadonlyArray<Query>) =>
+  const exchange = (
+    entries: ReadonlyArray<Entry>,
+  ): Effect.Effect<typeof BatchReply.Type, YieldRouteFault> =>
     HttpClientRequest.post(rpcUrl).pipe(
       HttpClientRequest.bodyJson(
-        queries.map((query, id) => ({ jsonrpc: "2.0", id, ...query })),
+        entries.map(({ id, query }) => ({ jsonrpc: "2.0", id, ...query })),
       ),
       Effect.flatMap(client.execute),
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.text),
-      Effect.flatMap(Schema.decodeEffect(BatchReply)),
+      Effect.flatMap((response) =>
+        response.status === rateLimitedStatus
+          ? response.text.pipe(
+              Effect.as(
+                entries.map(({ id }) => ({
+                  id,
+                  error: { code: rateLimitedCode },
+                })),
+              ),
+            )
+          : HttpClientResponse.filterStatusOk(response).pipe(
+              Effect.flatMap((ok) => ok.text),
+              Effect.flatMap(Schema.decodeEffect(BatchReply)),
+            ),
+      ),
       Effect.provideService(HttpClient.TracerPropagationEnabled, false),
       Effect.timeout(deadline),
       Effect.catch(unreachable),
+    );
+
+  const resend = (
+    entries: ReadonlyArray<Entry>,
+    backoff: ReadonlyArray<Duration.Duration>,
+  ): Effect.Effect<typeof BatchReply.Type, YieldRouteFault> =>
+    exchange(entries).pipe(
+      Effect.flatMap((replies) => {
+        const [delay, ...remaining] = backoff;
+
+        const refused = new Set(
+          replies.filter(isRateLimited).map(({ id }) => id),
+        );
+
+        const retrying = entries.filter(({ id }) => refused.has(id));
+
+        if (delay === undefined || retrying.length === 0)
+          return Effect.succeed(replies);
+
+        return Effect.sleep(delay).pipe(
+          Effect.andThen(resend(retrying, remaining)),
+          Effect.map((retried) => [
+            ...replies.filter(({ id }) => !refused.has(id)),
+            ...retried,
+          ]),
+        );
+      }),
+    );
+
+  const send = (queries: ReadonlyArray<Query>) =>
+    resend(
+      queries.map((query, id) => ({ id, query })),
+      rateLimitBackoff,
     );
 
   const answered = (

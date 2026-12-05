@@ -7,12 +7,14 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as TestClock from "effect/testing/TestClock";
 import {
   EvmAddress,
   YieldRouteDisabled,
@@ -118,6 +120,7 @@ interface Services {
   readonly stellar: ReadonlyMap<string, string>;
   readonly base: ReadonlyMap<string, string>;
   readonly baseStatus: number;
+  readonly firstBaseRequestLimit: "none" | "batch" | "items";
   readonly implementationCode: CodeAnswer;
   readonly quotes: string;
 }
@@ -128,6 +131,7 @@ const healthy: Services = {
   stellar: stellarViews,
   base: baseViews,
   baseStatus: 200,
+  firstBaseRequestLimit: "none",
   implementationCode: deployedCode,
   quotes: standardQuotes,
 };
@@ -233,26 +237,43 @@ const baseAnswer = (
   return { result: services.base.get(call) ?? "0x" };
 };
 
-const baseReply = (services: Services, request: string) =>
+const rateLimitError = {
+  code: -32007,
+  message: "25/second request limit reached",
+};
+
+const baseReply = (services: Services, request: string, limited: boolean) =>
   JSON.stringify(
     Schema.decodeSync(BaseBatch)(request).map((query) => ({
       jsonrpc: "2.0",
       id: query.id,
-      ...baseAnswer(services, query),
+      ...(limited && query.id % 2 === 0
+        ? { error: rateLimitError }
+        : baseAnswer(services, query)),
     })),
   );
 
 const reply = (
   services: Services,
   request: HttpClientRequest.HttpClientRequest,
+  baseRequestNumber: number,
 ) => {
   if (request.url === testRpcUrl)
     return jsonResponse(stellarReply(services, bodyText(request)));
 
-  if (request.url === "https://sepolia.base.org")
-    return new Response(baseReply(services, bodyText(request)), {
-      status: services.baseStatus,
-    });
+  if (request.url === "https://sepolia.base.org") {
+    const limit =
+      baseRequestNumber === 1 ? services.firstBaseRequestLimit : "none";
+
+    return limit === "batch"
+      ? new Response(JSON.stringify(rateLimitError), { status: 429 })
+      : new Response(
+          baseReply(services, bodyText(request), limit === "items"),
+          {
+            status: services.baseStatus,
+          },
+        );
+  }
 
   if (
     request.url ===
@@ -264,14 +285,31 @@ const reply = (
   return new Response("", { status: 500 });
 };
 
-const answering = (services: Services) =>
-  httpClientAnswering((request) => Effect.sync(() => reply(services, request)));
+const answering = (services: Services) => {
+  let baseRequests = 0;
+
+  return httpClientAnswering((request) =>
+    Effect.sync(() => {
+      if (request.url === "https://sepolia.base.org") baseRequests += 1;
+
+      return reply(services, request, baseRequests);
+    }),
+  );
+};
 
 const availability = (
   profile: NetworkProfile,
   http: Layer.Layer<HttpClient.HttpClient>,
 ) =>
-  YieldRoute.use((route) => route.availability).pipe(
+  Effect.gen(function* () {
+    const verifying = yield* YieldRoute.use((route) => route.availability).pipe(
+      Effect.forkChild,
+    );
+
+    yield* TestClock.adjust("2 seconds");
+
+    return yield* Fiber.join(verifying);
+  }).pipe(
     Effect.provide(
       YieldRoute.layerFor(profile).pipe(
         Layer.provide(http),
@@ -342,7 +380,7 @@ const delegationCases: ReadonlyArray<{
   {
     name: "its lookup is refused",
     profile: delegating,
-    implementationCode: { error: { code: -32007 } },
+    implementationCode: { error: { code: -32000 } },
     delegationImplementation: "unavailable",
   },
 ];
@@ -365,6 +403,24 @@ const replacing = (
   key: string,
   value: string,
 ) => new Map([...views, [key, value]]);
+
+it.effect.each([
+  { name: "a whole batch", limit: "batch" as const },
+  { name: "some replies of a batch", limit: "items" as const },
+])(
+  "verifies the route after the Base endpoint rate-limits $name",
+  ({ limit }) =>
+    Effect.gen(function* () {
+      expect(
+        yield* availability(
+          delegating,
+          answering({ ...healthy, firstBaseRequestLimit: limit }),
+        ),
+      ).toEqual(
+        new YieldRouteVerified({ delegationImplementation: "available" }),
+      );
+    }),
+);
 
 it.effect.each([
   {
