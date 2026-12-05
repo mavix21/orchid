@@ -38,9 +38,8 @@
 
 Each link below holds 5 test dollars on Orchid's live demo. They are play money with no real value, so you can try Orchid right away.
 
-1. Open one of the links on your phone or computer.
+1. Open one of the links on your phone or computer. Anyone reading this page can use them, so if a link says it was already used, open the next one.
 2. Tap **Receive in Orchid**, pick a username and create a passkey. The 5 dollars arrive in your new account.
-3. Anyone reading this page can use these links. If a link says someone already used it, open the next one.
 
 - [Payment link 1](https://orchid-testnet.getorchid.workers.dev/r?lang=en#LhU4DmuiiK5gPsy5NRguEq51x)
 - [Payment link 2](https://orchid-testnet.getorchid.workers.dev/r?lang=en#KK89Wyk4dBdZwLTV8DenEru74)
