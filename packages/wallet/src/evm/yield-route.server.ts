@@ -118,11 +118,13 @@ const baseRpc = (
       Effect.flatMap(client.execute),
       Effect.flatMap((response) =>
         response.status === rateLimitedStatus
-          ? Effect.succeed(
-              entries.map(({ id }) => ({
-                id,
-                error: { code: rateLimitedCode },
-              })),
+          ? response.text.pipe(
+              Effect.as(
+                entries.map(({ id }) => ({
+                  id,
+                  error: { code: rateLimitedCode },
+                })),
+              ),
             )
           : HttpClientResponse.filterStatusOk(response).pipe(
               Effect.flatMap((ok) => ok.text),
@@ -146,16 +148,13 @@ const baseRpc = (
           replies.filter(isRateLimited).map(({ id }) => id),
         );
 
-        if (delay === undefined || refused.size === 0)
+        const retrying = entries.filter(({ id }) => refused.has(id));
+
+        if (delay === undefined || retrying.length === 0)
           return Effect.succeed(replies);
 
         return Effect.sleep(delay).pipe(
-          Effect.andThen(
-            resend(
-              entries.filter(({ id }) => refused.has(id)),
-              remaining,
-            ),
-          ),
+          Effect.andThen(resend(retrying, remaining)),
           Effect.map((retried) => [
             ...replies.filter(({ id }) => !refused.has(id)),
             ...retried,
