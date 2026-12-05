@@ -34,6 +34,26 @@
   <sub>Watch the full demo video on YouTube</sub>
 </p>
 
+## Try It with Test Dollars
+
+Each link below holds 5 test dollars on Orchid's live demo. They are play money with no real value, so you can try Orchid right away.
+
+1. Open one of the links on your phone or computer.
+2. Tap **Receive in Orchid**, pick a username and create a passkey. The 5 dollars arrive in your new account.
+3. Anyone reading this page can use these links. If a link says someone already used it, open the next one.
+
+- [Payment link 1](https://orchid-testnet.getorchid.workers.dev/r?lang=en#LhU4DmuiiK5gPsy5NRguEq51x)
+- [Payment link 2](https://orchid-testnet.getorchid.workers.dev/r?lang=en#KK89Wyk4dBdZwLTV8DenEru74)
+- [Payment link 3](https://orchid-testnet.getorchid.workers.dev/r?lang=en#C8v7tCQGCDCM6RJ21hzdMaq6q)
+- [Payment link 4](https://orchid-testnet.getorchid.workers.dev/r?lang=en#CEvUs31t363VmbJ7235GfUJjB)
+- [Payment link 5](https://orchid-testnet.getorchid.workers.dev/r?lang=en#M29PW8Snbgu5zVjFq1GRUUpDw)
+
+With dollars in your account, try these:
+
+- **Send a payment link.** Tap **Send**, choose **With a payment link** and open the link in another browser.
+- **Ask Willow.** On Home, ask Willow for your balance or to prepare a payment link for you.
+- **Turn on Savings.** See how your dollars can earn while they rest.
+
 ## The Problem
 
 Roughly 4 in 10 adults in Peru have no account at a bank or mobile-money provider: account ownership was 59.3% in 2024 ([World Bank Global Findex](https://data.worldbank.org/indicator/FX.OWN.TOTL.ZS?locations=PE)). At the same time, Latin America and the Caribbean received $170 billion in personal remittances in 2025 ([World Bank](https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT?locations=ZJ)). Stablecoins could carry that money cheaply, but the bottleneck is the first payment: before receiving a single dollar, a newcomer must install a wallet, guard a secret phrase, share an address, hold XLM for fees and reserves and add a USDC trustline.
