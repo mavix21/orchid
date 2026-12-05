@@ -28,12 +28,6 @@
   <img src="docs/assets/core-flow.gif" alt="Orchid core flow in nine steps: Rosa starts on Home with 50 USDC, creates and shares a 20 USDC payment link, Lucia opens it to create a passkey wallet or pick a local wallet, Rosa asks Willow to prepare a 5 dollar payment link, opens Savings so her dollars can earn while they rest, and sees Lucia's 20 USDC payment link settled on Home" width="700" />
 </p>
 
-<p align="center">
-  <a href="https://youtu.be/DFcZkOj8zEw"><img src="https://img.youtube.com/vi/DFcZkOj8zEw/maxresdefault.jpg" alt="Watch the full Orchid demo video on YouTube" width="700" /></a>
-  <br />
-  <sub>Watch the full demo video on YouTube</sub>
-</p>
-
 ## Try It with Test Dollars
 
 Each link below holds 5 test dollars on Orchid's live demo. They are play money with no real value, so you can try Orchid right away.
