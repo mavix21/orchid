@@ -148,7 +148,7 @@ Object.defineProperty(navigator, "clipboard", { configurable: true, value: { wri
   expect(envelopes).toHaveLength(1);
 
   await page.getByTestId("finish-link").click();
-  await page.goto("/send");
+  await page.goto("/home");
   await page.getByTestId("open-links").click();
   await expect(page.getByTestId("reshare-link")).toHaveCount(1, {
     timeout: 30_000,

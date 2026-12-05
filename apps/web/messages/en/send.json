@@ -4,7 +4,6 @@
   "send_loading_balances": "Loading your balances",
   "send_choose_asset": "What do you want to send?",
   "send_no_balance": "You don't have a balance to send yet.",
-  "send_view_links": "See my payment links",
   "send_unavailable_title": "You can't send right now",
   "send_needs_reopening": "@{username} needs to be reopened before sending.",
   "send_destination_title": "Where are you sending it?",
