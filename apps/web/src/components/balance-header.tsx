@@ -1,4 +1,9 @@
-import { ArrowDownLeftIcon, ArrowUpRightIcon, LinkIcon } from "lucide-react";
+import {
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+  LinkIcon,
+  ListIcon,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { Amount } from "@workspace/wallet";
 
@@ -48,6 +53,11 @@ export function BalanceHeader({
           label={m.nav_receive()}
           icon={<ArrowDownLeftIcon />}
           render={<Link to="/receive" data-testid="open-receive" />}
+        />
+        <ActionTile
+          label={m.links_title()}
+          icon={<ListIcon />}
+          render={<Link to="/links" data-testid="open-links" />}
         />
       </div>
     </section>

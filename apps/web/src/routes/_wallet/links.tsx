@@ -9,9 +9,9 @@ import {
 import { Button } from "@workspace/ui/components/button";
 import {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
+  ItemFooter,
   ItemTitle,
 } from "@workspace/ui/components/item";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -436,10 +436,11 @@ function LinkList({
                   </ItemTitle>
                   <ItemDescription>{created}</ItemDescription>
                 </ItemContent>
-                <ItemActions>
+                <ItemFooter>
                   {link.savedOnDevice ? (
                     <Button
                       size="sm"
+                      className="flex-1"
                       onClick={() => onShare(link)}
                       aria-label={m.links_share_again_label({
                         amount: amountLabel(link.amount, link.asset),
@@ -453,6 +454,7 @@ function LinkList({
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="flex-1"
                     onClick={() => onChoose(link, created)}
                     aria-label={m.links_recover_label({
                       amount: amountLabel(link.amount, link.asset),
@@ -462,7 +464,7 @@ function LinkList({
                   >
                     {m.link_recover()}
                   </Button>
-                </ItemActions>
+                </ItemFooter>
               </Item>
             ))}
           </div>
