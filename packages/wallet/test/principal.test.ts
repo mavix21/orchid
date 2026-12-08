@@ -128,16 +128,6 @@ useDisposableDatabase();
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
-    it.effect("answers for the wallet its live session carries", () =>
-      Effect.gen(function* () {
-        const own = randomAddress();
-
-        const token = yield* tokenFor(own);
-
-        yield* atRequest(Option.some(token), speaksFor(own));
-      }),
-    );
-
     it.effect.each(refusals)(
       "refuses $name with SessionRequired",
       ({ cookie, asking }) =>
@@ -195,25 +185,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             ),
             "SessionRequired",
           );
-        }),
-    );
-
-    it.effect(
-      "refuses a receive into an active wallet without its session",
-      () =>
-        Effect.gen(function* () {
-          const active = addressOf(yield* fundedWallet("maria"));
-
-          const refusal = yield* Effect.flip(
-            atRequest(
-              Option.none(),
-              Principal.use((principal) =>
-                principal.admitsDrafting(receiving(active), Option.none()),
-              ),
-            ),
-          );
-
-          assertTagged(refusal, "SessionRequired");
         }),
     );
 

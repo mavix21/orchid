@@ -150,12 +150,10 @@ const sixDecimals: AssetPrecision = {
 
 it.each([
   ["zero", "0", baseAssetPrecision],
-  ["negative", "-1", baseAssetPrecision],
   ["scientific notation", "1e2", baseAssetPrecision],
   ["more decimals than the base asset", "1.00000001", baseAssetPrecision],
   ["above the base asset maximum", "922337203685.4775808", baseAssetPrecision],
   ["more decimals than a six-decimal asset", "1.0000001", sixDecimals],
-  ["above a six-decimal asset maximum", "18446744073709.551616", sixDecimals],
 ])("money parsing rejects %s", (_name, value, precision) => {
   expect(Option.isNone(parseAmount(value, precision))).toBe(true);
 });

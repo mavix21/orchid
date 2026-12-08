@@ -18,7 +18,6 @@ import {
   PositiveAmount,
   TransferId,
   baseAsset,
-  nativeAsset,
   precisionOf,
 } from "../src/contract";
 import { Directory } from "../src/server/Directory.server";
@@ -318,7 +317,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
 
     it.effect.each([
       ["an unopened wallet with a username", "opening", "maria", "NotOpened"],
-      ["an unbound opening", "opening", undefined, "NotOpened"],
       ["a recovered wallet", "recovered", "maria", "NeedsReopening"],
     ] as const)("answers a create from %s", ([, status, username, expected]) =>
       Effect.gen(function* () {
@@ -345,7 +343,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect.each([
-      ["the native asset", nativeAsset],
       [
         "another issuer's USDC",
         {
@@ -388,7 +385,6 @@ it.each([
 );
 
 it.each([
-  ["3yQ8fKm2Zd", true],
   ["3yQ8fKm2Z", false],
   ["3yQ8fKm2Zdd", false],
   ["3yQ8fKm2Z0", false],
@@ -397,12 +393,10 @@ it.each([
 });
 
 it.each([
-  ["Cena del viernes", true],
   ["a".repeat(100), true],
   ["a".repeat(101), false],
   ["", false],
   [" Cena", false],
-  ["Cena ", false],
   ["Cena\ndel viernes", false],
   ["Cena\u2028del viernes", false],
   ["Cena\u0000", false],

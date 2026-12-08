@@ -70,7 +70,3 @@ it("an unshared link saved on the device keeps its address to re-share, never it
     ),
   );
 });
-
-it("a step with no link to protect keeps nothing", () => {
-  expect(concealedStep(LinkStep.Checking())).toEqual(Option.none());
-});

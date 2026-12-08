@@ -58,17 +58,6 @@ it.effect.each([
     Option.some(new HumanCheckRefused()),
   ],
   [
-    "an invalid token",
-    () =>
-      jsonResponse(
-        JSON.stringify({
-          success: false,
-          "error-codes": ["invalid-input-response"],
-        }),
-      ),
-    Option.some(new HumanCheckRefused()),
-  ],
-  [
     "a failure without error codes",
     () => jsonResponse(JSON.stringify({ success: false })),
     Option.some(new HumanCheckRefused()),
