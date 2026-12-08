@@ -399,6 +399,7 @@ it.each([
   [" Cena", false],
   ["Cena\ndel viernes", false],
   ["Cena\u2028del viernes", false],
+  ["Cena\u0000", false],
 ])("parses %j as a payment request note: %s", (text, accepted) => {
   expect(Schema.is(PaymentRequestNote)(text)).toBe(accepted);
 });

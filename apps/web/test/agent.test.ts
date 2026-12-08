@@ -658,3 +658,15 @@ it.each([
     });
   },
 );
+
+it("tells the user when the model declines the request", async () => {
+  const { chunks } = runTurn(
+    [asked("haz algo prohibido")],
+    [[finished("content-filter")]],
+  );
+
+  expect(await chunks).toContainEqual({
+    type: "error",
+    errorText: "The assistant declined this request.",
+  });
+});
