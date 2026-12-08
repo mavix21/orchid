@@ -11,6 +11,11 @@ const muxed = new MuxedAccount(new Account(destination, "0"), "42").accountId();
 
 it.each([
   ["digits stay MEMO_TEXT unchanged", "001234", "001234"],
+  [
+    "edge whitespace trimmed and inner spaces kept",
+    "  00 12 34 \n",
+    "00 12 34",
+  ],
   ["exact 28 UTF-8 bytes after trim", `  ${"é".repeat(14)} `, "é".repeat(14)],
 ])("external claim memo %s", (_name, memo, sent) => {
   expect(
@@ -34,6 +39,12 @@ it.each([
 it.each([
   ["memo over 28 UTF-8 bytes", destination, "é".repeat(15), "memo"],
   ["invalid Stellar checksum", `G${"A".repeat(55)}`, "", "destination"],
+  [
+    "EVM address",
+    "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+    "",
+    "destination",
+  ],
 ] as const)(
   "external claim rejects %s on the %s field",
   (_name, target, memo, field) => {

@@ -153,6 +153,7 @@ it.each([
   ["scientific notation", "1e2", baseAssetPrecision],
   ["more decimals than the base asset", "1.00000001", baseAssetPrecision],
   ["above the base asset maximum", "922337203685.4775808", baseAssetPrecision],
+  ["more decimals than a six-decimal asset", "1.0000001", sixDecimals],
 ])("money parsing rejects %s", (_name, value, precision) => {
   expect(Option.isNone(parseAmount(value, precision))).toBe(true);
 });

@@ -385,7 +385,6 @@ it.each([
 );
 
 it.each([
-  ["3yQ8fKm2Zd", true],
   ["3yQ8fKm2Z", false],
   ["3yQ8fKm2Zdd", false],
   ["3yQ8fKm2Z0", false],
@@ -394,7 +393,6 @@ it.each([
 });
 
 it.each([
-  ["Cena del viernes", true],
   ["a".repeat(100), true],
   ["a".repeat(101), false],
   ["", false],

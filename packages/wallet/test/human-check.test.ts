@@ -79,6 +79,13 @@ it.effect.each([
         }),
       ),
   ],
+  [
+    "an internal error",
+    () =>
+      jsonResponse(
+        JSON.stringify({ success: false, "error-codes": ["internal-error"] }),
+      ),
+  ],
   ["a server error", () => new Response("down", { status: 502 })],
   ["a body that is not JSON", () => new Response("<html>", { status: 200 })],
 ] as const)(
