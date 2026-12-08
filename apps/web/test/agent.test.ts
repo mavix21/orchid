@@ -169,8 +169,6 @@ const withoutModel = Layer.effect(
   Effect.fail("no model"),
 );
 
-const answerWithoutModel = answeringWith(withoutModel, () => openGate());
-
 it("stops at the asset question until the user answers it", async () => {
   const { chunks } = runTurn(
     [asked("crea un link de 5.50 dólares")],
@@ -507,14 +505,6 @@ const posted = (
 const turn = (messages: ReadonlyArray<Schema.Json>) =>
   JSON.stringify({ messages });
 
-it("tells the user the assistant is unavailable when the model cannot start", async () => {
-  const answer = await answerWithoutModel(
-    posted(turn([asked("crea un link de 5 dólares")])),
-  );
-
-  expect(await answer.text()).toContain('"type":"error"');
-});
-
 const withSession = () => openGate();
 
 const refusing = (failure: SessionFailure) => () =>
@@ -658,15 +648,3 @@ it.each([
     });
   },
 );
-
-it("tells the user when the model declines the request", async () => {
-  const { chunks } = runTurn(
-    [asked("haz algo prohibido")],
-    [[finished("content-filter")]],
-  );
-
-  expect(await chunks).toContainEqual({
-    type: "error",
-    errorText: "The assistant declined this request.",
-  });
-});

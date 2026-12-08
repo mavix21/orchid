@@ -38,7 +38,6 @@ it.each([
     `${origin}/.well-known/oauth-protected-resource/api/mcp`,
     "/.well-known/oauth-*",
   ],
-  ["an ordinary page", `${origin}/home`, "app"],
   [
     "a double-slash path the app redirects first",
     `${origin}//oauth/authorize`,

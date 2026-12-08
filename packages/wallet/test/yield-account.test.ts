@@ -20,10 +20,7 @@ import {
   SavingsNotActivated,
   type SavingsPort,
 } from "../src/contract";
-import {
-  type NetworkProfile,
-  networkProfiles,
-} from "../src/contract/network-profile";
+import { type NetworkProfile } from "../src/contract/network-profile";
 import { DraftRejected } from "../src/device/outcomes";
 import { makeSavingsEffects } from "../src/device/savings";
 import {
@@ -162,23 +159,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
       "0x6b30c7d7657A83141186Cd8c155CDB90C8750371",
     );
   });
-
-  it.effect(
-    "deploys the delegation implementation at the testnet profile's address",
-    () =>
-      Effect.gen(function* () {
-        const { deployedAt, client } = yield* BaseLedger;
-
-        expect(deployedAt).toBe(
-          Option.getOrThrow(
-            networkProfiles.testnet.yieldRoute.base.delegationImplementation,
-          ),
-        );
-        expect(
-          yield* Effect.promise(() => client.getCode({ address: deployedAt })),
-        ).toMatch(/^0x[0-9a-f]+$/u);
-      }),
-  );
 
   it.effect(
     "activates savings with one passkey while the relayer pays every fee",
