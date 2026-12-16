@@ -49,7 +49,7 @@ import {
   passkeyChallenges,
 } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
-import { epochAt, network } from "../src/record-network";
+import { network } from "../src/record-network";
 import { memoryKeyStore } from "./device-fixtures";
 import {
   clearDatabase,
@@ -273,7 +273,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             address: stranger.address,
             status: "opening",
             network,
-            testnetEpoch: epochAt(Date.now()),
           });
           yield* db
             .insert(usernames)
@@ -305,7 +304,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             address: rival,
             status: "opening",
             network,
-            testnetEpoch: epochAt(Date.now()),
           });
           yield* db
             .insert(usernames)

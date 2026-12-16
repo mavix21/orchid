@@ -4,7 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import { sweepBatchSize } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { StoreFailure } from "./Directory.server";
 import { notCheckedSince, stuckSince } from "./sweep-selection.server";
 import { transfers } from "./tables.server";
@@ -25,7 +25,6 @@ export const stuckTransfers = Effect.fn("Transfers.inFlight")(function* (
 
   const stuck = and(
     eq(transfers.network, network),
-    eq(transfers.testnetEpoch, epochAt(DateTime.toEpochMillis(now))),
     eq(transfers.status, "authorized"),
     lte(transfers.expiresAt, stuckSince(now)),
     notCheckedSince(transfers.sweepCheckedAt, runStartedAt),
@@ -81,7 +80,6 @@ export const pruneExpiredTransferDrafts = Effect.fn(
     .where(
       and(
         eq(transfers.network, network),
-        eq(transfers.testnetEpoch, epochAt(DateTime.toEpochMillis(now))),
         eq(transfers.status, "proposed"),
         lte(transfers.expiresAt, stuckSince(now)),
       ),

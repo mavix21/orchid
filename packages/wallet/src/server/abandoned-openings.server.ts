@@ -2,7 +2,7 @@ import { Database } from "@workspace/db";
 import { and, eq, exists, isNull, lte, not } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { stuckSince } from "./sweep-selection.server";
 import {
   assetOrders,
@@ -52,7 +52,6 @@ export const pruneAbandonedOpenings = Effect.fn(
     .where(
       and(
         eq(wallets.network, network),
-        eq(wallets.testnetEpoch, epochAt(DateTime.toEpochMillis(now))),
         eq(wallets.status, "opening"),
         lte(wallets.attemptExpiresAt, stuckSince(now)),
         isNull(wallets.attemptHash),

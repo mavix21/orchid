@@ -235,8 +235,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const copies = yield* Database.use((db) =>
             db.execute(sql`
-              insert into transfers (id, sender, recipient, destination, "order", "resolvedRecipient", amount, network, "testnetEpoch", status, envelope, hash, "expiresAt", "concludedAt", "createdAt")
-              select copy.id, t.sender, t.recipient, t.destination, replace(t."order", t.id::text, copy.id::text), t."resolvedRecipient", t.amount, t.network, t."testnetEpoch", t.status, t.envelope, t.hash, t."expiresAt", t."concludedAt", t."createdAt" + copy.step * interval '10 microseconds'
+              insert into transfers (id, sender, recipient, destination, "order", "resolvedRecipient", amount, network, status, envelope, hash, "expiresAt", "concludedAt", "createdAt")
+              select copy.id, t.sender, t.recipient, t.destination, replace(t."order", t.id::text, copy.id::text), t."resolvedRecipient", t.amount, t.network, t.status, t.envelope, t.hash, t."expiresAt", t."concludedAt", t."createdAt" + copy.step * interval '10 microseconds'
               from transfers t
               cross join lateral (select gen_random_uuid() as id, (series + 1) / 2 as step from generate_series(1, 21) as series) copy
               returning id, to_char("createdAt" at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') as at

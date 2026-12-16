@@ -11,7 +11,6 @@ import {
   sql,
 } from "drizzle-orm";
 import * as Option from "effect/Option";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -24,7 +23,7 @@ import {
   Username,
 } from "../contract";
 import { claimableReadLimit } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { StoreFailure } from "./Directory.server";
 import { StoredOrderJson } from "./AssetOrders.server";
 import { assetOrders, transfers, usernames } from "./tables.server";
@@ -37,21 +36,15 @@ import {
   RecipientJson,
 } from "./transfer-records.server";
 
-export const unclaimedAt = (now: number) =>
-  and(
-    eq(transfers.network, network),
-    eq(transfers.testnetEpoch, epochAt(now)),
-    isNotNull(transfers.balanceId),
-    isNull(transfers.balanceClosedAt),
-  );
+export const unclaimed = and(
+  eq(transfers.network, network),
+  isNotNull(transfers.balanceId),
+  isNull(transfers.balanceClosedAt),
+);
 
-export const openFromAt = (
-  sender: AccountAddress,
-  kind: ClaimableKind,
-  now: number,
-) =>
+export const openFrom = (sender: AccountAddress, kind: ClaimableKind) =>
   and(
-    unclaimedAt(now),
+    unclaimed,
     eq(transfers.sender, sender),
     kind === "username"
       ? or(
@@ -65,12 +58,11 @@ export const openFromAt = (
 export const openClaimableCountFrom = Effect.fn("Transfers.openClaimables")(
   function* (sender: AccountAddress, kind: ClaimableKind) {
     const db = yield* Database;
-    const now = yield* Clock.currentTimeMillis;
 
     const rows = yield* db
       .select({ total: count() })
       .from(transfers)
-      .where(openFromAt(sender, kind, now));
+      .where(openFrom(sender, kind));
 
     return rows[0]?.total ?? 0;
   },
@@ -80,12 +72,11 @@ export const settledOpenUnclaimedFundsFrom = Effect.fn(
   "Transfers.settledOpenUnclaimedFunds",
 )(function* (sender: AccountAddress, kind: ClaimableKind) {
   const db = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
 
   const rows = yield* db
     .select({ unclaimedFunds: transfers.balanceId })
     .from(transfers)
-    .where(and(openFromAt(sender, kind, now), eq(transfers.status, "settled")))
+    .where(and(openFrom(sender, kind), eq(transfers.status, "settled")))
     .limit(claimableReadLimit);
 
   return rows.flatMap((row) =>
@@ -98,7 +89,6 @@ export const settledOpenUnclaimedFundsFrom = Effect.fn(
 export const openUnclaimedFundsFor = Effect.fn("Transfers.openUnclaimedFunds")(
   function* (address: AccountAddress) {
     const db = yield* Database;
-    const now = yield* Clock.currentTimeMillis;
 
     const rows = yield* db
       .select({
@@ -111,7 +101,7 @@ export const openUnclaimedFundsFor = Effect.fn("Transfers.openUnclaimedFunds")(
       .innerJoin(usernames, eq(usernames.address, transfers.sender))
       .where(
         and(
-          unclaimedAt(now),
+          unclaimed,
           or(
             eq(transfers.claimableKind, "username"),
             isNull(transfers.claimableKind),
@@ -151,7 +141,6 @@ export const openUnclaimedFundsFor = Effect.fn("Transfers.openUnclaimedFunds")(
 export const openPaymentLinksFor = Effect.fn("Transfers.openPaymentLinks")(
   function* (sender: AccountAddress) {
     const db = yield* Database;
-    const now = yield* Clock.currentTimeMillis;
 
     const rows = yield* db
       .select({
@@ -162,7 +151,7 @@ export const openPaymentLinksFor = Effect.fn("Transfers.openPaymentLinks")(
       .from(transfers)
       .where(
         and(
-          unclaimedAt(now),
+          unclaimed,
           eq(transfers.sender, sender),
           eq(transfers.claimableKind, "paymentLink"),
           eq(transfers.status, "settled"),
@@ -201,7 +190,6 @@ export const fundedLinkAt = Effect.fn("Transfers.fundedLink")(function* (
   link: AccountAddress,
 ) {
   const db = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
 
   const rows = yield* db
     .select({
@@ -215,7 +203,6 @@ export const fundedLinkAt = Effect.fn("Transfers.fundedLink")(function* (
     .where(
       and(
         eq(transfers.network, network),
-        eq(transfers.testnetEpoch, epochAt(now)),
         eq(transfers.destination, link),
         eq(transfers.claimableKind, "paymentLink"),
         eq(transfers.status, "settled"),
@@ -258,7 +245,6 @@ export const receivedPaymentLinksFor = Effect.fn(
   "Transfers.receivedPaymentLinks",
 )(function* (sender: AccountAddress) {
   const db = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
 
   const rows = yield* db
     .select({
@@ -272,7 +258,6 @@ export const receivedPaymentLinksFor = Effect.fn(
       and(
         eq(assetOrders.balanceId, transfers.balanceId),
         eq(assetOrders.network, transfers.network),
-        eq(assetOrders.testnetEpoch, transfers.testnetEpoch),
         eq(assetOrders.status, "settled"),
         sql`${assetOrders.order}::jsonb -> 'action' ->> '_tag' in ('ReceiveLink', 'ReceiveLinkExternal')`,
       ),
@@ -280,7 +265,6 @@ export const receivedPaymentLinksFor = Effect.fn(
     .where(
       and(
         eq(transfers.network, network),
-        eq(transfers.testnetEpoch, epochAt(now)),
         eq(transfers.sender, sender),
         eq(transfers.claimableKind, "paymentLink"),
         eq(transfers.status, "settled"),

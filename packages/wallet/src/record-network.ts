@@ -8,12 +8,10 @@ export interface AssetColumns {
 
 export interface RecordNetwork {
   readonly network: string;
-  readonly epochAt: (time: number) => string;
   readonly assetColumns: (asset: Asset) => AssetColumns;
   readonly assetFromColumns: (columns: AssetColumns) => Asset;
 }
 
 const recordNetwork: RecordNetwork = stellarRecordNetwork;
 
-export const { network, epochAt, assetColumns, assetFromColumns } =
-  recordNetwork;
+export const { network, assetColumns, assetFromColumns } = recordNetwork;
