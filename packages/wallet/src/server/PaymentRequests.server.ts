@@ -52,7 +52,7 @@ import {
   sameAsset,
 } from "../contract";
 import { openPaymentRequestQuota } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { Directory } from "./Directory.server";
 import { Principal } from "./Principal.server";
 import { walletLock } from "./slot.server";
@@ -172,26 +172,19 @@ export class PaymentRequests extends Context.Service<
       const db = yield* Database;
       const directory = yield* Directory;
 
-      const current = Effect.map(Clock.currentTimeMillis, (now) =>
-        and(
-          eq(paymentRequests.network, network),
-          eq(paymentRequests.testnetEpoch, epochAt(now)),
-        ),
-      );
+      const inNetwork = eq(paymentRequests.network, network);
 
       const find = Effect.fn("PaymentRequests.find")(function* (
         id: PaymentRequestId,
         requester?: Username,
       ) {
-        const scope = yield* current;
-
         const rows = yield* stored(
           db
             .select()
             .from(paymentRequests)
             .where(
               and(
-                scope,
+                inNetwork,
                 eq(paymentRequests.id, id),
                 requester === undefined
                   ? undefined
@@ -241,9 +234,6 @@ export class PaymentRequests extends Context.Service<
         if (!sameAsset(request.asset, baseAsset))
           return new PaymentRequestAssetUnsupported();
 
-        const now = yield* Clock.currentTimeMillis;
-        const scope = yield* current;
-
         const written = yield* stored(
           db.transaction((tx) =>
             Effect.gen(function* () {
@@ -254,7 +244,7 @@ export class PaymentRequests extends Context.Service<
                 .from(paymentRequests)
                 .where(
                   and(
-                    scope,
+                    inNetwork,
                     eq(paymentRequests.id, request.id),
                     eq(paymentRequests.requester, profile.username),
                   ),
@@ -267,7 +257,7 @@ export class PaymentRequests extends Context.Service<
               const [opened] = yield* tx
                 .select({ total: count() })
                 .from(paymentRequests)
-                .where(and(scope, openFrom(profile.username)));
+                .where(and(inNetwork, openFrom(profile.username)));
 
               if ((opened?.total ?? 0) >= openPaymentRequestQuota)
                 return new PaymentRequestLimitReached({
@@ -280,7 +270,6 @@ export class PaymentRequests extends Context.Service<
                   id: request.id,
                   requester: profile.username,
                   network,
-                  testnetEpoch: epochAt(now),
                   assetId: request.asset.id,
                   assetCode: request.asset.code,
                   amount: request.amount,
@@ -326,13 +315,11 @@ export class PaymentRequests extends Context.Service<
 
         if (requester instanceof NotOpened) return requester;
 
-        const scope = yield* current;
-
         const rows = yield* stored(
           db
             .select()
             .from(paymentRequests)
-            .where(and(scope, openFrom(requester.profile.username)))
+            .where(and(inNetwork, openFrom(requester.profile.username)))
             .orderBy(desc(paymentRequests.createdAt), paymentRequests.id),
         );
 
@@ -350,7 +337,6 @@ export class PaymentRequests extends Context.Service<
         if (requester instanceof NotOpened) return requester;
 
         const { username } = requester.profile;
-        const scope = yield* current;
         const now = yield* Clock.currentTimeMillis;
 
         const [cancelled] = yield* stored(
@@ -359,7 +345,7 @@ export class PaymentRequests extends Context.Service<
             .set({ status: "cancelled", cancelledAt: new Date(now) })
             .where(
               and(
-                scope,
+                inNetwork,
                 eq(paymentRequests.id, id),
                 eq(paymentRequests.requester, username),
                 eq(paymentRequests.status, "open"),
@@ -391,8 +377,6 @@ export class PaymentRequests extends Context.Service<
       const openBound = Effect.fn("PaymentRequests.openBound")(function* (
         address: AccountAddress,
       ) {
-        const scope = yield* current;
-
         const rows = yield* stored(
           db
             .select({ id: paymentRequests.id })
@@ -403,7 +387,7 @@ export class PaymentRequests extends Context.Service<
             )
             .where(
               and(
-                scope,
+                inNetwork,
                 eq(usernames.address, address),
                 eq(paymentRequests.status, "open"),
                 isNotNull(paymentRequests.payment),
@@ -419,15 +403,13 @@ export class PaymentRequests extends Context.Service<
       ) {
         if (payments.length === 0) return [];
 
-        const scope = yield* current;
-
         const rows = yield* stored(
           db
             .select(getTableColumns(paymentRequests))
             .from(paymentRequests)
             .where(
               and(
-                scope,
+                inNetwork,
                 eq(paymentRequests.status, "paid"),
                 inArray(paymentRequests.payment, [...payments]),
               ),
@@ -447,13 +429,11 @@ export class PaymentRequests extends Context.Service<
       });
 
       const bindingTo = (id: PaymentRequestId, payment: TransferId) =>
-        Effect.map(current, (scope) =>
-          and(
-            scope,
-            eq(paymentRequests.id, id),
-            eq(paymentRequests.status, "open"),
-            eq(paymentRequests.payment, payment),
-          ),
+        and(
+          inNetwork,
+          eq(paymentRequests.id, id),
+          eq(paymentRequests.status, "open"),
+          eq(paymentRequests.payment, payment),
         );
 
       const bind = Effect.fn("PaymentRequests.bind")(function* (
@@ -461,14 +441,12 @@ export class PaymentRequests extends Context.Service<
         payment: TransferId,
         expiresAt: DateTime.Utc,
       ) {
-        const scope = yield* current;
-
         const bound = yield* db
           .update(paymentRequests)
           .set({ payment, paymentExpiresAt: DateTime.toDateUtc(expiresAt) })
           .where(
             and(
-              scope,
+              inNetwork,
               eq(paymentRequests.id, id),
               eq(paymentRequests.status, "open"),
               isNull(paymentRequests.payment),
@@ -489,7 +467,7 @@ export class PaymentRequests extends Context.Service<
           db
             .select({ id: paymentRequests.id })
             .from(paymentRequests)
-            .where(yield* bindingTo(id, payment)),
+            .where(bindingTo(id, payment)),
         );
 
         return held.length > 0;
@@ -503,7 +481,7 @@ export class PaymentRequests extends Context.Service<
           db
             .update(paymentRequests)
             .set({ payment: null, paymentExpiresAt: null })
-            .where(yield* bindingTo(id, payment)),
+            .where(bindingTo(id, payment)),
         );
       });
 
@@ -521,7 +499,7 @@ export class PaymentRequests extends Context.Service<
               paidAt: new Date(now),
               paymentExpiresAt: null,
             })
-            .where(yield* bindingTo(id, payment)),
+            .where(bindingTo(id, payment)),
         );
       });
 

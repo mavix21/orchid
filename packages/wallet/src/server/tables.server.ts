@@ -18,7 +18,6 @@ export const wallets = pgTable("wallets", {
   status: text({ enum: ["opening", "active", "recovered"] }).notNull(),
   version: integer().notNull().default(0),
   network: text().notNull(),
-  testnetEpoch: text().notNull(),
   contractId: text(),
   attemptEnvelope: text(),
   attemptHash: text(),
@@ -50,7 +49,6 @@ export const transfers = pgTable(
     resolvedRecipient: text().notNull(),
     amount: bigint({ mode: "bigint" }).notNull(),
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     contractId: text(),
     status: text({
       enum: ["proposed", "authorized", "settled", "failed"],
@@ -70,7 +68,7 @@ export const transfers = pgTable(
   },
   (table) => [
     uniqueIndex("transfers_one_in_flight")
-      .on(table.sender, table.network, table.testnetEpoch)
+      .on(table.sender, table.network)
       .where(sql`${table.status} = 'authorized'`),
     index("transfers_open_balances")
       .on(table.balanceId)
@@ -97,7 +95,6 @@ export const assetOrders = pgTable(
     balanceId: text(),
     openedWallet: boolean().notNull().default(false),
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     status: text({
       enum: ["proposed", "authorized", "settled", "failed"],
     }).notNull(),
@@ -112,7 +109,7 @@ export const assetOrders = pgTable(
   },
   (table) => [
     uniqueIndex("asset_orders_one_in_flight")
-      .on(table.wallet, table.network, table.testnetEpoch)
+      .on(table.wallet, table.network)
       .where(
         sql`${table.status} = 'authorized' and ${table.wallet} is not null`,
       ),
@@ -131,20 +128,13 @@ export const trustlines = pgTable(
       .notNull()
       .references(() => wallets.address),
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     code: text().notNull(),
     issuer: text().notNull(),
     openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({
-      columns: [
-        table.address,
-        table.network,
-        table.testnetEpoch,
-        table.code,
-        table.issuer,
-      ],
+      columns: [table.address, table.network, table.code, table.issuer],
     }),
   ],
 );
@@ -154,7 +144,6 @@ export const deposits = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     eventId: text().notNull(),
     wallet: text()
       .notNull()
@@ -169,11 +158,7 @@ export const deposits = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("deposits_event").on(
-      table.network,
-      table.testnetEpoch,
-      table.eventId,
-    ),
+    uniqueIndex("deposits_event").on(table.network, table.eventId),
     index("deposits_wallet_closed").on(table.wallet, table.closedAt),
     check("deposits_positive_amount", sql`${table.amount} > 0`),
   ],
@@ -183,7 +168,6 @@ export const depositCursors = pgTable(
   "deposit_cursors",
   {
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     contractId: text().notNull(),
     cursor: text().notNull(),
     ledger: integer().notNull(),
@@ -191,7 +175,7 @@ export const depositCursors = pgTable(
   },
   (table) => [
     primaryKey({
-      columns: [table.network, table.testnetEpoch, table.contractId],
+      columns: [table.network, table.contractId],
     }),
   ],
 );
@@ -230,7 +214,6 @@ export const paymentRequests = pgTable(
       .notNull()
       .references(() => usernames.username),
     network: text().notNull(),
-    testnetEpoch: text().notNull(),
     assetId: text().notNull(),
     assetCode: text().notNull(),
     amount: bigint({ mode: "bigint" }).notNull(),
@@ -247,7 +230,7 @@ export const paymentRequests = pgTable(
       .on(table.payment)
       .where(sql`${table.payment} is not null`),
     index("payment_requests_open")
-      .on(table.requester, table.network, table.testnetEpoch, table.createdAt)
+      .on(table.requester, table.network, table.createdAt)
       .where(sql`${table.status} = 'open'`),
     check("payment_requests_positive_amount", sql`${table.amount} > 0`),
     check(

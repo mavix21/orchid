@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { UnclaimedFundsId } from "../contract";
 import { sweepBatchSize } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { transfers } from "./tables.server";
 
 export const unclaimedFundsToCheck = Effect.gen(function* () {
@@ -14,7 +14,6 @@ export const unclaimedFundsToCheck = Effect.gen(function* () {
 
   const outstanding = and(
     eq(transfers.network, network),
-    eq(transfers.testnetEpoch, epochAt(DateTime.toEpochMillis(now))),
     eq(transfers.status, "settled"),
     isNotNull(transfers.balanceId),
     isNull(transfers.balanceClosedAt),

@@ -165,7 +165,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "one sweep run settles more stuck openings than a batch, on any testnet epoch, and tries an unresolved one once",
+      "one sweep run settles more stuck openings than a batch, and tries an unresolved one once",
       () =>
         Effect.gen(function* () {
           const names = Array.from(
@@ -192,7 +192,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           yield* Database.use((db) =>
             db.execute(
-              sql`update wallets set status = 'recovered', "testnetEpoch" = 'an-earlier-epoch' where address = ${recovered.address}`,
+              sql`update wallets set status = 'recovered' where address = ${recovered.address}`,
             ),
           );
           world.accounts.set(recovered.address, accountState());
@@ -288,7 +288,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           yield* Database.use((db) =>
             db.execute(
-              sql`insert into asset_orders (id, wallet, "order", network, "testnetEpoch", status, envelope, "expiresAt") select ${draftOnWaiting}, address, '{}', network, "testnetEpoch", 'proposed', 'envelope', now() + interval '1 hour' from wallets where address = ${waiting.address}`,
+              sql`insert into asset_orders (id, wallet, "order", network, status, envelope, "expiresAt") select ${draftOnWaiting}, address, '{}', network, 'proposed', 'envelope', now() + interval '1 hour' from wallets where address = ${waiting.address}`,
             ),
           );
 

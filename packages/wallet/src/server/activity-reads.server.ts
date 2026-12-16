@@ -102,7 +102,6 @@ export interface ActivityQuery {
   readonly address: AccountAddress;
   readonly destinationPrefixes: ReadonlyArray<string>;
   readonly network: string;
-  readonly epoch: string;
   readonly before: ActivityCursor | undefined;
 }
 
@@ -110,7 +109,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
   address,
   destinationPrefixes,
   network,
-  epoch,
   before,
 }: ActivityQuery) {
   const db = yield* Database;
@@ -126,7 +124,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
     .where(
       and(
         eq(transfers.network, network),
-        eq(transfers.testnetEpoch, epoch),
         eq(transfers.sender, address),
         ne(transfers.status, "proposed"),
         olderThan(transfers.createdAt, transfers.id, cursor),
@@ -146,7 +143,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
     .where(
       and(
         eq(transfers.network, network),
-        eq(transfers.testnetEpoch, epoch),
         eq(transfers.recipient, address),
         ne(transfers.sender, address),
         eq(transfers.status, "settled"),
@@ -173,7 +169,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
       and(
         eq(transfers.balanceId, assetOrders.balanceId),
         eq(transfers.network, assetOrders.network),
-        eq(transfers.testnetEpoch, assetOrders.testnetEpoch),
         eq(transfers.claimableKind, "paymentLink"),
         eq(transfers.status, "settled"),
       ),
@@ -182,7 +177,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
     .where(
       and(
         eq(assetOrders.network, network),
-        eq(assetOrders.testnetEpoch, epoch),
         eq(assetOrders.status, "settled"),
         isNotNull(assetOrders.concludedAt),
         or(
@@ -216,7 +210,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
     .where(
       and(
         eq(deposits.network, network),
-        eq(deposits.testnetEpoch, epoch),
         eq(deposits.wallet, address),
         olderThan(deposits.closedAt, deposits.id, cursor),
       ),
@@ -288,7 +281,6 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
           .where(
             and(
               eq(assetOrders.network, network),
-              eq(assetOrders.testnetEpoch, epoch),
               eq(assetOrders.status, "settled"),
               inArray(assetOrders.balanceId, closedIds),
             ),

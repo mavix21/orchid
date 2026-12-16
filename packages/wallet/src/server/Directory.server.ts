@@ -1,6 +1,5 @@
 import { Database } from "@workspace/db";
 import { type SQL, and, eq, or } from "drizzle-orm";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -16,7 +15,7 @@ import {
   Username,
   WalletClaim,
 } from "../contract";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import type { Sealed } from "./Chain.server";
 import { pruneAbandonedOpenings } from "./abandoned-openings.server";
 import { markRecovered, noAttempt } from "./recovered-wallets.server";
@@ -143,15 +142,12 @@ export class Directory extends Context.Service<
         address: AccountAddress,
         initial?: OpeningDraft,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const inserted = yield* db
           .insert(wallets)
           .values({
             address,
             status: "opening",
             network,
-            testnetEpoch: epochAt(now),
             attemptEnvelope: initial ? initial.request.envelope : null,
             attemptExpiresAt: initial
               ? DateTime.toDateUtc(initial.request.expiresAt)
@@ -281,14 +277,11 @@ export class Directory extends Context.Service<
 
             if (Option.isSome(refused)) return refused.value;
 
-            const now = yield* Clock.currentTimeMillis;
-
             const written = yield* tx
               .update(wallets)
               .set({
                 status: "active",
                 version: row.version + 1,
-                testnetEpoch: epochAt(now),
                 depositCheckLedger: null,
                 depositCheckClosedAt: null,
                 ...noAttempt,

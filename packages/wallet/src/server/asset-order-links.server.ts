@@ -10,7 +10,7 @@ import {
   type UnclaimedFundsId,
 } from "../contract";
 import { approvalMargin, sweepBatchSize } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import type { Sealed } from "./Chain.server";
 import { StoreFailure } from "./Directory.server";
 import {
@@ -27,21 +27,16 @@ type Decode = (
   row: typeof assetOrders.$inferSelect,
 ) => Effect.Effect<StoredAssetOrder, StoreFailure>;
 
-export const scopeAt = (now: number) =>
-  and(
-    eq(assetOrders.network, network),
-    eq(assetOrders.testnetEpoch, epochAt(now)),
-  );
+export const inNetwork = eq(assetOrders.network, network);
 
 export const ordersOnUnclaimedFunds = Effect.fn("AssetOrders.onUnclaimedFunds")(
   function* (unclaimedFunds: UnclaimedFundsId, decode: Decode) {
     const db = yield* Database;
-    const now = yield* Clock.currentTimeMillis;
 
     const rows = yield* db
       .select()
       .from(assetOrders)
-      .where(and(scopeAt(now), eq(assetOrders.balanceId, unclaimedFunds)))
+      .where(and(inNetwork, eq(assetOrders.balanceId, unclaimedFunds)))
       .orderBy(desc(assetOrders.createdAt))
       .limit(sweepBatchSize * 4);
 
@@ -59,11 +54,7 @@ export const linkCleaned = Effect.fn("AssetOrders.linkCleaned")(function* (
     .update(assetOrders)
     .set({ linkCleanedAt: DateTime.toDateUtc(now) })
     .where(
-      and(
-        scopeAt(DateTime.toEpochMillis(now)),
-        eq(assetOrders.id, id),
-        isNull(assetOrders.linkCleanedAt),
-      ),
+      and(inNetwork, eq(assetOrders.id, id), isNull(assetOrders.linkCleanedAt)),
     );
 });
 
@@ -86,15 +77,12 @@ export const authorizeExternalOrder = (
       Effect.gen(function* () {
         yield* tx.execute(walletLock(action.link));
 
-        const lockedAt = yield* Clock.currentTimeMillis;
-        const scope = scopeAt(lockedAt);
-
         const held = yield* tx
           .select({ id: assetOrders.id })
           .from(assetOrders)
           .where(
             and(
-              scope,
+              inNetwork,
               eq(assetOrders.balanceId, action.unclaimedFunds),
               eq(assetOrders.status, "authorized"),
             ),
@@ -113,7 +101,7 @@ export const authorizeExternalOrder = (
           })
           .where(
             and(
-              scope,
+              inNetwork,
               eq(assetOrders.id, id),
               eq(assetOrders.status, "proposed"),
               eq(assetOrders.envelope, proposed.request.envelope),
@@ -132,7 +120,7 @@ export const authorizeExternalOrder = (
         const fresh = yield* tx
           .select()
           .from(assetOrders)
-          .where(and(scope, eq(assetOrders.id, id)));
+          .where(and(inNetwork, eq(assetOrders.id, id)));
 
         if (!fresh[0])
           return yield* new StoreFailure({

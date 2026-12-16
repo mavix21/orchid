@@ -22,12 +22,8 @@ import {
 } from "../src/contract";
 import { Directory } from "../src/server/Directory.server";
 import { PaymentRequests } from "../src/server/PaymentRequests.server";
-import {
-  paymentRequests,
-  usernames,
-  wallets,
-} from "../src/server/tables.server";
-import { epochAt, network } from "../src/record-network";
+import { usernames, wallets } from "../src/server/tables.server";
+import { network } from "../src/record-network";
 import { assertTagged } from "./tagged";
 import { dbLayer, useMigratedDatabase } from "./test-database";
 
@@ -71,7 +67,6 @@ const seedWallet = Effect.fn("seedWallet")(function* (
     address: owner,
     status,
     network,
-    testnetEpoch: epochAt(Date.now()),
   });
 
   if (username !== undefined)
@@ -169,31 +164,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
 
         assertTagged(yield* requests.read(id), "PaymentRequestCancelled");
         assertTagged(yield* requests.read(missingId), "PaymentRequestNotFound");
-      }),
-    );
-
-    it.effect("does not find a request from another testnet epoch", () =>
-      Effect.gen(function* () {
-        yield* seedWallet(maria, "active", "maria");
-
-        const requests = yield* PaymentRequests;
-        const { id } = newRequest();
-
-        yield* requests.create(maria, newRequest());
-        yield* Database.use((db) =>
-          db.update(paymentRequests).set({ testnetEpoch: "an-earlier-epoch" }),
-        );
-
-        assertTagged(yield* requests.read(id), "PaymentRequestNotFound");
-        assertTagged(
-          yield* requests.cancel(maria, id),
-          "PaymentRequestNotFound",
-        );
-
-        const listed = yield* requests.open(maria);
-
-        assertTagged(listed, "OpenPaymentRequests");
-        expect(listed.requests).toEqual([]);
       }),
     );
 

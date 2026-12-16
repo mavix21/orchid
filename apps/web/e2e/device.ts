@@ -140,7 +140,6 @@ export const countPosts = (page: Page, path: string) => {
 };
 
 const e2eContainer = "orchid-e2e-database";
-const testnetReset = Date.UTC(2026, 11, 16);
 
 const runSql = (sql: string, failure: string) => {
   const result = spawnSync(
@@ -220,11 +219,9 @@ const seedActiveWalletRow = (
   username: Username,
   seeded: SeededCredential,
 ) => {
-  const epoch = Date.now() < testnetReset ? "before-2026-12-16" : "2026-12-16";
-
   const sql = `
-    INSERT INTO wallets (address, status, network, "testnetEpoch")
-    VALUES ('${address}', 'active', 'testnet', '${epoch}');
+    INSERT INTO wallets (address, status, network)
+    VALUES ('${address}', 'active', 'testnet');
     INSERT INTO usernames (username, address) VALUES ('${username}', '${address}');
     INSERT INTO backups (
       "credentialId", address, username, "publicKey", algorithm, counter, iv, ciphertext

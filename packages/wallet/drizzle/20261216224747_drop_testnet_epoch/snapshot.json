@@ -1,0 +1,338 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "c31f9d5f-b746-4629-ac67-3331b0d2551f",
+  "prevIds": ["50ac2d26-627c-412d-a273-6dc57399f4b6"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "transfers", "testnetEpoch"],
+      "writes": [
+        "s|col|public.transfers.testnetEpoch",
+        "n|col|public.transfers.testnetEpoch",
+        "e|col|public.transfers.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.transfers", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "wallets", "testnetEpoch"],
+      "writes": [
+        "s|col|public.wallets.testnetEpoch",
+        "n|col|public.wallets.testnetEpoch",
+        "e|col|public.wallets.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.wallets", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "asset_orders", "testnetEpoch"],
+      "writes": [
+        "s|col|public.asset_orders.testnetEpoch",
+        "n|col|public.asset_orders.testnetEpoch",
+        "e|col|public.asset_orders.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.asset_orders", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "trustlines", "testnetEpoch"],
+      "writes": [
+        "s|col|public.trustlines.testnetEpoch",
+        "n|col|public.trustlines.testnetEpoch",
+        "e|col|public.trustlines.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.trustlines", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "deposit_cursors",
+        "testnetEpoch"
+      ],
+      "writes": [
+        "s|col|public.deposit_cursors.testnetEpoch",
+        "n|col|public.deposit_cursors.testnetEpoch",
+        "e|col|public.deposit_cursors.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.deposit_cursors", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "deposits", "testnetEpoch"],
+      "writes": [
+        "s|col|public.deposits.testnetEpoch",
+        "n|col|public.deposits.testnetEpoch",
+        "e|col|public.deposits.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.deposits", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "payment_requests",
+        "testnetEpoch"
+      ],
+      "writes": [
+        "s|col|public.payment_requests.testnetEpoch",
+        "n|col|public.payment_requests.testnetEpoch",
+        "e|col|public.payment_requests.testnetEpoch"
+      ],
+      "reads": ["n|tbl|public.payment_requests", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": ["table", "public", "trustlines"],
+      "writes": ["s|pk|public.trustlines"],
+      "reads": [
+        "n|tbl|public.trustlines",
+        "n|sch|public",
+        "n|col|public.trustlines.address",
+        "n|col|public.trustlines.network",
+        "n|col|public.trustlines.code",
+        "n|col|public.trustlines.issuer"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.trustlines.address.code.issuer.network.testnetEpoch"
+      ]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": ["table", "public", "deposit_cursors"],
+      "writes": ["s|pk|public.deposit_cursors"],
+      "reads": [
+        "n|tbl|public.deposit_cursors",
+        "n|sch|public",
+        "n|col|public.deposit_cursors.network",
+        "n|col|public.deposit_cursors.contractId"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.deposit_cursors.contractId.network.testnetEpoch"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transfers",
+        "transfers_one_in_flight"
+      ],
+      "writes": [
+        "s|idx|public.transfers_one_in_flight",
+        "n|idx|public.transfers_one_in_flight",
+        "e|idx|public.transfers_one_in_flight",
+        "n|rel|public.transfers_one_in_flight"
+      ],
+      "reads": [
+        "n|tbl|public.transfers",
+        "n|sch|public",
+        "n|col|public.transfers.sender",
+        "n|col|public.transfers.network"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "asset_orders",
+        "asset_orders_one_in_flight"
+      ],
+      "writes": [
+        "s|idx|public.asset_orders_one_in_flight",
+        "n|idx|public.asset_orders_one_in_flight",
+        "e|idx|public.asset_orders_one_in_flight",
+        "n|rel|public.asset_orders_one_in_flight"
+      ],
+      "reads": [
+        "n|tbl|public.asset_orders",
+        "n|sch|public",
+        "n|col|public.asset_orders.wallet",
+        "n|col|public.asset_orders.network"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "deposits", "deposits_event"],
+      "writes": [
+        "s|idx|public.deposits_event",
+        "n|idx|public.deposits_event",
+        "e|idx|public.deposits_event",
+        "n|rel|public.deposits_event"
+      ],
+      "reads": [
+        "n|tbl|public.deposits",
+        "n|sch|public",
+        "n|col|public.deposits.network",
+        "n|col|public.deposits.eventId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "payment_requests",
+        "payment_requests_open"
+      ],
+      "writes": [
+        "s|idx|public.payment_requests_open",
+        "n|idx|public.payment_requests_open",
+        "e|idx|public.payment_requests_open",
+        "n|rel|public.payment_requests_open"
+      ],
+      "reads": [
+        "n|tbl|public.payment_requests",
+        "n|sch|public",
+        "n|col|public.payment_requests.requester",
+        "n|col|public.payment_requests.network",
+        "n|col|public.payment_requests.createdAt"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"transfers\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"wallets\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"asset_orders\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"trustlines\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"deposit_cursors\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"deposits\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"payment_requests\",\"testnetEpoch\"]"
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"transfers_one_in_flight\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "sender",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"asset_orders_one_in_flight\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "wallet",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"deposits_event\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "eventId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"payment_requests_open\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "requester",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"trustlines\",\"trustlines_pkey\"]",
+      "set": {
+        "columns": ["address", "network", "code", "issuer"]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"deposit_cursors\",\"deposit_cursors_pkey\"]",
+      "set": {
+        "columns": ["network", "contractId"]
+      }
+    }
+  ]
+}

@@ -18,12 +18,7 @@ import {
   type SigningRequest,
 } from "../contract";
 import { approvalMargin, maxSponsoredTrustlines } from "../policy";
-import {
-  assetColumns,
-  assetFromColumns,
-  epochAt,
-  network,
-} from "../record-network";
+import { assetColumns, assetFromColumns, network } from "../record-network";
 import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
 import { StoreFailure } from "./Directory.server";
 import {
@@ -32,6 +27,7 @@ import {
   openedWallet,
   linkCleaned,
   ordersOnUnclaimedFunds,
+  inNetwork,
 } from "./asset-order-links.server";
 import {
   type AssetAuthorized,
@@ -148,12 +144,6 @@ export class AssetOrders extends Context.Service<
 
       type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-      const scopeAt = (now: number) =>
-        and(
-          eq(assetOrders.network, network),
-          eq(assetOrders.testnetEpoch, epochAt(now)),
-        );
-
       const decode = (row: AssetOrderRow) =>
         Effect.try({
           try: () => readRow(row),
@@ -174,12 +164,10 @@ export class AssetOrders extends Context.Service<
       });
 
       const find = Effect.fn("AssetOrders.find")(function* (id: AssetOrderId) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .select()
           .from(assetOrders)
-          .where(and(scopeAt(now), eq(assetOrders.id, id)));
+          .where(and(inNetwork, eq(assetOrders.id, id)));
 
         return rows[0] ? Option.some(yield* decode(rows[0])) : Option.none();
       });
@@ -191,7 +179,7 @@ export class AssetOrders extends Context.Service<
 
         if (Option.isNone(existing))
           return yield* new StoreFailure({
-            cause: new Error("Asset order belongs to another network epoch"),
+            cause: new Error("Asset order belongs to another network"),
           });
 
         return existing.value;
@@ -200,14 +188,12 @@ export class AssetOrders extends Context.Service<
       const inFlightFor = Effect.fn("AssetOrders.inFlightFor")(function* (
         wallet: AccountAddress,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .select()
           .from(assetOrders)
           .where(
             and(
-              scopeAt(now),
+              inNetwork,
               eq(assetOrders.wallet, wallet),
               eq(assetOrders.status, "authorized"),
             ),
@@ -245,7 +231,6 @@ export class AssetOrders extends Context.Service<
               ? order.action.unclaimedFunds
               : null,
           network,
-          testnetEpoch: epochAt(now),
           envelope: request.envelope,
           expiresAt: DateTime.toDateUtc(request.expiresAt),
         };
@@ -262,7 +247,7 @@ export class AssetOrders extends Context.Service<
               openedWallet: value.openedWallet,
             },
             setWhere: and(
-              scopeAt(now),
+              inNetwork,
               eq(assetOrders.status, "proposed"),
               eq(assetOrders.order, value.order),
               lt(
@@ -283,8 +268,6 @@ export class AssetOrders extends Context.Service<
         request: SigningRequest,
         opens: Option.Option<Asset>,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .update(assetOrders)
           .set({
@@ -295,7 +278,7 @@ export class AssetOrders extends Context.Service<
           })
           .where(
             and(
-              scopeAt(now),
+              inNetwork,
               eq(assetOrders.id, proposed.order.id),
               eq(assetOrders.status, "proposed"),
               eq(assetOrders.envelope, proposed.request.envelope),
@@ -331,15 +314,12 @@ export class AssetOrders extends Context.Service<
 
             if (owner[0]?.status !== "active") return new WalletInactive();
 
-            const lockedAt = yield* Clock.currentTimeMillis;
-            const scope = scopeAt(lockedAt);
-
             const held = yield* tx
               .select({ id: assetOrders.id })
               .from(assetOrders)
               .where(
                 and(
-                  scope,
+                  inNetwork,
                   eq(assetOrders.wallet, wallet),
                   eq(assetOrders.status, "authorized"),
                 ),
@@ -351,7 +331,6 @@ export class AssetOrders extends Context.Service<
               .where(
                 and(
                   eq(transfers.network, network),
-                  eq(transfers.testnetEpoch, epochAt(lockedAt)),
                   eq(transfers.sender, wallet),
                   eq(transfers.status, "authorized"),
                 ),
@@ -371,7 +350,7 @@ export class AssetOrders extends Context.Service<
               })
               .where(
                 and(
-                  scope,
+                  inNetwork,
                   eq(assetOrders.id, id),
                   eq(assetOrders.status, "proposed"),
                   eq(assetOrders.envelope, proposed.request.envelope),
@@ -390,7 +369,7 @@ export class AssetOrders extends Context.Service<
             const fresh = yield* tx
               .select()
               .from(assetOrders)
-              .where(and(scope, eq(assetOrders.id, id)));
+              .where(and(inNetwork, eq(assetOrders.id, id)));
 
             if (!fresh[0])
               return yield* new StoreFailure({
@@ -401,29 +380,19 @@ export class AssetOrders extends Context.Service<
           }),
         );
 
-      const line = (wallet: AccountAddress, asset: Asset, now: number) => ({
+      const line = (wallet: AccountAddress, asset: Asset) => ({
         address: wallet,
         network,
-        testnetEpoch: epochAt(now),
         ...assetColumns(asset),
       });
 
-      const track = (
-        tx: Transaction,
-        wallet: AccountAddress,
-        asset: Asset,
-        now: number,
-      ) =>
-        tx
-          .insert(trustlines)
-          .values(line(wallet, asset, now))
-          .onConflictDoNothing();
+      const track = (tx: Transaction, wallet: AccountAddress, asset: Asset) =>
+        tx.insert(trustlines).values(line(wallet, asset)).onConflictDoNothing();
 
       const untrack = (
         executor: typeof db | Transaction,
         wallet: AccountAddress,
         asset: Asset,
-        now: number,
       ) => {
         const { code, issuer } = assetColumns(asset);
 
@@ -433,7 +402,6 @@ export class AssetOrders extends Context.Service<
             and(
               eq(trustlines.address, wallet),
               eq(trustlines.network, network),
-              eq(trustlines.testnetEpoch, epochAt(now)),
               eq(trustlines.code, code),
               eq(trustlines.issuer, issuer),
             ),
@@ -446,7 +414,6 @@ export class AssetOrders extends Context.Service<
         now: DateTime.Utc,
       ) {
         const stored = Schema.decodeSync(StoredOrderJson)(row.order);
-        const nowMillis = DateTime.toEpochMillis(now);
 
         if (!(stored instanceof AssetOrder)) {
           yield* closeUnclaimedFunds(tx, stored.action.unclaimedFunds, now);
@@ -458,9 +425,9 @@ export class AssetOrders extends Context.Service<
 
         yield* Match.valueTags(action, {
           OpenTrustline: ({ asset }) =>
-            track(tx, wallet, asset, nowMillis).pipe(Effect.asVoid),
+            track(tx, wallet, asset).pipe(Effect.asVoid),
           CloseTrustline: ({ asset }) =>
-            untrack(tx, wallet, asset, nowMillis).pipe(Effect.asVoid),
+            untrack(tx, wallet, asset).pipe(Effect.asVoid),
           ClaimUnclaimedFunds: ({ unclaimedFunds }) =>
             closeUnclaimedFunds(tx, unclaimedFunds, now),
           ReceiveLink: ({ unclaimedFunds }) =>
@@ -468,12 +435,7 @@ export class AssetOrders extends Context.Service<
         });
 
         if (row.opens)
-          yield* track(
-            tx,
-            wallet,
-            Schema.decodeSync(OpensJson)(row.opens),
-            nowMillis,
-          );
+          yield* track(tx, wallet, Schema.decodeSync(OpensJson)(row.opens));
       });
 
       const conclude = Effect.fn("AssetOrders.conclude")(function* (
@@ -482,7 +444,6 @@ export class AssetOrders extends Context.Service<
       ) {
         const now = yield* DateTime.now;
         const nowDate = DateTime.toDateUtc(now);
-        const scope = scopeAt(DateTime.toEpochMillis(now));
 
         const values = Match.valueTags(settlement, {
           Applied: (evidence): ConclusionColumns => ({
@@ -509,7 +470,7 @@ export class AssetOrders extends Context.Service<
               .set(values)
               .where(
                 and(
-                  scope,
+                  inNetwork,
                   eq(assetOrders.id, id),
                   eq(assetOrders.status, "authorized"),
                 ),
@@ -538,8 +499,6 @@ export class AssetOrders extends Context.Service<
       const tracked = Effect.fn("AssetOrders.tracked")(function* (
         wallet: AccountAddress,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .select({ code: trustlines.code, issuer: trustlines.issuer })
           .from(trustlines)
@@ -547,7 +506,6 @@ export class AssetOrders extends Context.Service<
             and(
               eq(trustlines.address, wallet),
               eq(trustlines.network, network),
-              eq(trustlines.testnetEpoch, epochAt(now)),
             ),
           )
           .orderBy(trustlines.openedAt, trustlines.code, trustlines.issuer)
@@ -623,12 +581,7 @@ export class AssetOrders extends Context.Service<
         linkCleaned: (id) =>
           wrap(linkCleaned(id).pipe(Effect.provideService(Database, db))),
         forget: (wallet, asset) =>
-          wrap(
-            Clock.currentTimeMillis.pipe(
-              Effect.flatMap((now) => untrack(db, wallet, asset, now)),
-              Effect.asVoid,
-            ),
-          ),
+          wrap(untrack(db, wallet, asset).pipe(Effect.asVoid)),
       });
     }),
   );

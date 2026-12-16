@@ -15,12 +15,7 @@ import {
 } from "../src/contract";
 import { Wallet } from "../src/server/Wallet.server";
 import { depositCursors, deposits } from "../src/server/tables.server";
-import {
-  depositContract,
-  epochAt,
-  network,
-  usdc,
-} from "../src/stellar/network";
+import { depositContract, network, usdc } from "../src/stellar/network";
 import { memoryKeyStore, signingKey } from "./device-fixtures";
 import {
   claimEvent,
@@ -90,18 +85,13 @@ const placeCursor = (ledger: number, ageSeconds: number) => {
       .insert(depositCursors)
       .values({
         network,
-        testnetEpoch: epochAt(Date.now()),
         contractId: depositContract,
         cursor,
         ledger,
         closedAt,
       })
       .onConflictDoUpdate({
-        target: [
-          depositCursors.network,
-          depositCursors.testnetEpoch,
-          depositCursors.contractId,
-        ],
+        target: [depositCursors.network, depositCursors.contractId],
         set: { cursor, ledger, closedAt },
       }),
   );

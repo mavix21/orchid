@@ -4,11 +4,11 @@ import {
   fundedLinkAt,
   openUnclaimedFundsFor,
   openClaimableCountFrom,
-  openFromAt,
+  openFrom,
   openPaymentLinksFor,
   receivedPaymentLinksFor,
   settledOpenUnclaimedFundsFrom,
-  unclaimedAt,
+  unclaimed,
 } from "./open-claimables.server";
 import { Database } from "@workspace/db";
 import { and, count, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
@@ -34,7 +34,7 @@ import {
   type TransferOrder,
 } from "../contract";
 import { approvalMargin, claimableQuota } from "../policy";
-import { epochAt, network } from "../record-network";
+import { network } from "../record-network";
 import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
 import { StoreFailure } from "./Directory.server";
 import { SlotOccupied, WalletInactive, walletLock } from "./slot.server";
@@ -161,11 +161,7 @@ export class Transfers extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Database;
 
-      const scopeAt = (now: number) =>
-        and(
-          eq(transfers.network, network),
-          eq(transfers.testnetEpoch, epochAt(now)),
-        );
+      const inNetwork = eq(transfers.network, network);
 
       const decode = (row: TransferRow) =>
         Effect.try({
@@ -174,12 +170,10 @@ export class Transfers extends Context.Service<
         });
 
       const find = Effect.fn("Transfers.find")(function* (id: TransferId) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .select()
           .from(transfers)
-          .where(and(scopeAt(now), eq(transfers.id, id)));
+          .where(and(inNetwork, eq(transfers.id, id)));
 
         return rows[0] ? Option.some(yield* decode(rows[0])) : Option.none();
       });
@@ -187,14 +181,12 @@ export class Transfers extends Context.Service<
       const latest = Effect.fn("Transfers.latestFrom")(function* (
         sender: AccountAddress,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const rows = yield* db
           .select()
           .from(transfers)
           .where(
             and(
-              scopeAt(now),
+              inNetwork,
               eq(transfers.sender, sender),
               inArray(transfers.status, ["authorized", "settled", "failed"]),
             ),
@@ -231,7 +223,6 @@ export class Transfers extends Context.Service<
           resolvedRecipient: Schema.encodeSync(RecipientJson)(recipient),
           amount: order.amount,
           network,
-          testnetEpoch: epochAt(now),
           envelope: request.envelope,
           expiresAt: DateTime.toDateUtc(request.expiresAt),
           balanceId,
@@ -256,7 +247,7 @@ export class Transfers extends Context.Service<
               }),
             },
             setWhere: and(
-              scopeAt(now),
+              inNetwork,
               eq(transfers.status, "proposed"),
               eq(transfers.order, value.order),
               lt(
@@ -275,7 +266,7 @@ export class Transfers extends Context.Service<
 
         if (Option.isNone(existing))
           return yield* new StoreFailure({
-            cause: new Error("Transfer id belongs to another network epoch"),
+            cause: new Error("Transfer id belongs to another network"),
           });
 
         return existing.value;
@@ -286,8 +277,6 @@ export class Transfers extends Context.Service<
         request: SigningRequest,
         unclaimedFunds: Option.Option<UnclaimedFundsId>,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const attempts = appendAttempt(
           proposed.attemptUnclaimedFunds,
           unclaimedFunds,
@@ -307,7 +296,7 @@ export class Transfers extends Context.Service<
           })
           .where(
             and(
-              scopeAt(now),
+              inNetwork,
               eq(transfers.id, proposed.order.id),
               eq(transfers.status, "proposed"),
               eq(transfers.envelope, proposed.request.envelope),
@@ -347,15 +336,12 @@ export class Transfers extends Context.Service<
 
             if (owner[0]?.status !== "active") return new WalletInactive();
 
-            const lockedAt = yield* Clock.currentTimeMillis;
-            const scope = scopeAt(lockedAt);
-
             const held = yield* tx
               .select()
               .from(transfers)
               .where(
                 and(
-                  scope,
+                  inNetwork,
                   eq(transfers.sender, proposed.order.from),
                   eq(transfers.status, "authorized"),
                 ),
@@ -374,7 +360,6 @@ export class Transfers extends Context.Service<
               .where(
                 and(
                   eq(assetOrders.network, network),
-                  eq(assetOrders.testnetEpoch, epochAt(lockedAt)),
                   eq(assetOrders.wallet, proposed.order.from),
                   eq(assetOrders.status, "authorized"),
                 ),
@@ -389,7 +374,7 @@ export class Transfers extends Context.Service<
               const open = yield* tx
                 .select({ total: count() })
                 .from(transfers)
-                .where(openFromAt(proposed.order.from, kind, lockedAt));
+                .where(openFrom(proposed.order.from, kind));
 
               if ((open[0]?.total ?? 0) >= limit)
                 return new ClaimablesFull({ limit });
@@ -406,7 +391,7 @@ export class Transfers extends Context.Service<
               })
               .where(
                 and(
-                  scope,
+                  inNetwork,
                   eq(transfers.id, id),
                   eq(transfers.status, "proposed"),
                   eq(transfers.envelope, request.envelope),
@@ -425,7 +410,7 @@ export class Transfers extends Context.Service<
             const fresh = yield* tx
               .select()
               .from(transfers)
-              .where(and(scope, eq(transfers.id, id)));
+              .where(and(inNetwork, eq(transfers.id, id)));
 
             if (!fresh[0])
               return yield* new StoreFailure({
@@ -466,7 +451,7 @@ export class Transfers extends Context.Service<
           .set(values)
           .where(
             and(
-              scopeAt(DateTime.toEpochMillis(now)),
+              inNetwork,
               eq(transfers.id, id),
               eq(transfers.status, "authorized"),
             ),
@@ -488,13 +473,11 @@ export class Transfers extends Context.Service<
       const discardProposed = Effect.fn("Transfers.discardProposed")(function* (
         id: TransferId,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const discarded = yield* db
           .delete(transfers)
           .where(
             and(
-              scopeAt(now),
+              inNetwork,
               eq(transfers.id, id),
               eq(transfers.status, "proposed"),
             ),
@@ -582,18 +565,12 @@ export class Transfers extends Context.Service<
           wrap(fundedLinkAt(link).pipe(Effect.provideService(Database, db))),
         activity: (address, destinationPrefixes, before) =>
           wrap(
-            Clock.currentTimeMillis.pipe(
-              Effect.flatMap((now) =>
-                activityFor({
-                  address,
-                  destinationPrefixes,
-                  network,
-                  epoch: epochAt(now),
-                  before,
-                }),
-              ),
-              Effect.provideService(Database, db),
-            ),
+            activityFor({
+              address,
+              destinationPrefixes,
+              network,
+              before,
+            }).pipe(Effect.provideService(Database, db)),
           ),
         closeUnclaimedFunds: (unclaimedFunds) =>
           wrap(
@@ -604,7 +581,7 @@ export class Transfers extends Context.Service<
                   .set({ balanceClosedAt: DateTime.toDateUtc(now) })
                   .where(
                     and(
-                      unclaimedAt(DateTime.toEpochMillis(now)),
+                      unclaimed,
                       eq(transfers.status, "settled"),
                       eq(transfers.balanceId, unclaimedFunds),
                     ),

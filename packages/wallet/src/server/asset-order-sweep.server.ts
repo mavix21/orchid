@@ -10,7 +10,7 @@ import {
   type AssetConcluded,
   type StoredAssetOrder,
 } from "./asset-order-records.server";
-import { scopeAt } from "./asset-order-links.server";
+import { inNetwork } from "./asset-order-links.server";
 import { notCheckedSince, stuckSince } from "./sweep-selection.server";
 import { assetOrders } from "./tables.server";
 
@@ -28,7 +28,7 @@ export const stuckAssetOrders = Effect.fn("AssetOrders.inFlight")(function* (
   const now = yield* DateTime.now;
 
   const stuck = and(
-    scopeAt(DateTime.toEpochMillis(now)),
+    inNetwork,
     eq(assetOrders.status, "authorized"),
     lte(assetOrders.expiresAt, stuckSince(now)),
     notCheckedSince(assetOrders.sweepCheckedAt, runStartedAt),
@@ -66,7 +66,7 @@ export const receivedLinksToClean = Effect.fn(
   const now = yield* DateTime.now;
 
   const stuck = and(
-    scopeAt(DateTime.toEpochMillis(now)),
+    inNetwork,
     eq(assetOrders.status, "settled"),
     isNull(assetOrders.linkCleanedAt),
     sql`${assetOrders.order}::jsonb -> 'action' ->> '_tag' in ('ReceiveLink', 'ReceiveLinkExternal')`,
@@ -122,7 +122,7 @@ export const pruneExpiredAssetOrderDrafts = Effect.fn(
     .delete(assetOrders)
     .where(
       and(
-        scopeAt(DateTime.toEpochMillis(now)),
+        inNetwork,
         eq(assetOrders.status, "proposed"),
         lte(assetOrders.expiresAt, stuckSince(now)),
       ),
