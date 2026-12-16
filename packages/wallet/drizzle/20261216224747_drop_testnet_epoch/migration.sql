@@ -1,4 +1,4 @@
-DELETE FROM "deposit_cursors" AS "extra" USING "deposit_cursors" AS "kept" WHERE "extra"."network" = "kept"."network" AND "extra"."contractId" = "kept"."contractId" AND ("extra"."ledger", "extra"."testnetEpoch") > ("kept"."ledger", "kept"."testnetEpoch");--> statement-breakpoint
+DELETE FROM "deposit_cursors";--> statement-breakpoint
 DELETE FROM "deposits" AS "extra" USING "deposits" AS "kept" WHERE "extra"."network" = "kept"."network" AND "extra"."eventId" = "kept"."eventId" AND ("extra"."createdAt", "extra"."id") > ("kept"."createdAt", "kept"."id");--> statement-breakpoint
 DELETE FROM "trustlines" AS "extra" USING "trustlines" AS "kept" WHERE "extra"."address" = "kept"."address" AND "extra"."network" = "kept"."network" AND "extra"."code" = "kept"."code" AND "extra"."issuer" = "kept"."issuer" AND ("extra"."openedAt", "extra"."testnetEpoch") > ("kept"."openedAt", "kept"."testnetEpoch");--> statement-breakpoint
 ALTER TABLE "transfers" DROP COLUMN "testnetEpoch";--> statement-breakpoint
