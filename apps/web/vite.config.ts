@@ -108,8 +108,7 @@ const config = defineConfig(({ command, mode, isPreview }) => {
                     name: "react",
                     test: /node_modules\/(?:react|react-dom|scheduler)\//,
                   },
-                  { name: "router", test: /node_modules\/@tanstack\// },
-                  { name: "effect", test: /node_modules\/effect\// },
+                  { name: "initial", tags: ["$initial"] },
                   {
                     name: "messages",
                     test: /src\/paraglide\/messages\//,

@@ -397,7 +397,9 @@ export function EnrollmentFlow({
     (EnrollmentStep.$is("Choosing")(stage) && stage.busy);
 
   return (
-    <Screen>
+    <Screen
+      className={incoming === undefined ? "md:min-h-162" : "md:min-h-172"}
+    >
       <TopNav
         title={title}
         label={m.common_back()}
