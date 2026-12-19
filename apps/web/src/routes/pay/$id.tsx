@@ -1,4 +1,4 @@
-import { Suspense, startTransition, useEffect, useState } from "react";
+import { Suspense, startTransition, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
-import { afterFirstPaint, deferred } from "@/components/deferred";
+import { deferred } from "@/components/deferred";
 import { FlowerAvatar } from "@/components/flower-avatar";
 import { GoHome, JoinOrchid, ViewActivity } from "@/components/next-steps";
 import {
@@ -217,17 +217,20 @@ function PayAction({
   const payable =
     saved.read && !Option.contains(saved.username, request.requester);
 
-  useEffect(() => {
-    if (payable) afterFirstPaint(() => void payRequest.preload());
-  }, [payable]);
-
-  if (!payable) return null;
-
   return (
     <ScreenActions>
-      <Button className="w-full" data-testid="pay-request" onClick={onPay}>
-        {m.pay_request_action()}
-      </Button>
+      <div className="min-h-14 w-full">
+        {payable ? (
+          <Button
+            className="w-full"
+            data-testid="pay-request"
+            onPointerDown={payRequest.preload}
+            onClick={onPay}
+          >
+            {m.pay_request_action()}
+          </Button>
+        ) : null}
+      </div>
     </ScreenActions>
   );
 }
@@ -235,19 +238,21 @@ function PayAction({
 function PaidNextStep({ request }: { request: PaymentRequestPaid }) {
   const saved = useSavedUsername();
 
-  if (!saved.read) return null;
-
   return (
     <ScreenActions>
-      {Option.match(saved.username, {
-        onNone: () => <JoinOrchid />,
-        onSome: (username) => (
-          <>
-            <GoHome />
-            {username === request.requester ? null : <ViewActivity />}
-          </>
-        ),
-      })}
+      <div className="flex min-h-30 w-full flex-col justify-end gap-2">
+        {saved.read
+          ? Option.match(saved.username, {
+              onNone: () => <JoinOrchid />,
+              onSome: (username) => (
+                <>
+                  <GoHome />
+                  {username === request.requester ? null : <ViewActivity />}
+                </>
+              ),
+            })
+          : null}
+      </div>
     </ScreenActions>
   );
 }

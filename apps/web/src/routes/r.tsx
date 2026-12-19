@@ -29,7 +29,7 @@ import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
 import { GoHome, HomeOrJoin, ViewActivity } from "@/components/next-steps";
 import { BloomActions, BloomHero } from "@/components/orchid-bloom";
-import { afterFirstPaint, deferred } from "@/components/deferred";
+import { deferred } from "@/components/deferred";
 import { Screen } from "@/components/screen";
 import { linkPreviewMeta } from "@/links/link-preview";
 import { LanguageSwitch } from "@/locale/language-switch";
@@ -78,14 +78,6 @@ const ExternalClaimFlow = externalClaimFlow.Suspending;
 const PayoutFlow = payoutFlow.Suspending;
 const EnrollmentFlow = enrollmentFlow.Suspending;
 const SessionConfirmation = sessionConfirmation.Suspending;
-
-const preloadReceiveFlows = () =>
-  Promise.allSettled([
-    externalClaimFlow.preload(),
-    payoutFlow.preload(),
-    enrollmentFlow.preload(),
-    sessionConfirmation.preload(),
-  ]);
 
 export const Route = createFileRoute("/r")({
   ssr: false,
@@ -204,12 +196,6 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
   };
 
   useEffect(read, []);
-
-  const offered = Predicate.isTagged(step, "Offered");
-
-  useEffect(() => {
-    if (offered) afterFirstPaint(() => void preloadReceiveFlows());
-  }, [offered]);
 
   const review = (open: PaymentLinkOpen) => {
     const received = amountLabel(open.amount, open.asset);
@@ -348,6 +334,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
               variant="ghost"
               size="sm"
               data-testid="receive-local-wallet"
+              onPointerDown={payoutFlow.preload}
               onClick={() => setStep(ReceiveStep.PayingOut({ open }))}
             >
               <BanknoteIcon className="text-icon-muted" />
@@ -357,6 +344,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
               variant="ghost"
               size="sm"
               data-testid="claim-external"
+              onPointerDown={externalClaimFlow.preload}
               onClick={() => setStep(ReceiveStep.ExternalClaiming({ open }))}
             >
               <WalletIcon className="text-icon-muted" />

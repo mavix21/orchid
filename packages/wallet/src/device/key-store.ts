@@ -15,8 +15,11 @@ import {
   PinnedCredential,
   type RelyingParty,
 } from "./assertion";
-import type { SealedLinkCode } from "./link-seal";
-import { LocalPhraseEnvelope, localEnvelopeVersion } from "./local-envelope";
+import {
+  LocalPhraseEnvelope,
+  type SealedLinkCode,
+  localEnvelopeVersion,
+} from "./sealed-records";
 
 export const BackupState = Schema.Literals(["stored"]);
 

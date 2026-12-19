@@ -85,7 +85,6 @@ const SessionHome = Schema.TaggedStruct("SessionHome", {
   timeZone: Schema.String,
   renderedAt: Schema.Number,
   prefetched: Schema.OptionFromNullOr(HomePrefetch),
-  shown: Schema.OptionFromNullOr(DeviceHome),
 });
 
 const HomeRead = Schema.Union([SessionHome, DeviceHome]);
@@ -192,7 +191,6 @@ const readForSession = async (_reloading: boolean) => {
       timeZone: formattingTimeZone(),
       renderedAt: DateTime.toEpochMillis(viewerNow()),
       prefetched,
-      shown: Option.flatMap(prefetched, shownPrefetch),
     }),
   );
 };
@@ -282,6 +280,6 @@ export function useHomeRead(
   useHomeRefresh(routeId, read);
 
   return Predicate.isTagged(read, "SessionHome")
-    ? read.shown
+    ? Option.flatMap(read.prefetched, shownPrefetch)
     : Option.some(read);
 }

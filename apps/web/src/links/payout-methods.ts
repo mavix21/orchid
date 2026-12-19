@@ -1,3 +1,10 @@
+import coFlag from "@/cash-out/flags/co.svg";
+import mercadopagoLogo from "@/cash-out/logos/mercadopago.svg";
+import nequiLogo from "@/cash-out/logos/nequi.svg";
+import peFlag from "@/cash-out/flags/pe.svg";
+import pixLogo from "@/cash-out/logos/pix.svg";
+import yapeLogo from "@/cash-out/logos/yape.webp";
+
 import {
   ColombianMobile,
   type LocalCurrency,
@@ -49,8 +56,6 @@ export interface PayoutMethod {
   readonly destination: (typed: string) => Option.Option<PayoutDestination>;
 }
 
-const cashOutAsset = (path: string) => `/cash-out/${path}`;
-
 const digitsOf = (typed: string) => typed.replaceAll(/\D/gu, "");
 
 const groupedDigits = (digits: string, groups: ReadonlyArray<number>) =>
@@ -83,7 +88,7 @@ const pixKeyOf = (typed: string) => {
 const yape: PayoutMethod = {
   kind: "YapeAccount",
   name: "Yape",
-  logo: cashOutAsset("logos/yape.png"),
+  logo: yapeLogo,
   currency: payoutCurrencies.YapeAccount,
   country: m.payout_country_peru,
   currencyName: m.payout_currency_pen,
@@ -91,7 +96,7 @@ const yape: PayoutMethod = {
   accountHint: m.payout_yape_hint,
   accountInvalid: m.payout_yape_invalid,
   entry: AccountEntry.Mobile({
-    flag: cashOutAsset("flags/pe.svg"),
+    flag: peFlag,
     dialCode: "+51",
     groups: yapeGroups,
     placeholder: "987 654 321",
@@ -105,7 +110,7 @@ const yape: PayoutMethod = {
 const pix: PayoutMethod = {
   kind: "PixAccount",
   name: "Pix",
-  logo: cashOutAsset("logos/pix.svg"),
+  logo: pixLogo,
   currency: payoutCurrencies.PixAccount,
   country: m.payout_country_brazil,
   currencyName: m.payout_currency_brl,
@@ -122,7 +127,7 @@ const pix: PayoutMethod = {
 const nequi: PayoutMethod = {
   kind: "NequiAccount",
   name: "Nequi",
-  logo: cashOutAsset("logos/nequi.svg"),
+  logo: nequiLogo,
   currency: payoutCurrencies.NequiAccount,
   country: m.payout_country_colombia,
   currencyName: m.payout_currency_cop,
@@ -130,7 +135,7 @@ const nequi: PayoutMethod = {
   accountHint: m.payout_nequi_hint,
   accountInvalid: m.payout_nequi_invalid,
   entry: AccountEntry.Mobile({
-    flag: cashOutAsset("flags/co.svg"),
+    flag: coFlag,
     dialCode: "+57",
     groups: nequiGroups,
     placeholder: "300 123 4567",
@@ -144,7 +149,7 @@ const nequi: PayoutMethod = {
 const mercadoPago: PayoutMethod = {
   kind: "MercadoPagoAccount",
   name: "Mercado Pago",
-  logo: cashOutAsset("logos/mercadopago.svg"),
+  logo: mercadopagoLogo,
   currency: payoutCurrencies.MercadoPagoAccount,
   country: m.payout_country_mexico,
   currencyName: m.payout_currency_mxn,

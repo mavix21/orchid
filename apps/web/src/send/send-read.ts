@@ -32,7 +32,6 @@ const DeviceSend = Schema.TaggedStruct("DeviceSend", {
 
 const SessionSend = Schema.TaggedStruct("SessionSend", {
   prefetched: Schema.OptionFromNullOr(SendPrefetch),
-  shown: Schema.OptionFromNullOr(ShownOverview),
 });
 
 const SendRead = Schema.Union([SessionSend, DeviceSend]);
@@ -61,12 +60,7 @@ const readForSession = async () => {
     ),
   );
 
-  const shown = Option.filter(
-    Option.map(prefetched, ({ overview }) => overview),
-    (overview) => Predicate.isTagged(overview, "Holding"),
-  );
-
-  return encodeSendRead(SessionSend.make({ prefetched, shown }));
+  return encodeSendRead(SessionSend.make({ prefetched }));
 };
 
 export const readSend = createIsomorphicFn()
@@ -90,6 +84,9 @@ export function useSendRead(
   useDeviceRead(routeId, prefetchedSend, pending);
 
   return Predicate.isTagged(read, "SessionSend")
-    ? read.shown
+    ? Option.filter(
+        Option.map(read.prefetched, ({ overview }) => overview),
+        (overview) => Predicate.isTagged(overview, "Holding"),
+      )
     : Option.some(read.overview);
 }

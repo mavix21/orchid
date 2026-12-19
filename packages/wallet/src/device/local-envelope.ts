@@ -4,7 +4,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { AccountAddress, CredentialId } from "../contract";
+import type { AccountAddress } from "../contract";
 import {
   type AssertionCeremony,
   AssertionIntent,
@@ -20,26 +20,27 @@ import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
 import { canonicalTuple, sha256 } from "./canonical-digest";
 import { SecretPhrase } from "./secret-phrase";
 import { phraseAddress } from "./signing";
+import {
+  LocalPhraseEnvelope,
+  type LocalEnvelopeContext,
+  envelopeIvLength,
+  installationSaltLength,
+  localEnvelopeVersion,
+  matchesEnvelopeContext,
+} from "./sealed-records";
 
-export const localEnvelopeVersion = 2;
-export const installationSaltLength = 32;
-export const envelopeIvLength = 12;
-export const aesGcmTagLength = 16;
+export {
+  type LocalEnvelopeContext,
+  LocalPhraseEnvelope,
+  aesGcmTagLength,
+  envelopeIvLength,
+  installationSaltLength,
+  localEnvelopeVersion,
+  matchesEnvelopeContext,
+} from "./sealed-records";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
-
-export class LocalPhraseEnvelope extends Schema.Class<LocalPhraseEnvelope>(
-  "@workspace/wallet/LocalPhraseEnvelope",
-)({
-  version: Schema.Literal(localEnvelopeVersion),
-  network: Schema.NonEmptyString,
-  address: AccountAddress,
-  credentialId: CredentialId,
-  salt: Schema.Uint8ArrayFromBase64,
-  iv: Schema.Uint8ArrayFromBase64,
-  ciphertext: Schema.Uint8ArrayFromBase64,
-}) {}
 
 export class EnvelopeSealed extends Data.TaggedClass("EnvelopeSealed")<{
   readonly envelope: LocalPhraseEnvelope;
@@ -53,12 +54,6 @@ export class CorruptEnvelope extends Schema.TaggedClass<CorruptEnvelope>()(
   "CorruptEnvelope",
   {},
 ) {}
-
-export interface LocalEnvelopeContext {
-  readonly network: string;
-  readonly address: AccountAddress;
-  readonly credentialId: CredentialId;
-}
 
 export interface LocalPhrasePrfContext {
   readonly network: string;
@@ -157,19 +152,6 @@ const deriveEnvelopeKey = (
       rawPrf.fill(0);
     }
   }).pipe(Effect.option);
-
-export const matchesEnvelopeContext = (
-  envelope: LocalPhraseEnvelope,
-  expected: LocalEnvelopeContext,
-): boolean =>
-  expected.network.length > 0 &&
-  envelope.version === localEnvelopeVersion &&
-  envelope.network === expected.network &&
-  envelope.address === expected.address &&
-  envelope.credentialId === expected.credentialId &&
-  envelope.salt.byteLength === installationSaltLength &&
-  envelope.iv.byteLength === envelopeIvLength &&
-  envelope.ciphertext.byteLength > aesGcmTagLength;
 
 export const sealLocalEnvelope = Effect.fn("Device.sealLocalEnvelope")(
   function* (

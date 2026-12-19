@@ -145,7 +145,7 @@ function Identity() {
         <Skeleton variant="avatar" className="size-18" />
         <Skeleton
           aria-label={m.settings_loading_username()}
-          className="h-5 w-28"
+          className="h-5.5 w-28"
         />
       </div>
     );

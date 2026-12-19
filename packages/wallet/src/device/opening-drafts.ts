@@ -54,9 +54,6 @@ export const standingOf = (
     : "stale";
 };
 
-export const currentUntil = (shown: OpeningReview): number =>
-  DateTime.toEpochMillis(shown.draft.request.expiresAt) - approvalMargin * 1000;
-
 export const standingNow = (wallet: PublicDeviceWallet, shown: OpeningReview) =>
   Effect.map(DateTime.now, (now) =>
     standingOf(wallet, shown, DateTime.toEpochMillis(now)),

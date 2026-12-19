@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { FlowerAvatar } from "@/components/flower-avatar";
 
-import { type CashOut, cashOutAt, cashOuts } from "./cash-out-methods";
+import { type CashOut, cashOutAt } from "./cash-out-methods";
 import { type Palette, frameAt, paint, sceneKey } from "./globe-scene";
 
 type ReceiverStage = {
@@ -50,11 +50,11 @@ export function PaymentLinkGlobe({
   receiverTurnRef.current = stage.turn;
 
   useEffect(() => {
-    for (const cashOut of cashOuts) {
-      new Image().src = cashOut.logo;
-      new Image().src = cashOut.flag;
-    }
-  }, []);
+    const next = cashOutAt(stage.turn + 1);
+
+    new Image().src = next.logo;
+    new Image().src = next.flag;
+  }, [stage.turn]);
 
   useEffect(() => {
     const frame = frameRef.current;

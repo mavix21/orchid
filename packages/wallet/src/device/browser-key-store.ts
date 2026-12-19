@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { network } from "../device-network";
+import { networkSetting as network } from "../contract/network-profile";
 import { deviceDatabaseName } from "./device-database";
 import {
   CorruptDeviceWallet,
@@ -13,8 +13,11 @@ import {
   SealedDeviceWallet,
   type SealedKeyStore,
 } from "./key-store";
-import { SealedLinkCode } from "./link-seal";
-import { localEnvelopeVersion, matchesEnvelopeContext } from "./local-envelope";
+import {
+  SealedLinkCode,
+  localEnvelopeVersion,
+  matchesEnvelopeContext,
+} from "./sealed-records";
 
 const entries = "entries";
 const walletEntry = "wallet";

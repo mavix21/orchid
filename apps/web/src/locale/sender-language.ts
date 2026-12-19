@@ -52,6 +52,8 @@ export const registerSenderLanguageOnServer = () =>
 
 export const registerSenderLanguageInBrowser = () =>
   defineCustomClientStrategy(strategy, {
-    getLocale: () => senderLocale(new URL(window.location.href)),
+    getLocale: () =>
+      senderLocale(new URL(window.location.href)) ??
+      toLocale(document.documentElement.lang),
     setLocale: () => undefined,
   });
