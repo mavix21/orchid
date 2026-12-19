@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { cn } from "@workspace/ui/lib/utils";
 
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -12,12 +13,23 @@ export function ShellScreens({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Screen({ children }: { children: React.ReactNode }) {
+export function Screen({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const placement = useContext(ScreenPlacementContext);
 
   if (placement === "shell")
     return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background pt-safe text-foreground md:min-h-0 md:max-w-xl md:flex-1 md:bg-transparent md:pt-14">
+      <div
+        className={cn(
+          "mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background pt-safe text-foreground md:min-h-0 md:max-w-xl md:flex-1 md:bg-transparent md:pt-14",
+          className,
+        )}
+      >
         {children}
       </div>
     );
@@ -27,7 +39,12 @@ export function Screen({ children }: { children: React.ReactNode }) {
       <div className="hidden h-20 shrink-0 items-center md:flex">
         <BrandLogo />
       </div>
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col pt-safe md:my-auto md:min-h-136 md:max-w-lg md:flex-none md:rounded-xl md:bg-background md:pb-4 md:shadow-surface md:ring-1 md:ring-foreground/5">
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-md flex-1 flex-col pt-safe md:my-auto md:min-h-136 md:max-w-lg md:flex-none md:rounded-xl md:bg-background md:pb-4 md:shadow-surface md:ring-1 md:ring-foreground/5",
+          className,
+        )}
+      >
         {children}
       </div>
     </div>
