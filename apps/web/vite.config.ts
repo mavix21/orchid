@@ -96,6 +96,32 @@ const config = defineConfig(({ command, mode, isPreview }) => {
 
   return {
     resolve: { tsconfigPaths: true },
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            output: {
+              chunkFileNames: "assets/[hash].js",
+              codeSplitting: {
+                groups: [
+                  {
+                    name: "react",
+                    test: /node_modules\/(?:react|react-dom|scheduler)\//,
+                  },
+                  { name: "router", test: /node_modules\/@tanstack\// },
+                  { name: "effect", test: /node_modules\/effect\// },
+                  {
+                    name: "messages",
+                    test: /src\/paraglide\/messages\//,
+                    minShareCount: 4,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
     ...(phoneOrigin && {
       server: {
         allowedHosts: [phoneOrigin.hostname],
@@ -125,11 +151,9 @@ const config = defineConfig(({ command, mode, isPreview }) => {
           semicolons: true,
           codeSplittingOptions: {
             defaultBehavior: [
-              ["component"],
-              ["pendingComponent"],
+              ["component", "pendingComponent", "loader"],
               ["errorComponent"],
               ["notFoundComponent"],
-              ["loader"],
             ],
           },
         },

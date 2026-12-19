@@ -75,7 +75,7 @@ const humanCheckOf = (request: Request) =>
   );
 
 const turnOf = (request: Request) =>
-  bodyWithin(request, turnByteLimit).pipe(
+  bodyWithin(request, turnByteLimit, { allowGzip: true }).pipe(
     Effect.flatMap((text) =>
       Schema.decodeEffect(Schema.fromJsonString(ChatRequest))(text).pipe(
         Effect.mapError(() => 400),

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { AccountAddress, RequestActivityStep } from "@workspace/wallet";
+import { AccountAddress } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -41,7 +41,6 @@ const SessionActivity = Schema.TaggedStruct("SessionActivity", {
   timeZone: Schema.String,
   renderedAt: Schema.Number,
   prefetched: Schema.OptionFromNullOr(ActivityPrefetch),
-  shown: Schema.OptionFromNullOr(RequestActivityStep),
 });
 
 const ActivityRead = Schema.Union([SessionActivity, DeviceActivity]);
@@ -78,17 +77,11 @@ const readForSession = async () => {
     ),
   );
 
-  const shown = Option.filter(
-    Option.map(prefetched, ({ activity }) => activity),
-    isActivity,
-  );
-
   return encodeActivityRead(
     SessionActivity.make({
       timeZone: formattingTimeZone(),
       renderedAt: DateTime.toEpochMillis(viewerNow()),
       prefetched,
-      shown,
     }),
   );
 };
@@ -121,6 +114,9 @@ export function useActivityRead(
   useDeviceRead(routeId, prefetchedActivity, pending);
 
   return Predicate.isTagged(read, "SessionActivity")
-    ? read.shown
+    ? Option.filter(
+        Option.map(read.prefetched, ({ activity }) => activity),
+        isActivity,
+      )
     : Option.some(read.activity);
 }

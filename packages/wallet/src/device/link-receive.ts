@@ -1,5 +1,4 @@
 import * as Data from "effect/Data";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -18,7 +17,6 @@ import {
   type WalletUnavailable,
   sameAsset,
 } from "../contract";
-import { approvalMargin } from "../policy";
 import {
   type ClaimKind,
   type ClaimReviews,
@@ -37,16 +35,11 @@ import {
   LinkReceiveReview,
   LinkCodeMismatch,
   NoWallet,
-  type PaymentLinkOutcome,
   type ReviewLinkReceiveOutcome,
 } from "./outcomes";
 import { pollSchedule } from "./polling";
 import { type LinkCode, linkAddressOf, opensLink } from "./link-code";
 import { approveWithLinkCode } from "./signing";
-
-export const receiveCurrentUntil = (review: LinkReceiveReview) =>
-  DateTime.toEpochMillis(review.draft.request.expiresAt) -
-  approvalMargin * 1000;
 
 export const receiveReviewJson = Schema.encodeSync(
   Schema.fromJsonString(LinkReceiveReview),
@@ -186,16 +179,6 @@ export function deviceLinkReceive(
 ) {
   const claims = reviewedClaims(port, reviews, linkReceiveKind);
 
-  const status = Effect.fn("Device.paymentLink")(function* (
-    code: LinkCode,
-  ): Effect.fn.Return<PaymentLinkOutcome, WalletUnavailable> {
-    const address = linkAddressOf(code);
-
-    if (Option.isNone(address)) return new LinkCodeMismatch();
-
-    return yield* port.paymentLink(address.value);
-  });
-
   const review = Effect.fn("Device.reviewLinkReceive")(function* (
     code: LinkCode,
   ): Effect.fn.Return<
@@ -231,5 +214,5 @@ export function deviceLinkReceive(
     );
   });
 
-  return { status, review, confirm };
+  return { review, confirm };
 }

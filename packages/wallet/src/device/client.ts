@@ -381,7 +381,13 @@ export function makeWalletEffects(
         ),
       ),
     paymentLink: (code) =>
-      transfer(receiving.pipe(Effect.flatMap(({ status }) => status(code)))),
+      transfer(
+        loadFromServer(() => import("./payment-link-status")).pipe(
+          Effect.flatMap(({ paymentLinkStatus }) =>
+            paymentLinkStatus(port, code),
+          ),
+        ),
+      ),
     reviewLinkReceive: (code) =>
       transfer(receiving.pipe(Effect.flatMap(({ review }) => review(code)))),
     confirmLinkReceive: (shown, code) =>

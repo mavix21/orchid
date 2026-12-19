@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import {
   RateLimited,
   SessionRequired,
@@ -499,17 +500,23 @@ it("refuses a payment link the wallet cannot fund", async () => {
 });
 
 const posted = (
-  body: string,
+  body: BodyInit,
   headers: Record<string, string> = { [walletHeader]: holderAddress },
 ) =>
   new Request("http://localhost/api/agent", { method: "POST", headers, body });
+
+const compressed = (body: string) =>
+  posted(gzipSync(body), {
+    [walletHeader]: holderAddress,
+    "content-encoding": "gzip",
+  });
 
 const turn = (messages: ReadonlyArray<Schema.Json>) =>
   JSON.stringify({ messages });
 
 it("tells the user the assistant is unavailable when the model cannot start", async () => {
   const answer = await answerWithoutModel(
-    posted(turn([asked("crea un link de 5 dólares")])),
+    compressed(turn([asked("crea un link de 5 dólares")])),
   );
 
   expect(await answer.text()).toContain('"type":"error"');
@@ -562,6 +569,12 @@ it.each<{
   {
     name: "refuses a conversation over the size cap",
     request: posted(turn([asked("a".repeat(turnByteLimit))])),
+    bind: withSession,
+    status: 413,
+  },
+  {
+    name: "applies the conversation cap after decompression",
+    request: compressed(turn([asked("a".repeat(turnByteLimit))])),
     bind: withSession,
     status: 413,
   },

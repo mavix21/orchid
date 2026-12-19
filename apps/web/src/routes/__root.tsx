@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import type { WalletClient } from "@workspace/wallet";
 
+import fonts from "@workspace/ui/fonts.css?url";
 import appCss from "@workspace/ui/globals.css?url";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -45,6 +46,7 @@ export const Route = createRootRouteWithContext<{
         sizes: "180x180",
       },
       { rel: "manifest", href: "/site.webmanifest" },
+      { rel: "stylesheet", href: fonts },
       {
         rel: "stylesheet",
         href: appCss,

@@ -9,16 +9,16 @@ import { Link } from "@tanstack/react-router";
 import { Avatar } from "@workspace/ui/components/avatar";
 import { Button } from "@workspace/ui/components/button";
 import {
-  Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
+  sidebarMenuButtonVariants,
   SidebarMenuItem,
 } from "@workspace/ui/components/sidebar";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { cn } from "@workspace/ui/lib/utils";
 import * as Option from "effect/Option";
 
 import { BrandLogo } from "@/components/brand-logo";
@@ -81,7 +81,7 @@ function ThemeToggle() {
 
 export function AppSidebar() {
   return (
-    <Sidebar collapsible="none" className="sticky top-0 hidden h-svh md:flex">
+    <aside className="sticky top-0 hidden h-svh w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground md:flex">
       <SidebarHeader>
         <Link
           to="/home"
@@ -96,22 +96,22 @@ export function AppSidebar() {
           <nav aria-label={m.nav_main()}>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<Link to="/home" />}>
+                <Link to="/home" className={sidebarMenuButtonVariants()}>
                   <HouseIcon />
                   <span>{m.nav_home()}</span>
-                </SidebarMenuButton>
+                </Link>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<Link to="/activity" />}>
+                <Link to="/activity" className={sidebarMenuButtonVariants()}>
                   <ClockIcon />
                   <span>{m.nav_activity()}</span>
-                </SidebarMenuButton>
+                </Link>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<Link to="/settings" />}>
+                <Link to="/settings" className={sidebarMenuButtonVariants()}>
                   <SettingsIcon />
                   <span>{m.settings_title()}</span>
-                </SidebarMenuButton>
+                </Link>
               </SidebarMenuItem>
             </SidebarMenu>
           </nav>
@@ -121,14 +121,17 @@ export function AppSidebar() {
         <div className="flex items-center gap-1">
           <SidebarMenu className="min-w-0 flex-1">
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<Link to="/settings" />}>
+              <Link
+                to="/settings"
+                className={cn(sidebarMenuButtonVariants({ size: "lg" }))}
+              >
                 <SidebarIdentity />
-              </SidebarMenuButton>
+              </Link>
             </SidebarMenuItem>
           </SidebarMenu>
           <ThemeToggle />
         </div>
       </SidebarFooter>
-    </Sidebar>
+    </aside>
   );
 }

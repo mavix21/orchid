@@ -57,7 +57,7 @@ import {
   type PayoutStep,
   type PayoutUnavailable,
 } from "../contract";
-import { LinkCode } from "./link-code";
+import { LinkCode } from "./link-code-schema";
 import type {
   AssertionRejected,
   PrfOutputMissing,
