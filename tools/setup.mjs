@@ -153,7 +153,10 @@ const ensureDevVars = async () => {
   if (!existsSync(devVarsPath) && linkMainCheckoutDevVars())
     report("linked apps/web/.dev.vars to the main checkout.");
 
-  const testnet = await import("@workspace/wallet/testnet");
+  const testnet = await import(
+    Bun.resolveSync("@workspace/wallet/testnet", join(repoRoot, "apps/web"))
+  );
+
   const existing = readDevVars();
   const funded = [];
 
