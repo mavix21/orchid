@@ -6,7 +6,8 @@ export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/database.ts",
   timeout: 120_000,
-  workers: 1,
+  fullyParallel: true,
+  workers: 5,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: previewOrigin,
