@@ -1,22 +1,15 @@
 import { beforeAll, beforeEach } from "@effect/vitest";
-import { Database, databaseLayer } from "@workspace/db";
+import { Database } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/effect-postgres/migrator";
 import * as Effect from "effect/Effect";
+import { testDatabase } from "../scripts/test-database";
 
-export const dbLayer = databaseLayer({
-  connectionString:
-    "postgres://orchid:orchid-local@127.0.0.1:55433/wallet_test",
-});
+const database = testDatabase("wallet");
+
+export const dbLayer = database.layer;
 
 export function useMigratedDatabase() {
-  beforeAll(async () => {
-    await Effect.runPromise(
-      Database.use((db) =>
-        migrate(db, { migrationsFolder: `${import.meta.dirname}/../drizzle` }),
-      ).pipe(Effect.provide(dbLayer)),
-    );
-  });
+  beforeAll(database.prepare);
 
   beforeEach(async () => {
     await Effect.runPromise(

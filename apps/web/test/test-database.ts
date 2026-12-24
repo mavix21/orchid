@@ -1,6 +1,3 @@
-import { databaseLayer } from "@workspace/db";
+import { testDatabase } from "@workspace/wallet/test-database";
 
-export const dbLayer = databaseLayer({
-  connectionString:
-    "postgres://orchid:orchid-local@127.0.0.1:55433/wallet_test",
-});
+export const dbLayer = testDatabase("web").layer;

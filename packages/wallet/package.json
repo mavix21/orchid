@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./server": "./src/server/index.server.ts",
     "./testnet": "./scripts/testnet-funding.ts",
-    "./migrate": "./scripts/migrate.server.ts"
+    "./migrate": "./scripts/migrate.server.ts",
+    "./test-database": "./scripts/test-database.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
