@@ -4,8 +4,30 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*", ".dev.vars"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        ".dev.vars",
+        "!test/**",
+        "!e2e/**",
+        "!contracts/**",
+        "!src/paraglide/**"
+      ],
       "outputs": ["dist/**", "!dist/**/.dev.vars"]
+    },
+    "check:boundary": {
+      "dependsOn": ["^check:boundary"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        ".dev.vars",
+        "!test/**",
+        "!e2e/**",
+        "!contracts/**",
+        "!src/paraglide/**",
+        "$TURBO_ROOT$/tools/wallet/check-boundary.mjs"
+      ],
+      "outputs": []
     },
     "lint": {
       "dependsOn": ["^lint"]

@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "typecheck": "bun run messages && tsc --noEmit",
     "deploy": "bun run check:hyperdrive && bun run build && wrangler deploy",
+    "check:boundary": "bun ../../tools/wallet/check-boundary.mjs",
     "check:hyperdrive": "bun ../../tools/wallet/check-hyperdrive-caching.mjs",
     "cf-typegen": "wrangler types",
     "test:e2e": "playwright test",
