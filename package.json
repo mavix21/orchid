@@ -10,7 +10,7 @@
   "scripts": {
     "db:migrate": "bun --env-file=.env.local packages/wallet/scripts/migrate.server.ts",
     "db:migrate:local": "DATABASE_URL_UNPOOLED=postgres://orchid:orchid-local@127.0.0.1:55432/orchid bun packages/wallet/scripts/migrate.server.ts",
-    "build": "bun tools/wallet/check-boundary.mjs && turbo build",
+    "build": "turbo check:boundary && turbo build",
     "dev": "turbo dev",
     "setup": "bun tools/setup.mjs",
     "dev:phone": "bun tools/dev-phone.mjs start",

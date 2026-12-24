@@ -13,7 +13,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && bun ../../tools/wallet/check-boundary.mjs",
+    "test": "vitest run && turbo check:boundary --filter=web",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun scripts/migrate.server.ts",
     "testnet:verify": "bun scripts/testnet.server.ts",
