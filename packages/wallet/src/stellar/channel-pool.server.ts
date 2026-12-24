@@ -63,14 +63,12 @@ export const leaseChannel = Effect.fn("Chain.leaseChannel")(function* (
 });
 
 export const channelPool = (
-  feePayer: Keypair,
+  channels: ReadonlyArray<Keypair>,
   db: EffectPgDatabase,
   account: (
     address: AccountAddress,
   ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
 ) => {
-  const channels = channelKeypairs(feePayer);
-
   const addresses = channels.map((channel) =>
     Schema.decodeSync(AccountAddress)(channel.publicKey()),
   );

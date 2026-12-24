@@ -1,11 +1,9 @@
-import { Keypair } from "@stellar/stellar-sdk";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   AccountAddress,
@@ -21,8 +19,7 @@ import {
 } from "../contract";
 import type { NetworkSetting } from "../contract/network-profile";
 import { network } from "../stellar/network";
-import { sandboxPartnerKeypair } from "../stellar/sandbox-partner";
-import { WalletSettings } from "./settings.server";
+import { signingKeys } from "../stellar/signing-keys.server";
 
 export interface SettledPayout {
   readonly id: AssetOrderId;
@@ -51,20 +48,16 @@ export class PayoutPartner extends Context.Service<
   ) =>
     Layer.succeed(
       PayoutPartner,
-      sandboxPartner(depositAddress, completesAfter, simulatedOn),
+      simulatedPartner(depositAddress, completesAfter, simulatedOn),
     );
 
   static readonly sandbox = (completesAfter: Duration.Input) =>
     Layer.unwrap(
       Effect.gen(function* () {
-        const { feePayerSecret } = yield* WalletSettings;
+        const { sandboxPartner } = yield* signingKeys;
 
         return PayoutPartner.depositingTo(
-          Schema.decodeSync(AccountAddress)(
-            sandboxPartnerKeypair(
-              Keypair.fromSecret(Redacted.value(feePayerSecret)),
-            ).publicKey(),
-          ),
+          Schema.decodeSync(AccountAddress)(sandboxPartner.publicKey()),
           completesAfter,
           network,
         );
@@ -79,7 +72,7 @@ const sandboxMinorUnitsPerDollar: Record<LocalCurrency, bigint> = {
   MXN: 1_850n,
 };
 
-const sandboxPartner = (
+const simulatedPartner = (
   depositAddress: AccountAddress,
   completesAfter: Duration.Input,
   simulatedOn: NetworkSetting,

@@ -13,7 +13,6 @@ import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import { Database } from "@workspace/db";
@@ -45,6 +44,7 @@ import { type LinkChain, linkChain } from "./chain-links.server";
 import { type DepositChain, depositChain } from "./chain-deposits.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
+import { signingKeys } from "../stellar/signing-keys.server";
 
 export { ChainUnreachable } from "./chain-errors.server";
 
@@ -149,13 +149,7 @@ export class Chain extends Context.Service<
       const rpcTimeout = yield* validateRpcTimeout(settings.rpcTimeout);
       const rpc = stellarRpc(yield* HttpClient.HttpClient, rpcUrl, rpcTimeout);
 
-      const sponsor = Keypair.fromSecret(
-        Redacted.value(settings.reserveSponsorSecret),
-      );
-
-      const feePayer = Keypair.fromSecret(
-        Redacted.value(settings.feePayerSecret),
-      );
+      const { sponsor, feePayer, channels: channelKeys } = yield* signingKeys;
 
       const sponsorAddress = Schema.decodeSync(AccountAddress)(
         sponsor.publicKey(),
@@ -187,7 +181,7 @@ export class Chain extends Context.Service<
         );
       });
 
-      const channels = channelPool(feePayer, yield* Database, account);
+      const channels = channelPool(channelKeys, yield* Database, account);
 
       const source = Effect.fn("Chain.source")(function* (
         address: AccountAddress,
