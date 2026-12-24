@@ -39,8 +39,6 @@ const startAnvil = Effect.acquireRelease(
   Effect.callback<{ readonly url: string; readonly stop: () => void }>(
     (resume) => {
       const anvil = spawn("anvil", [
-        "--hardfork",
-        "prague",
         "--chain-id",
         String(networkProfiles.testnet.yieldRoute.base.chainId),
         "--port",
@@ -60,6 +58,11 @@ const startAnvil = Effect.acquireRelease(
       });
 
       anvil.on("error", (cause) => resume(Effect.die(cause)));
+      anvil.on("exit", (code) =>
+        resume(
+          Effect.die(new Error(`anvil exited with ${code} before listening`)),
+        ),
+      );
     },
   ),
   (anvil) => Effect.sync(anvil.stop),
