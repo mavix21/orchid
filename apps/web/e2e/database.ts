@@ -1,11 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const e2eDatabasePort = 55434;
-
-export const e2eDatabaseUrl = `postgres://orchid:orchid-local@127.0.0.1:${e2eDatabasePort}/orchid`;
-
-const container = "orchid-e2e-database";
+import { e2eContainer, e2eDatabasePort, e2eDatabaseUrl } from "./checkout";
 
 const migrations = fileURLToPath(
   import.meta.resolve("@workspace/wallet/migrate"),
@@ -34,7 +30,7 @@ const acceptsConnections = async (attempts: number): Promise<boolean> => {
 
   const ready = run("docker", [
     "exec",
-    container,
+    e2eContainer,
     "pg_isready",
     "-h",
     "127.0.0.1",
@@ -52,13 +48,13 @@ const acceptsConnections = async (attempts: number): Promise<boolean> => {
 };
 
 export default async function startE2eDatabase() {
-  run("docker", ["rm", "-f", container]);
+  run("docker", ["rm", "-f", e2eContainer]);
   required("docker", [
     "run",
     "-d",
     "--rm",
     "--name",
-    container,
+    e2eContainer,
     "-e",
     "POSTGRES_USER=orchid",
     "-e",
@@ -71,11 +67,11 @@ export default async function startE2eDatabase() {
   ]);
 
   if (!(await acceptsConnections(60)))
-    throw new Error(`${container} did not accept connections`);
+    throw new Error(`${e2eContainer} did not accept connections`);
 
   required("bun", [migrations], { DATABASE_URL_UNPOOLED: e2eDatabaseUrl });
 
   return () => {
-    run("docker", ["stop", container]);
+    run("docker", ["stop", e2eContainer]);
   };
 }

@@ -9,6 +9,8 @@ import {
   openSandboxPartner,
 } from "@workspace/wallet/testnet";
 
+import { previewOrigin, previewPort } from "./checkout";
+
 const humanCheckTestKeys = {
   TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
@@ -51,6 +53,7 @@ if (buildExitCode !== 0) process.exit(buildExitCode);
 const previewSecrets = {
   ...secrets,
   ...humanCheckTestKeys,
+  PASSKEY_ORIGINS: previewOrigin,
   SESSION_SECRET: randomBytes(32).toString("base64url"),
   BASE_RELAYER_SECRET: `0x${randomBytes(32).toString("hex")}`,
 };
@@ -62,4 +65,6 @@ await writeFile(
     .join(""),
 );
 
-process.exit(await runScript(["preview", "--port", "4173", "--strictPort"]));
+process.exit(
+  await runScript(["preview", "--port", String(previewPort), "--strictPort"]),
+);
