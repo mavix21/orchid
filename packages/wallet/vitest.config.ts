@@ -5,6 +5,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
 
     fileParallelism: false,
+    isolate: false,
     sequence: { concurrent: false },
   },
 });
