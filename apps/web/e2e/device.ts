@@ -20,6 +20,8 @@ import {
 import { fundWithFriendbot, horizon, usdc } from "@workspace/wallet/testnet";
 import * as Schema from "effect/Schema";
 
+import { e2eContainer } from "./checkout";
+
 export const addAuthenticator = async (page: Page, hasPrf: boolean) => {
   const session = await page.context().newCDPSession(page);
 
@@ -138,8 +140,6 @@ export const countPosts = (page: Page, path: string) => {
 
   return () => posts;
 };
-
-const e2eContainer = "orchid-e2e-database";
 
 const runSql = (sql: string, failure: string) => {
   const result = spawnSync(
