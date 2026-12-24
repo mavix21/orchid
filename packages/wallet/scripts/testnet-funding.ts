@@ -157,23 +157,26 @@ export const openSandboxPartner = async (
   feePayerSecret: string,
 ) => {
   const sponsor = Keypair.fromSecret(sponsorSecret);
-  const partner = sandboxPartnerKeypair(Keypair.fromSecret(feePayerSecret));
+  const feePayer = Keypair.fromSecret(feePayerSecret);
+  const partner = sandboxPartnerKeypair(feePayer);
 
   if (await isOpenOnTestnet(partner.publicKey())) return false;
 
   const opening = new TransactionBuilder(
-    await horizon.loadAccount(sponsor.publicKey()),
+    await horizon.loadAccount(feePayer.publicKey()),
     { fee: "10000", networkPassphrase },
   )
     .addOperation(
       Operation.beginSponsoringFutureReserves({
         sponsoredId: partner.publicKey(),
+        source: sponsor.publicKey(),
       }),
     )
     .addOperation(
       Operation.createAccount({
         destination: partner.publicKey(),
         startingBalance: "0",
+        source: sponsor.publicKey(),
       }),
     )
     .addOperation(
@@ -185,7 +188,7 @@ export const openSandboxPartner = async (
     .setTimeout(60)
     .build();
 
-  opening.sign(sponsor, partner);
+  opening.sign(feePayer, sponsor, partner);
 
   await horizon.submitTransaction(opening);
 

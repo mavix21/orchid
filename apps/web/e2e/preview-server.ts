@@ -21,11 +21,15 @@ const previewSecretsFile = fileURLToPath(
 );
 
 const fundedTestnetSecrets = async () => {
-  const reserveSponsor = await fundedTestnetKeypair();
-  const feePayer = await fundedTestnetKeypair();
+  const [reserveSponsor, feePayer] = await Promise.all([
+    fundedTestnetKeypair(),
+    fundedTestnetKeypair(),
+  ]);
 
-  await openChannels(reserveSponsor.secret(), feePayer.secret());
-  await openSandboxPartner(reserveSponsor.secret(), feePayer.secret());
+  await Promise.all([
+    openChannels(reserveSponsor.secret(), feePayer.secret()),
+    openSandboxPartner(reserveSponsor.secret(), feePayer.secret()),
+  ]);
 
   return {
     RESERVE_SPONSOR_SECRET: reserveSponsor.secret(),
