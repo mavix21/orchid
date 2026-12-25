@@ -63,6 +63,7 @@ const verified = (challenge: PasskeyChallenge) =>
 const deskWith = (
   request: AuthRequest,
   requests: ConsentRequests["Service"] = openRequests,
+  clientName = "‮Claude\u0007 ".concat("x".repeat(100)),
 ) => {
   const started: Array<AuthRequest> = [];
   const grants: Array<CompleteAuthorizationOptions> = [];
@@ -71,7 +72,7 @@ const deskWith = (
     parseAuthRequest: async () => request,
     describeConsent: async () => ({
       clientId: request.clientId,
-      clientName: "‮Claude\u0007 ".concat("x".repeat(100)),
+      clientName,
       clientDomain: "client.example",
       redirectUri: request.redirectUri,
       redirectHost: "localhost",
@@ -124,6 +125,14 @@ it("shows the client's domain and a cleaned, bounded name", async () => {
       redirectIsLoopback: true,
     }),
   );
+});
+
+it("names a client by its id when its own name shows nothing", async () => {
+  const { desk } = deskWith(asked, openRequests, "\u200b\u3164\u2800");
+
+  expect(await Effect.runPromise(openedConsent(desk, "?x=1"))).toMatchObject({
+    clientName: asked.clientId,
+  });
 });
 
 it("refuses a request without PKCE before starting a consent", async () => {

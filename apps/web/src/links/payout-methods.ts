@@ -168,9 +168,20 @@ export const payoutMethods: ReadonlyArray<PayoutMethod> =
 export const payoutMethodOf = (destination: PayoutDestination) =>
   methodsByKind[destination._tag];
 
+const localDigits = (dialCode: string, digits: number, typed: string) => {
+  const all = digitsOf(typed);
+  const dialed = digitsOf(dialCode);
+
+  return all.length > digits && all.startsWith(dialed)
+    ? all.slice(dialed.length)
+    : all;
+};
+
 export const typedAccount = (entry: AccountEntry, typed: string) =>
   Match.value(entry).pipe(
-    Match.tag("Mobile", ({ digits }) => digitsOf(typed).slice(0, digits)),
+    Match.tag("Mobile", ({ dialCode, digits }) =>
+      localDigits(dialCode, digits, typed),
+    ),
     Match.tag("Text", () => typed),
     Match.exhaustive,
   );

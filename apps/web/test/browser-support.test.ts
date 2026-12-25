@@ -8,6 +8,9 @@ const iPhone = (osVersion: string) =>
 const iPadDesktopMode = (safariVersion: string) =>
   `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${safariVersion} Safari/605.1.15`;
 
+const iPadChromeDesktopMode =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Version/11.1.1 Safari/605.1.15";
+
 const tikTokOnAndroid =
   "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36 trill_330000 AppName/trill";
 
@@ -21,6 +24,7 @@ it.each([
     "OutdatedIos",
   ],
   ["an iPad in desktop mode on 18.4", iPadDesktopMode("18.4"), 5, "Supported"],
+  ["Chrome in desktop mode on an iPad", iPadChromeDesktopMode, 5, "Supported"],
   ["a Mac with Safari 18.3", iPadDesktopMode("18.3"), 0, "Supported"],
   ["TikTok on Android", tikTokOnAndroid, 5, "EmbeddedBrowser"],
 ])("%s is classified %s", (_device, userAgent, touchPoints, expected) => {

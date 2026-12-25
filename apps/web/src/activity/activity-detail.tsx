@@ -57,13 +57,11 @@ export function ActivityDetail({
       }}
     >
       <ModalContent testId="activity-detail">
-        {open ? (
-          <EntryDetail
-            entry={entry}
-            paidRequest={paidRequest}
-            onClose={onClose}
-          />
-        ) : null}
+        <EntryDetail
+          entry={entry}
+          paidRequest={paidRequest}
+          onClose={onClose}
+        />
       </ModalContent>
     </Modal>
   );

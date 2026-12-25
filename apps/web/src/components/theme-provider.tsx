@@ -17,6 +17,24 @@ const ThemeProviderContext = createContext<ThemeProviderState>({
   setTheme: () => {},
 });
 
+const storedTheme = (): Theme => {
+  try {
+    const stored = localStorage.getItem(storageKey);
+
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch {
+    return "system";
+  }
+};
+
+const storeTheme = (theme: Theme) => {
+  try {
+    localStorage.setItem(storageKey, theme);
+  } catch {
+    return;
+  }
+};
+
 function applyTheme(theme: Theme) {
   const root = document.documentElement;
 
@@ -38,13 +56,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem(storageKey);
-
-    setThemeState(
-      stored === "light" || stored === "dark" || stored === "system"
-        ? stored
-        : "system",
-    );
+    setThemeState(storedTheme());
     setMounted(true);
   }, []);
 
@@ -65,7 +77,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, mounted]);
 
   const setTheme = (next: Theme) => {
-    localStorage.setItem(storageKey, next);
+    storeTheme(next);
     setThemeState(next);
   };
 

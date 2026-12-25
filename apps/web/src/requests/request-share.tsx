@@ -23,6 +23,7 @@ import { amountLabel } from "@/send/money";
 import { m } from "@/paraglide/messages";
 
 interface SharedRequest {
+  readonly open: boolean;
   readonly request: PaymentRequestOpen;
   readonly delivery: Delivery;
   readonly delivering: boolean;
@@ -32,7 +33,9 @@ export function useRequestShare() {
   const [shared, setShared] = useState(Option.none<SharedRequest>());
 
   const open = (request: PaymentRequestOpen) =>
-    setShared(Option.some({ request, delivery: "none", delivering: false }));
+    setShared(
+      Option.some({ open: true, request, delivery: "none", delivering: false }),
+    );
 
   const deliver = (send: (link: ShareableLink) => Promise<ShareResult>) => {
     if (Option.isNone(shared)) return;
@@ -49,7 +52,7 @@ export function useRequestShare() {
         Option.map((current) =>
           current.request === request
             ? {
-                request,
+                ...current,
                 delivery: nextDelivery(current.delivery, result),
                 delivering: false,
               }
@@ -64,7 +67,8 @@ export function useRequestShare() {
     open,
     share: () => deliver(sharePaymentRequest),
     copy: () => deliver(copyPaymentRequestLink),
-    close: () => setShared(Option.none()),
+    close: () =>
+      setShared(Option.map((current) => ({ ...current, open: false }))),
   };
 }
 
@@ -77,7 +81,7 @@ export function RequestShareModal({
 
   return (
     <Modal
-      open={Option.isSome(shared)}
+      open={Option.exists(shared, ({ open }) => open)}
       onOpenChange={(next) => {
         if (!next) close();
       }}

@@ -353,6 +353,12 @@
   }
 }
 
+@keyframes welcome-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @utility welcome-delay-1 {
   --welcome-delay: 0.08s;
 }
@@ -399,8 +405,7 @@
   animation: welcome-word-out 0.35s var(--ease-out-quint) both;
 
   @media (prefers-reduced-motion: reduce) {
-    animation: welcome-word-out 0.2s ease both;
-    transform: none;
+    animation: welcome-fade-out 0.2s ease both;
   }
 }
 
