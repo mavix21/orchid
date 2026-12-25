@@ -4,10 +4,19 @@ import type {
   WalletUnavailable,
 } from "@workspace/wallet";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
-import type { DeviceFailure } from "@/send/use-wallet-task";
-import { LinkScreen, thenStillInLink } from "@/links/outcomes";
+import { DeviceFailure } from "@/send/use-wallet-task";
 import {
+  LinkScreen,
+  deviceFailed,
+  interruptedBy,
+  stillUnknown,
+  thenStillInLink,
+} from "@/links/outcomes";
+import {
+  isUnavailable,
   retryable,
   unavailableMessage,
   whenUnavailable,
@@ -46,6 +55,16 @@ const unavailable = (failure: WalletUnavailable) =>
     thenStillInLink(unavailableMessage(failure)),
     retryable(failure) ? "again" : "done",
   );
+
+const approvalProblems = {
+  DraftRejected: () => m.claim_request_changed(),
+  PasskeyCancelled: () => m.claim_passkey_cancelled(),
+  PasskeyFailed: () => m.claim_passkey_failed(),
+  WrongCredential: () => m.claim_wrong_credential(),
+  AssertionRejected: () => m.claim_assertion_rejected(),
+  PrfOutputMissing: () => m.claim_prf_missing(),
+  CorruptDeviceWallet: () => m.corrupt_device_wallet(),
+};
 
 export const receiveScreen = (
   outcome: ReceiveConclusion,
@@ -94,25 +113,64 @@ export const receiveScreen = (
     Unchanged: () => notReceived(thenStillInLink(m.link_try_again())),
     TrustlineNotEmpty: () => notReceived(thenStillInLink(m.link_try_again())),
     DraftRejected: () =>
-      notReceived(thenStillInLink(m.claim_request_changed())),
+      notReceived(thenStillInLink(approvalProblems.DraftRejected())),
     NoWallet: () => notReceived(thenStillInLink(m.session_no_wallet())),
     UnsupportedDevice: () =>
       notReceived(thenStillInLink(m.device_cannot_store_key()), "done"),
     PasskeyCancelled: () =>
-      notReceived(thenStillInLink(m.claim_passkey_cancelled())),
-    PasskeyFailed: () => notReceived(thenStillInLink(m.claim_passkey_failed())),
+      notReceived(thenStillInLink(approvalProblems.PasskeyCancelled())),
+    PasskeyFailed: () =>
+      notReceived(thenStillInLink(approvalProblems.PasskeyFailed())),
     WrongCredential: () =>
-      notReceived(thenStillInLink(m.claim_wrong_credential())),
+      notReceived(thenStillInLink(approvalProblems.WrongCredential())),
     AssertionRejected: () =>
-      notReceived(thenStillInLink(m.claim_assertion_rejected())),
+      notReceived(thenStillInLink(approvalProblems.AssertionRejected())),
     PrfOutputMissing: () =>
-      notReceived(thenStillInLink(m.claim_prf_missing()), "done"),
+      notReceived(thenStillInLink(approvalProblems.PrfOutputMissing()), "done"),
     CorruptDeviceWallet: () =>
-      notReceived(thenStillInLink(m.corrupt_device_wallet()), "done"),
+      notReceived(
+        thenStillInLink(approvalProblems.CorruptDeviceWallet()),
+        "done",
+      ),
     DeviceFailure: () =>
       notReceived(thenStillInLink(m.link_device_failed()), "check"),
     ...whenUnavailable(unavailable),
   });
+
+const receiveUnknown = (reason: string) =>
+  stillUnknown(reason, m.receive_recheck());
+
+export const interruptedReceiveScreen = (outcome: ReceiveConclusion) =>
+  Match.value(outcome).pipe(
+    Match.tags(approvalProblems),
+    Match.option,
+    Option.map(receiveUnknown),
+  );
+
+export const confirmedReceiveScreen = (
+  outcome: ReceiveConclusion,
+  received: string,
+): LinkScreen<ReceiveAction> =>
+  Match.value(outcome).pipe(
+    Match.tags({
+      DeviceFailure: () => deviceFailed(m.receive_recheck()),
+      NoWallet: () => receiveUnknown(m.receive_account_missing()),
+      UnsupportedDevice: () => receiveUnknown(m.device_cannot_store_key()),
+      ...whenUnavailable((failure) =>
+        interruptedBy(failure, m.receive_recheck()),
+      ),
+    }),
+    Match.orElse((answer) => receiveScreen(answer, received)),
+  );
+
+export const awaitsResult = (outcome: { readonly _tag: string }) =>
+  Predicate.isTagged(outcome, "AssetPending") ||
+  Predicate.isTagged(outcome, "ExternalLinkPending") ||
+  Predicate.isTagged(outcome, "PaymentLinkChecking") ||
+  Predicate.isTagged(outcome, "NoWallet") ||
+  Predicate.isTagged(outcome, "UnsupportedDevice") ||
+  outcome instanceof DeviceFailure ||
+  isUnavailable(outcome);
 
 export const receiveRefusal = (outcome: ReceiveConclusion) => {
   const screen = receiveScreen(outcome, "");

@@ -33,10 +33,14 @@ export const walletClientOf = (effects: WalletEffects): WalletClient => {
       Effect.runPromise(effects.reviewLinkReceive(code)),
     confirmLinkReceive: (shown, code) =>
       Effect.runPromise(effects.confirmLinkReceive(shown, code)),
+    resumeLinkReceive: (shown) =>
+      Effect.runPromise(effects.resumeLinkReceive(shown)),
     reviewExternalLinkClaim: (code, intent) =>
       Effect.runPromise(effects.reviewExternalLinkClaim(code, intent)),
     confirmExternalLinkClaim: (shown, code) =>
       Effect.runPromise(effects.confirmExternalLinkClaim(shown, code)),
+    resumeExternalLinkClaim: (shown) =>
+      Effect.runPromise(effects.resumeExternalLinkClaim(shown)),
     quotePayout: (code, currency) =>
       Effect.runPromise(effects.quotePayout(code, currency)),
     reviewPayout: (code, destination, quoted) =>

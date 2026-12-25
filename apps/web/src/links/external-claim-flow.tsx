@@ -17,9 +17,11 @@ import {
   type ExternalLinkReview,
   type LinkCode,
   type PaymentLinkOpen,
+  type ReviewExternalLinkOutcome,
   forbidsMemo,
 } from "@workspace/wallet";
 import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -50,6 +52,7 @@ import {
   confirmExternalResult,
   reviewExternalResult,
 } from "./external-claim-outcomes";
+import { awaitsResult } from "./receive-outcomes";
 
 import { m } from "@/paraglide/messages";
 
@@ -67,6 +70,7 @@ type ExternalStep = Data.TaggedEnum<{
   Concluded: {
     readonly outcome: string;
     readonly screen: LinkScreen<ExternalClaimAction>;
+    readonly recheck: Option.Option<() => void>;
   };
 }>;
 
@@ -111,7 +115,10 @@ export function ExternalClaimFlow({
     else memoRef.current?.focus();
   }, [step]);
 
-  const applyResult = (result: ExternalClaimResult) =>
+  const applyResult = (
+    result: ExternalClaimResult,
+    recheck: Option.Option<() => void> = Option.none(),
+  ) =>
     setStep(
       Match.valueTags(result, {
         Field: ({ problem }) =>
@@ -125,7 +132,7 @@ export function ExternalClaimFlow({
             lookupError: Option.some(message),
           }),
         Concluded: ({ outcome, screen }) =>
-          ExternalStep.Concluded({ outcome, screen }),
+          ExternalStep.Concluded({ outcome, screen, recheck }),
       }),
     );
 
@@ -154,14 +161,18 @@ export function ExternalClaimFlow({
     });
   };
 
-  const confirm = (shown: ExternalLinkReview) => {
+  const conclude = (
+    shown: ExternalLinkReview,
+    confirming: Effect.Effect<ReviewExternalLinkOutcome>,
+    notice: string,
+  ) => {
     setStep(ExternalStep.Confirming({ review: shown }));
-    task.run(walletEffects.confirmExternalLinkClaim(shown, code), (answer) => {
+    task.run(confirming, (answer) => {
       if (Predicate.isTagged(answer, "ExternalLinkReview")) {
         setStep(
           ExternalStep.Reviewing({
             review: answer,
-            notice: Option.some(m.external_redrafted()),
+            notice: Option.some(notice),
           }),
         );
 
@@ -170,9 +181,26 @@ export function ExternalClaimFlow({
 
       applyResult(
         confirmExternalResult(answer, open.asset, sent, shown.destination),
+        awaitsResult(answer) || Predicate.isTagged(answer, "DraftRejected")
+          ? Option.some(() => resume(shown))
+          : Option.none(),
       );
     });
   };
+
+  const confirm = (shown: ExternalLinkReview) =>
+    conclude(
+      shown,
+      walletEffects.confirmExternalLinkClaim(shown, code),
+      m.external_redrafted(),
+    );
+
+  const resume = (shown: ExternalLinkReview) =>
+    conclude(
+      shown,
+      walletEffects.resumeExternalLinkClaim(shown),
+      m.external_not_moved(),
+    );
 
   return Match.valueTags(step, {
     Form: ({ problem, lookupError }) => {
@@ -387,7 +415,7 @@ export function ExternalClaimFlow({
         <LinkWorking label={m.common_sending()} />
       </Screen>
     ),
-    Concluded: ({ outcome, screen }) =>
+    Concluded: ({ outcome, screen, recheck }) =>
       outcome === "ExternalLinkSettled" ? (
         <Screen>
           <main
@@ -410,7 +438,7 @@ export function ExternalClaimFlow({
           <ClaimResult
             outcome={outcome}
             screen={screen}
-            onRecheck={onRecheck}
+            onRecheck={Option.getOrElse(recheck, () => onRecheck)}
           />
         </Screen>
       ),

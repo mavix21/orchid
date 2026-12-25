@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
   type Approval,
@@ -27,7 +26,7 @@ import {
   type AssetAuthorized,
   AssetOrders,
   type StoredAssetOrder,
-  StoredOrderJson,
+  type StoredOrder,
   toStoredExternalOrder,
 } from "./AssetOrders.server";
 import {
@@ -40,6 +39,7 @@ import type { ReconciledStep } from "./asset-order-records.server";
 import { StoreFailure } from "./Directory.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { type FundedLink, Transfers } from "./Transfers.server";
+import { orSignedMeanwhile, sameStoredOrder } from "./overtaken-order.server";
 import { live } from "./wallet-reads.server";
 
 type OrderReceipt =
@@ -72,12 +72,17 @@ interface LinkReceiveShared {
   ) => Effect.Effect<ReconciledStep, StoreFailure | ChainUnreachable>;
 }
 
+const isExternalReceipt = (
+  step: ExternalLinkStep | ReconciledStep,
+): step is OrderReceipt =>
+  Predicate.isTagged(step, "ExternalLinkPending") ||
+  Predicate.isTagged(step, "ExternalLinkSettled") ||
+  Predicate.isTagged(step, "ExternalLinkFailed");
+
 const externalStep = (
   receipt: ReconciledStep,
 ): Effect.Effect<OrderReceipt, StoreFailure> =>
-  Predicate.isTagged(receipt, "ExternalLinkPending") ||
-  Predicate.isTagged(receipt, "ExternalLinkSettled") ||
-  Predicate.isTagged(receipt, "ExternalLinkFailed")
+  isExternalReceipt(receipt)
     ? Effect.succeed(receipt)
     : Effect.fail(
         new StoreFailure({
@@ -94,10 +99,10 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
     const reconcileExternal = (stored: AssetAuthorized) =>
       shared.settled(stored).pipe(Effect.flatMap(externalStep));
 
-    return Effect.fn("Wallet.claimPaymentLink")(function* (
+    const attempted = Effect.fn("Wallet.attemptedClaim")(function* (
       order: ExternalLinkOrder,
       approval: Option.Option<Approval>,
-      payout: Option.Option<PayoutTerms> = Option.none(),
+      storedOrder: StoredOrder,
     ): Effect.fn.Return<ExternalLinkStep, StoreFailure | ChainUnreachable> {
       if (!chain.validAddress(order.link))
         return new InvalidAddress({ address: order.link });
@@ -105,14 +110,10 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
       if (!chain.validAddress(order.destination))
         return new InvalidAddress({ address: order.destination });
 
-      const storedOrder = toStoredExternalOrder(order, payout);
       const existing = yield* orders.find(order.id);
 
       if (Option.isSome(existing)) {
-        if (
-          Schema.encodeSync(StoredOrderJson)(existing.value.order) !==
-          Schema.encodeSync(StoredOrderJson)(storedOrder)
-        )
+        if (!sameStoredOrder(existing.value.order, storedOrder))
           return yield* new StoreFailure({
             cause: new Error(
               "Asset order id cannot identify a different order",
@@ -259,5 +260,24 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
             new ExternalLinkDraft({ request: next.request, memoRequired }),
           ),
       });
+    });
+
+    return Effect.fn("Wallet.claimPaymentLink")(function* (
+      order: ExternalLinkOrder,
+      approval: Option.Option<Approval>,
+      payout: Option.Option<PayoutTerms> = Option.none(),
+    ): Effect.fn.Return<ExternalLinkStep, StoreFailure | ChainUnreachable> {
+      const storedOrder = toStoredExternalOrder(order, payout);
+
+      return yield* orSignedMeanwhile(
+        orders,
+        storedOrder,
+        yield* attempted(order, approval, storedOrder),
+        {
+          is: isExternalReceipt,
+          authorized: reconcileExternal,
+          concluded: externalStep,
+        },
+      );
     });
   });

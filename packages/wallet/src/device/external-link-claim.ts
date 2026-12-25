@@ -206,5 +206,8 @@ export function deviceExternalLinkClaim<
     return yield* turns.release(presented.order, approval);
   });
 
-  return { review, confirm };
+  const resume = (shown: ExternalLinkReview) =>
+    turns.review(shown.order, presenter(shown.order, shown));
+
+  return { review, confirm, resume };
 }

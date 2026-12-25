@@ -58,7 +58,7 @@ export const walletProblem = (
     ...whenUnavailable(unavailableMessage),
   });
 
-const isUnavailable = Schema.is(WalletUnavailable);
+export const isUnavailable = Schema.is(WalletUnavailable);
 
 export const retryable = (outcome: { readonly _tag: string }) =>
   !isUnavailable(outcome) || unavailableNotice(outcome).actionable;

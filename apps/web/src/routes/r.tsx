@@ -12,6 +12,7 @@ import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
   type AssetStep,
+  type ConfirmLinkReceiveOutcome,
   DraftRejected,
   type LinkReceiveReview,
   type PaymentLinkOpen,
@@ -40,6 +41,9 @@ import type { LinkScreen } from "@/links/outcomes";
 import {
   type ReceiveAction,
   type ReceiveConclusion,
+  awaitsResult,
+  confirmedReceiveScreen,
+  interruptedReceiveScreen,
   receiveScreen,
 } from "@/links/receive-outcomes";
 import { m } from "@/paraglide/messages";
@@ -96,17 +100,22 @@ type ReceiveStep = Data.TaggedEnum<{
   PayingOut: { readonly open: PaymentLinkOpen };
   Enrolling: { readonly open: PaymentLinkOpen };
   Preparing: { readonly open: PaymentLinkOpen };
-  SessionNeeded: { readonly open: PaymentLinkOpen };
+  SessionNeeded: {
+    readonly open: PaymentLinkOpen;
+    readonly confirmed: Option.Option<LinkReceiveReview>;
+  };
   Reviewing: {
     readonly open: PaymentLinkOpen;
     readonly review: LinkReceiveReview;
     readonly problem: Option.Option<string>;
+    readonly interrupted: boolean;
   };
   Confirming: { readonly review: LinkReceiveReview };
   Concluded: {
     readonly outcome: string;
     readonly screen: LinkScreen<ReceiveAction>;
     readonly received: string;
+    readonly recheck: Option.Option<() => void>;
   };
 }>;
 
@@ -131,6 +140,7 @@ const concluded = (outcome: ReceiveConclusion, received: string) =>
     outcome: outcome._tag,
     screen: receiveScreen(outcome, received),
     received,
+    recheck: Option.none(),
   });
 
 const retriesReview = (answer: ReceiveConclusion) =>
@@ -205,9 +215,10 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
               open,
               review: answer,
               problem: Option.none(),
+              interrupted: false,
             })
           : Predicate.isTagged(answer, "SessionRequired")
-            ? ReceiveStep.SessionNeeded({ open })
+            ? ReceiveStep.SessionNeeded({ open, confirmed: Option.none() })
             : concluded(answer, received),
       ),
     );
@@ -247,30 +258,77 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
     );
   };
 
-  const confirm = (open: PaymentLinkOpen, shown: LinkReceiveReview) => {
+  const conclude = (
+    open: PaymentLinkOpen,
+    shown: LinkReceiveReview,
+    attempt: {
+      readonly confirming: Effect.Effect<ConfirmLinkReceiveOutcome>;
+      readonly reviewAgain: string;
+      readonly interrupted: boolean;
+    },
+  ) => {
     const received = amountLabel(shown.amount, shown.asset);
+    const { interrupted } = attempt;
+
+    const finished = (answer: ReceiveConclusion) => {
+      const unresolved = interrupted
+        ? interruptedReceiveScreen(answer)
+        : Option.none();
+
+      return ReceiveStep.Concluded({
+        outcome: answer._tag,
+        screen: Option.getOrElse(unresolved, () =>
+          confirmedReceiveScreen(answer, received),
+        ),
+        received,
+        recheck:
+          Option.isSome(unresolved) || awaitsResult(answer)
+            ? Option.some(() => resume(open, shown))
+            : Option.none(),
+      });
+    };
 
     setStep(ReceiveStep.Confirming({ review: shown }));
-    task.run(walletEffects.confirmLinkReceive(shown, code), (answer) =>
+    task.run(attempt.confirming, (answer) =>
       setStep(
         Predicate.isTagged(answer, "LinkReceiveReview")
           ? ReceiveStep.Reviewing({
               open,
               review: answer,
-              problem: Option.none(),
+              problem: Option.some(attempt.reviewAgain),
+              interrupted,
             })
           : Predicate.isTagged(answer, "SessionRequired")
-            ? ReceiveStep.SessionNeeded({ open })
-            : retriesReview(answer)
+            ? ReceiveStep.SessionNeeded({ open, confirmed: Option.some(shown) })
+            : !interrupted && retriesReview(answer)
               ? ReceiveStep.Reviewing({
                   open,
                   review: shown,
                   problem: Option.some(receiveScreen(answer, received).message),
+                  interrupted,
                 })
-              : concluded(answer, received),
+              : finished(answer),
       ),
     );
   };
+
+  const confirm = (
+    open: PaymentLinkOpen,
+    shown: LinkReceiveReview,
+    interrupted: boolean,
+  ) =>
+    conclude(open, shown, {
+      confirming: walletEffects.confirmLinkReceive(shown, code),
+      reviewAgain: m.receive_redrafted(),
+      interrupted,
+    });
+
+  const resume = (open: PaymentLinkOpen, shown: LinkReceiveReview) =>
+    conclude(open, shown, {
+      confirming: walletEffects.resumeLinkReceive(shown),
+      reviewAgain: m.receive_not_moved(),
+      interrupted: true,
+    });
 
   const enrolled = (open: PaymentLinkOpen) => (outcome: WalletEnrolled) => {
     const received: AssetStep | undefined = outcome.received;
@@ -393,7 +451,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
         problem={Option.none()}
       />
     ),
-    SessionNeeded: ({ open }) => (
+    SessionNeeded: ({ open, confirmed }) => (
       <>
         <ReceiveReview
           sender={open.sender.username}
@@ -403,17 +461,22 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
         />
         <SessionConfirmation
           client={walletClient}
-          onConfirmed={() => review(open)}
+          onConfirmed={() =>
+            Option.match(confirmed, {
+              onNone: () => review(open),
+              onSome: (shown) => resume(open, shown),
+            })
+          }
         />
       </>
     ),
-    Reviewing: ({ open, review: shown, problem }) => (
+    Reviewing: ({ open, review: shown, problem, interrupted }) => (
       <ReceiveReview
         sender={shown.sender.username}
         amount={amountLabel(shown.amount, shown.asset)}
         testnet={shown.network === "testnet"}
         problem={problem}
-        onConfirm={() => confirm(open, shown)}
+        onConfirm={() => confirm(open, shown, interrupted)}
       />
     ),
     Confirming: ({ review: shown }) => (
@@ -429,7 +492,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
         <BloomActions />
       </Screen>
     ),
-    Concluded: ({ outcome, screen, received }) =>
+    Concluded: ({ outcome, screen, received, recheck }) =>
       outcome === "AssetSettled" ? (
         <Screen>
           <ClaimHeader />
@@ -458,7 +521,11 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
         </Screen>
       ) : (
         <Screen>
-          <ClaimResult outcome={outcome} screen={screen} onRecheck={read} />
+          <ClaimResult
+            outcome={outcome}
+            screen={screen}
+            onRecheck={Option.getOrElse(recheck, () => read)}
+          />
         </Screen>
       ),
   });

@@ -10,6 +10,7 @@ import {
   ExternalLinkDraft,
   ExternalLinkSettled,
   MemoNotAllowed,
+  Offline,
   nativeAsset,
   PaymentLinkOpen,
   PaymentMemo,
@@ -199,7 +200,7 @@ it.live.each(tamperedExternalDrafts)(
 );
 
 it.live(
-  "external link claim signs with the link key without any wallet on device and round-trips explicit MEMO_ID",
+  "external link claim signs with the link key without any wallet on device, round-trips explicit MEMO_ID and resumes its own order after a lost answer",
   () =>
     Effect.gen(function* () {
       let submitted = Option.none<Approval>();
@@ -215,15 +216,18 @@ it.live(
             }),
           ),
         claimPaymentLink: (order, approval) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
             if (Option.isSome(approval)) {
               submitted = approval;
 
+              return yield* new Offline();
+            }
+
+            if (Option.isSome(submitted))
               return new ExternalLinkSettled({
                 id: order.id,
                 settledAt: DateTime.makeUnsafe(Date.now()),
               });
-            }
 
             const at = nowSeconds();
 
@@ -254,12 +258,14 @@ it.live(
       expect(reviewed.memo).toEqual(idMemo);
       expect(reviewed.memoRequired).toBe(true);
 
-      const settled = yield* effects.confirmExternalLinkClaim(
-        reviewed,
-        linkCode,
-      );
+      expect(
+        yield* effects.confirmExternalLinkClaim(reviewed, linkCode),
+      ).toEqual(new Offline());
+
+      const settled = yield* effects.resumeExternalLinkClaim(reviewed);
 
       assertTagged(settled, "ExternalLinkSettled");
+      expect(settled.id).toBe(reviewed.order.id);
       expect(
         link.verify(
           signingPayload(reviewed.draft.request.envelope),

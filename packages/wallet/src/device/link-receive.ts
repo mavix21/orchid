@@ -229,5 +229,18 @@ export function deviceLinkReceive(
     );
   });
 
-  return { review, confirm };
+  const resume = Effect.fn("Device.resumeLinkReceive")(function* (
+    shown: LinkReceiveReview,
+  ): Effect.fn.Return<
+    ReviewLinkReceiveOutcome,
+    WalletUnavailable | KeyStoreUnavailable
+  > {
+    const stored = yield* store.readPublic();
+
+    return Option.isNone(stored)
+      ? new NoWallet()
+      : yield* claims.review(stored.value, shown.order, shown);
+  });
+
+  return { review, confirm, resume };
 }
