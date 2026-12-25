@@ -26,7 +26,7 @@
   "device_cannot_read_key": "Este navegador no puede leer tu llave de forma segura.",
   "unavailable_offline": "Sin conexión. Revisa tu internet e inténtalo de nuevo.",
   "unavailable_server": "No pudimos conectar con Orchid. Inténtalo de nuevo en unos minutos.",
-  "unavailable_ledger": "La red Stellar no responde. Inténtalo de nuevo en unos minutos.",
+  "unavailable_ledger": "La red no responde. Inténtalo de nuevo en unos minutos.",
   "unavailable_service": "Algo falló de nuestro lado. Ya quedó registrado para revisarlo.",
   "unavailable_session": "Confirma con tu passkey para seguir usando tu cuenta.",
   "unavailable_rate_limited": "Hiciste demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.",

@@ -26,7 +26,7 @@
   "device_cannot_read_key": "This browser can't read your key securely.",
   "unavailable_offline": "You're offline. Check your internet and try again.",
   "unavailable_server": "We couldn't reach Orchid. Try again in a few minutes.",
-  "unavailable_ledger": "The Stellar network isn't responding. Try again in a few minutes.",
+  "unavailable_ledger": "The network isn't responding. Try again in a few minutes.",
   "unavailable_service": "Something failed on our side. It's been logged for review.",
   "unavailable_session": "Confirm with your passkey to keep using your account.",
   "unavailable_rate_limited": "You made too many requests in a row. Wait a moment and try again.",

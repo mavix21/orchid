@@ -23,6 +23,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { Screen, ScreenActions } from "@/components/screen";
@@ -166,6 +167,8 @@ function ComingSoon() {
 type ActivationStep = Data.TaggedEnum<{
   Ready: { readonly problem: Option.Option<string> };
   Activating: {};
+  Waiting: { readonly notice: string };
+  Checking: { readonly notice: string };
 }>;
 
 const ActivationStep = Data.taggedEnum<ActivationStep>();
@@ -179,14 +182,23 @@ const activationProblem = (
 
   return Match.value(answer).pipe(
     Match.tag("PasskeyCancelled", () => Option.none()),
-    Match.tag("SavingsNotActivated", () =>
-      Option.some(m.savings_activation_waiting()),
-    ),
     Match.orElse(() => Option.some(m.savings_activation_failed())),
   );
 };
 
-function Activation() {
+const waitingNotice = (
+  answer: Exclude<SavingsActivationOutcome, SavingsActivated> | DeviceFailure,
+) =>
+  isUnavailable(answer)
+    ? unavailableMessage(answer)
+    : Match.valueTags(answer, {
+        SavingsNotActivated: () => m.savings_activation_waiting(),
+        NoWallet: () => m.session_no_wallet(),
+        UnsupportedDevice: () => m.device_cannot_store_key(),
+        DeviceFailure: () => m.link_device_failed(),
+      });
+
+function Activation({ onActivated }: { onActivated: () => void }) {
   const router = useRouter();
   const task = useWalletTask();
 
@@ -195,41 +207,77 @@ function Activation() {
   );
 
   const showActivated = async () => {
+    onActivated();
     await router.invalidate();
-    setStep(ActivationStep.Ready({ problem: Option.none() }));
   };
 
   const activate = () => {
     setStep(ActivationStep.Activating());
     task.run(savingsEffects.activate(), (answer) => {
-      if (!(answer instanceof SavingsActivated))
-        return setStep(
-          ActivationStep.Ready({ problem: activationProblem(answer) }),
-        );
+      if (answer instanceof SavingsActivated) return void showActivated();
 
-      void showActivated();
+      setStep(
+        Predicate.isTagged(answer, "SavingsActivationPending")
+          ? ActivationStep.Waiting({ notice: m.savings_activation_waiting() })
+          : ActivationStep.Ready({ problem: activationProblem(answer) }),
+      );
     });
   };
 
-  const activating = ActivationStep.$is("Activating")(step);
+  const checkAgain = (notice: string) => {
+    setStep(ActivationStep.Checking({ notice }));
+    task.run(savingsEffects.activation(), (answer) => {
+      if (answer instanceof SavingsActivated) return void showActivated();
 
-  return (
+      setStep(
+        ActivationStep.Waiting({
+          notice: waitingNotice(answer),
+        }),
+      );
+    });
+  };
+
+  const waiting = (notice: string, checking: boolean) => (
     <>
-      {ActivationStep.$is("Ready")(step) && Option.isSome(step.problem) ? (
-        <p role="alert" className="text-body text-pretty text-destructive">
-          {step.problem.value}
-        </p>
-      ) : null}
+      <p role="status" className="text-body text-pretty">
+        {notice}
+      </p>
       <Button
         className="w-full"
-        data-testid="activate-savings"
-        disabled={activating}
-        onClick={activate}
+        data-testid="check-savings"
+        disabled={checking}
+        onClick={() => checkAgain(notice)}
       >
-        {activating ? m.savings_activating() : m.savings_activate()}
+        {m.receive_check_again()}
       </Button>
     </>
   );
+
+  return ActivationStep.$match(step, {
+    Ready: ({ problem }) => (
+      <>
+        {Option.isSome(problem) ? (
+          <p role="alert" className="text-body text-pretty text-destructive">
+            {problem.value}
+          </p>
+        ) : null}
+        <Button
+          className="w-full"
+          data-testid="activate-savings"
+          onClick={activate}
+        >
+          {m.savings_activate()}
+        </Button>
+      </>
+    ),
+    Activating: () => (
+      <Button className="w-full" data-testid="activate-savings" disabled>
+        {m.savings_activating()}
+      </Button>
+    ),
+    Waiting: ({ notice }) => waiting(notice, false),
+    Checking: ({ notice }) => waiting(notice, true),
+  });
 }
 
 function Activated() {
@@ -337,22 +385,36 @@ const unchecked = (failure: WalletUnavailable) => {
   );
 };
 
-const activationView = (outcome: SavingsActivationOutcome) =>
+const activationView = (
+  outcome: SavingsActivationOutcome,
+  activatedHere: boolean,
+  onActivated: () => void,
+) =>
   isUnavailable(outcome)
     ? unchecked(outcome)
     : Match.valueTags(outcome, {
-        SavingsNotActivated: () => <NotActivated action={<Activation />} />,
+        SavingsNotActivated: () =>
+          activatedHere ? (
+            <Activated />
+          ) : (
+            <NotActivated action={<Activation onActivated={onActivated} />} />
+          ),
         SavingsActivated: () => <Activated />,
         NoWallet: routeUnavailable,
         UnsupportedDevice: routeUnavailable,
       });
 
-const savingsView = ({ availability, activation }: SavingsRead) =>
+const savingsView = (
+  { availability, activation }: SavingsRead,
+  activatedHere: boolean,
+  onActivated: () => void,
+) =>
   Match.valueTags(availability, {
     YieldRouteVerified: () =>
       Option.match(activation, {
         onNone: () => <NotActivated action={<ComingSoon />} />,
-        onSome: activationView,
+        onSome: (outcome) =>
+          activationView(outcome, activatedHere, onActivated),
       }),
     YieldRouteMismatched: routeUnavailable,
     YieldRouteIncomplete: routeUnavailable,
@@ -375,6 +437,7 @@ const savingsState = ({ availability, activation }: SavingsRead) =>
 
 function SavingsScreen() {
   const read = Route.useLoaderData();
+  const [activatedHere, setActivatedHere] = useState(false);
 
   return (
     <SavingsFrame>
@@ -383,7 +446,7 @@ function SavingsScreen() {
         data-state={savingsState(read)}
         className="flex flex-1 flex-col"
       >
-        {savingsView(read)}
+        {savingsView(read, activatedHere, () => setActivatedHere(true))}
       </div>
     </SavingsFrame>
   );

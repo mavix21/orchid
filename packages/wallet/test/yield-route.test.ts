@@ -116,6 +116,7 @@ const standardQuotes =
 interface Services {
   readonly passphrase: string;
   readonly missingContracts: number;
+  readonly stellarReadable: boolean;
   readonly stellar: ReadonlyMap<string, string>;
   readonly base: ReadonlyMap<string, string>;
   readonly baseStatus: number;
@@ -127,6 +128,7 @@ interface Services {
 const healthy: Services = {
   passphrase: Networks.TESTNET,
   missingContracts: 0,
+  stellarReadable: true,
   stellar: stellarViews,
   base: baseViews,
   baseStatus: 200,
@@ -188,6 +190,8 @@ const viewOf = (transaction: string) => {
 };
 
 const stellarReply = (services: Services, request: string) => {
+  if (!services.stellarReadable) return "<html></html>";
+
   const call = Schema.decodeSync(StellarCall)(request);
 
   if (call.method === "getNetwork")
@@ -472,6 +476,11 @@ it.effect.each([
       quotes: '[{"finalityThreshold":1000,"minimumFee":1.3}]',
     },
     expected: new YieldRouteIncomplete({ check: "route_quote" }),
+  },
+  {
+    name: "the Stellar endpoint answers something unreadable",
+    services: { ...healthy, stellarReadable: false },
+    expected: new YieldRouteUnreachable(),
   },
   {
     name: "the Base endpoint refuses the read",

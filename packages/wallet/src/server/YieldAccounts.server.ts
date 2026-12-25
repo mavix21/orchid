@@ -225,17 +225,17 @@ export class YieldAccounts extends Context.Service<
             transaction: submitted.value,
           });
 
-          const receipt = yield* ledger
-            .settled(submitted.value)
-            .pipe(Effect.catchTag("CallReverted", ledgerFault));
+          const reverted = yield* ledger.reverted(submitted.value);
 
-          const after = yield* standing(stellarExit, account);
+          const after = yield* standing(stellarExit, account).pipe(
+            Effect.orElseSucceed(() => new SavingsNotActivated()),
+          );
 
           if (!(after instanceof SavingsNotActivated)) return after;
 
-          return receipt === null
-            ? new SavingsActivationPending({ account })
-            : new SavingsActivationRefused();
+          return reverted
+            ? new SavingsActivationRefused()
+            : new SavingsActivationPending({ account });
         });
 
         const activation = Effect.fn("YieldAccounts.activation")(function* (
