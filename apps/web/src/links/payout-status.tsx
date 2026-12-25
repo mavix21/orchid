@@ -51,7 +51,7 @@ export function PayoutLogo({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center bg-primary-foreground ring-1 ring-foreground/10",
+        "flex shrink-0 items-center justify-center bg-white ring-1 ring-foreground/10",
         size === "chip" && "h-6 rounded-full px-2",
         size === "tile" && "h-11 w-16 rounded-lg px-2",
       )}

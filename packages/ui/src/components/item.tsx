@@ -86,7 +86,7 @@ const itemMediaVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        icon: "size-11 rounded-full bg-accent text-icon-accent group-data-[size=sm]/item:size-10 [&_svg:not([class*='size-'])]:size-6 group-data-[size=sm]/item:[&_svg:not([class*='size-'])]:size-5",
+        icon: "size-11 rounded-full bg-secondary text-icon-muted transition-colors duration-100 group-hover/item:bg-pressed group-data-[size=sm]/item:size-10 [&_svg:not([class*='size-'])]:size-6 group-data-[size=sm]/item:[&_svg:not([class*='size-'])]:size-5",
         muted:
           "size-11 rounded-full bg-secondary text-foreground group-data-[size=sm]/item:size-10 [&_svg:not([class*='size-'])]:size-6",
         image:

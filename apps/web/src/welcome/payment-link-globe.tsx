@@ -211,7 +211,7 @@ export function PaymentLinkGlobe({
                 : "-translate-y-1 opacity-0",
             )}
           >
-            <span className="flex h-6 shrink-0 items-center rounded-full bg-primary-foreground px-2">
+            <span className="flex h-6 shrink-0 items-center rounded-full bg-white px-2">
               <img src={shown.logo} alt="" className="h-3.5 w-auto shrink-0" />
             </span>
             <span className="text-label-sm whitespace-nowrap">

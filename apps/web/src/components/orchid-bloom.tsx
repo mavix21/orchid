@@ -106,7 +106,7 @@ export function OrchidBloom({
           d="M100 104C88 104 84 118 91 130C94 135 91 143 84 150C93 150 98 145 100 138C102 145 107 150 116 150C109 143 106 135 109 130C116 118 112 104 100 104Z"
         />
         <path
-          className="fill-primary-foreground opacity-90"
+          className="fill-(--flower-shine) opacity-90"
           d="M100 84C96 84 94 89 95 95C96 100 98 102 100 102C102 102 104 100 105 95C106 89 104 84 100 84Z"
         />
       </g>

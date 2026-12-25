@@ -152,7 +152,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
         aria-hidden={open}
         tabIndex={open ? -1 : undefined}
         data-testid="willow-launcher"
-        className="willow-launcher size-14 rounded-full bg-accent shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="willow-launcher size-14 rounded-full border bg-secondary shadow-overlay outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onPointerDown={() => {
           void loadChat();
           void loadAbout();

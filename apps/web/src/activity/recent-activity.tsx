@@ -28,7 +28,7 @@ export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
         </h2>
         <Link
           to="/activity"
-          className="rounded-xs text-label text-accent-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="rounded-xs text-label text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {m.activity_view_all()}
         </Link>
