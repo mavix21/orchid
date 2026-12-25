@@ -4,15 +4,12 @@
 @import "./tokens.css";
 
 @custom-variant dark (&:is(.dark *));
-@source "../../../apps/**/*.{ts,tsx}";
-@source "../../../components/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -27,7 +24,6 @@
   --color-primary-disabled: var(--primary-disabled);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
@@ -51,8 +47,6 @@
   --color-canvas: var(--canvas);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -71,8 +65,6 @@
 }
 
 @theme {
-  --spacing: 0.25rem;
-
   --font-sans: "Geist Variable", sans-serif;
   --font-display: "Bricolage Grotesque Variable", sans-serif;
   --font-heading: var(--font-display);
@@ -201,12 +193,6 @@
   }
 }
 
-@keyframes orchid-settle-in {
-  from {
-    opacity: 0;
-  }
-}
-
 @utility orchid-fall {
   animation: orchid-fall 0.75s var(--ease-in-quad) both;
 
@@ -261,7 +247,7 @@
 }
 
 @utility orchid-settle-in {
-  animation: orchid-settle-in 0.4s var(--ease-out-quad) 0.2s both;
+  animation: welcome-fade 0.4s var(--ease-out-quad) 0.2s both;
 }
 
 @utility orchid-sepal {
@@ -628,12 +614,6 @@
   }
 }
 
-@keyframes willow-appear {
-  from {
-    opacity: 0;
-  }
-}
-
 @keyframes willow-reappear {
   from {
     opacity: 0;
@@ -665,7 +645,7 @@
 
     .willow-dock[data-state="open"] & {
       transition: none;
-      animation: willow-appear 200ms ease both;
+      animation: welcome-fade 200ms ease both;
     }
   }
 }

@@ -23,8 +23,7 @@
     "test:lint": "node --experimental-strip-types --test tools/oxlint/test-rules.test.ts"
   },
   "dependencies": {
-    "@neon/config": "^1.14.2",
-    "@neon/env": "^2.1.5"
+    "@neon/config": "^1.14.2"
   },
   "devDependencies": {
     "@effect/tsgo": "0.73.2",

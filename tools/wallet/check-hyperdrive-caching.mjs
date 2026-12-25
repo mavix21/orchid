@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const configPath = resolve(
-  process.argv[2] ??
-    new URL("../../apps/web/wrangler.jsonc", import.meta.url).pathname,
+const configPath = fileURLToPath(
+  new URL("../../apps/web/wrangler.jsonc", import.meta.url),
 );
 
 const { default: config } = await import(configPath);

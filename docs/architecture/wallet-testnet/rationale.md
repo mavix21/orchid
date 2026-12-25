@@ -23,7 +23,7 @@ The ledger is the truth for balances and for whether a payment happened. Postgre
 
 **Rejected:** a device outbox, where the phone builds and submits and the server only co-signs, because transaction rules would live twice. Contract accounts as the base, because a contract call cannot carry a memo. A staged `prepare`/`submit`/`status` API, because the caller would own the order of three calls for one operation.
 
-**Package boundary.** `exports` has two entries, `"."` and `"./server"`, and every server file is named `*.server.ts`. The root build runs production builds that must reject a server, relative and private import from client code, and one client transport build that must pass. Add no `paths` alias for this package.
+**Package boundary.** `exports` has two entries for the app, `"."` and `"./server"`, plus `"./testnet"`, `"./migrate"` and `"./test-database"` for scripts and tests, and every server file is named `*.server.ts`. The root build runs production builds that must reject a server, relative and private import from client code, and one client transport build that must pass. Add no `paths` alias for this package.
 
 ## Tradeoffs accepted
 

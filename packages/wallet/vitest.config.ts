@@ -6,6 +6,5 @@ export default defineConfig({
 
     fileParallelism: false,
     isolate: false,
-    sequence: { concurrent: false },
   },
 });
