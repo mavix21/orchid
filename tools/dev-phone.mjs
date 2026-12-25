@@ -26,7 +26,6 @@ const devTarget = `http://localhost:${devPort}`;
 const pidFile = join(tmpdir(), "orchid-dev-phone.pid");
 const readyTimeoutMs = 120_000;
 const shutDownGraceMs = 10_000;
-const setupHint = 'One-time setup: see "Test from your phone" in README.md.';
 
 const fail = (message) => {
   process.stderr.write(`dev:phone: ${message}\n`);
@@ -37,7 +36,9 @@ const tailscale = (...args) => {
   const result = spawnSync("tailscale", args, { encoding: "utf8" });
 
   if (result.error?.code === "ENOENT")
-    fail(`the tailscale CLI is not installed. ${setupHint}`);
+    fail(
+      "the tailscale CLI is not installed. Install Tailscale on this computer and on your phone from https://tailscale.com/download, and sign in to both with the same account.",
+    );
 
   return result;
 };
@@ -54,17 +55,19 @@ const readTailnetHost = () => {
   const result = tailscale("status", "--json");
 
   if (!result.stdout)
-    fail(`tailscale is not running. Start the Tailscale app. ${setupHint}`);
+    fail("tailscale is not running. Start the Tailscale app.");
 
   const status = parseJson(result.stdout, "tailscale status --json");
 
   if (status.BackendState !== "Running")
     fail(
-      `Tailscale is ${status.BackendState}. Open the Tailscale app and sign in. ${setupHint}`,
+      `Tailscale is ${status.BackendState}. Open the Tailscale app and sign in.`,
     );
 
   if (!status.CertDomains?.length)
-    fail(`HTTPS certificates are not enabled for this tailnet. ${setupHint}`);
+    fail(
+      "HTTPS certificates are not enabled for this tailnet. Turn on MagicDNS and HTTPS certificates at https://login.tailscale.com/admin/dns.",
+    );
 
   return status.Self.DNSName.replace(/\.$/, "");
 };

@@ -7,13 +7,20 @@ const generatedFiles = new Set([
   "apps/web/worker-configuration.d.ts",
 ]);
 
-const filenames = execFileSync(
-  "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-  { encoding: "utf8" },
-).split("\0");
+const listedFiles = (...options) =>
+  new Set(
+    execFileSync("git", ["ls-files", ...options, "-z"], {
+      encoding: "utf8",
+    }).split("\0"),
+  );
 
-for (const filename of new Set(filenames)) {
+const presentFiles = listedFiles(
+  "--cached",
+  "--others",
+  "--exclude-standard",
+).difference(listedFiles("--deleted"));
+
+for (const filename of presentFiles) {
   if (!/\.[cm]?[jt]sx?$/.test(filename) || generatedFiles.has(filename))
     continue;
 
