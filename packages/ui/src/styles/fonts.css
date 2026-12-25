@@ -1,7 +1,7 @@
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 100 900;
   src: url(@fontsource-variable/geist/files/geist-cyrillic-ext-wght-normal.woff2)
     format("woff2");
@@ -12,7 +12,7 @@
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 100 900;
   src: url(@fontsource-variable/geist/files/geist-cyrillic-wght-normal.woff2)
     format("woff2");
@@ -22,7 +22,7 @@
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 100 900;
   src: url(@fontsource-variable/geist/files/geist-vietnamese-wght-normal.woff2)
     format("woff2");
@@ -35,7 +35,7 @@
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 100 900;
   src: url(@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2)
     format("woff2");
@@ -48,7 +48,7 @@
 @font-face {
   font-family: "Geist Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 100 900;
   src: url(@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline)
     format("woff2");
@@ -61,7 +61,7 @@
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 200 800;
   src: url(@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-vietnamese-wght-normal.woff2)
     format("woff2");
@@ -74,7 +74,7 @@
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 200 800;
   src: url(@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-wght-normal.woff2)
     format("woff2");
@@ -87,7 +87,7 @@
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 200 800;
   src: url(@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?inline)
     format("woff2");
