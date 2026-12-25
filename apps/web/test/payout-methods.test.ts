@@ -1,12 +1,12 @@
 import * as Option from "effect/Option";
 import { expect, it } from "vitest";
 
-import { payoutMethods } from "../src/links/payout-methods";
+import { payoutMethods, typedAccount } from "../src/links/payout-methods";
 
 const destinationTyped = (kind: string, typed: string) =>
   Option.flatMap(
     Option.fromNullishOr(payoutMethods.find((method) => method.kind === kind)),
-    (method) => method.destination(typed),
+    (method) => method.destination(typedAccount(method.entry, typed)),
   );
 
 it.each([
@@ -36,6 +36,12 @@ it.each([
   ],
   ["Nequi mobile", "NequiAccount", "3001234567", { mobile: "3001234567" }],
   [
+    "Yape mobile pasted with its country code",
+    "YapeAccount",
+    "+51 987 654 321",
+    { mobile: "987654321" },
+  ],
+  [
     "Mercado Pago email in capitals",
     "MercadoPagoAccount",
     "Leo@Ejemplo.MX",
@@ -50,6 +56,12 @@ it.each([
 it.each([
   ["Pix key of ten digits", "PixAccount", "1234567890"],
   ["Nequi mobile not starting with 3", "NequiAccount", "2123456789"],
+  [
+    "Yape mobile pasted with its country code and a digit too many",
+    "YapeAccount",
+    "+51 9876543210",
+  ],
+  ["Yape mobile with a digit too many", "YapeAccount", "9876543210"],
   ["Mercado Pago email without a domain", "MercadoPagoAccount", "leo@ejemplo"],
 ])("payout destination rejects a %s", (_name, kind, typed) => {
   expect(destinationTyped(kind, typed)).toEqual(Option.none());

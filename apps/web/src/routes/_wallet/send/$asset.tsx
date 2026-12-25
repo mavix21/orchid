@@ -24,6 +24,8 @@ const TransferSearch = Schema.Struct({ transfer: Schema.optional(TransferId) });
 export const Route = createFileRoute("/_wallet/send/$asset")({
   ssr: false,
   validateSearch: Schema.toStandardSchemaV1(TransferSearch),
+  gcTime: 0,
+  preload: false,
   shouldReload: false,
   loader: async ({ context, params }) => {
     const overview = shownOverview(await context.walletClient.overview());

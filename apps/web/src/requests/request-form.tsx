@@ -61,9 +61,12 @@ export function RequestForm() {
     setEntry({ ...next, id: newPaymentRequestId() });
   };
 
+  const startAnother = () =>
+    setEntry((current) => ({ ...current, id: newPaymentRequestId() }));
+
   const conclude = (message: string) => {
     setProblem(Option.some(message));
-    setEntry((current) => ({ ...current, id: newPaymentRequestId() }));
+    startAnother();
   };
 
   const refuse = (message: string) => setProblem(Option.some(message));
@@ -74,7 +77,10 @@ export function RequestForm() {
     task.run(paymentRequestEffects.create(request), (answer) => {
       setCreating(false);
       Match.valueTags(answer, {
-        PaymentRequestOpen: sharing.open,
+        PaymentRequestOpen: (request) => {
+          sharing.open(request);
+          startAnother();
+        },
         PaymentRequestPaid: () => conclude(m.payment_request_already_paid()),
         PaymentRequestCancelled: () =>
           conclude(m.payment_request_already_cancelled()),

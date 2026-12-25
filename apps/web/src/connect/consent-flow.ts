@@ -49,10 +49,22 @@ export interface ConsentDesk {
   readonly passOn: (headers: Headers) => Effect.Effect<void>;
 }
 
-export const shownClientName = (name: string) =>
-  Array.from(name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim())
+const visibleText = (text: string) =>
+  Array.from(
+    text
+      .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+      .trim(),
+  )
     .slice(0, clientNameLimit)
     .join("");
+
+const shownClientName = ({
+  clientName,
+  clientId,
+}: {
+  readonly clientName: string;
+  readonly clientId: string;
+}) => visibleText(clientName) || visibleText(clientId);
 
 export const openedConsent = (desk: ConsentDesk, search: string) =>
   Effect.gen(function* () {
@@ -75,7 +87,7 @@ export const openedConsent = (desk: ConsentDesk, search: string) =>
 
     return new ConsentShown({
       handle,
-      clientName: shownClientName(client.clientName),
+      clientName: shownClientName(client),
       clientDomain: Option.fromNullishOr(client.clientDomain),
       redirectHost: client.redirectHost,
       redirectIsLoopback: client.redirectIsLoopback,
@@ -129,7 +141,7 @@ export const approvedConsent = <E, R>(
         request: consent.request,
         userId: owner,
         metadata: {
-          clientName: shownClientName(client.clientName),
+          clientName: shownClientName(client),
           clientDomain: client.clientDomain ?? null,
         },
         scope: consent.request.scope,

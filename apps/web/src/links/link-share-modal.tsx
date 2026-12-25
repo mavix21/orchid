@@ -1,7 +1,6 @@
 import { Button } from "@workspace/ui/components/button";
 import type { SavedLinkTarget } from "@workspace/wallet";
 import * as Match from "effect/Match";
-import * as Predicate from "effect/Predicate";
 
 import {
   Modal,
@@ -28,11 +27,11 @@ export function LinkShareModal({
   sharing: ReturnType<typeof useLinkReveal>;
   onRecover: (target: SavedLinkTarget) => void;
 }) {
-  const { reveal, open, share, copy, close } = sharing;
+  const { reveal, shown, open, share, copy, close } = sharing;
 
   return (
     <Modal
-      open={!Predicate.isTagged(reveal, "Closed")}
+      open={shown}
       onOpenChange={(next) => {
         if (!next) close();
       }}
@@ -46,13 +45,13 @@ export function LinkShareModal({
               <ModalDescription>{m.link_opening_note()}</ModalDescription>
             </ModalHeader>
           ),
-          Opened: ({ link, delivery, delivering }) => (
+          Opened: ({ amount, asset, delivery, delivering }) => (
             <>
               <ModalHeader>
                 <ModalTitle>{m.link_share_title()}</ModalTitle>
                 <ModalDescription>
                   {m.link_share_description({
-                    amount: amountLabel(link.amount, link.asset),
+                    amount: amountLabel(amount, asset),
                   })}
                 </ModalDescription>
               </ModalHeader>

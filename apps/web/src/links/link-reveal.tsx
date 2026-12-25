@@ -1,7 +1,12 @@
 import { CheckIcon, CopyIcon, ShareIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/button";
-import type { PaymentLinkRevealed, SavedLinkTarget } from "@workspace/wallet";
+import type {
+  Asset,
+  PaymentLinkRevealed,
+  PositiveAmount,
+  SavedLinkTarget,
+} from "@workspace/wallet";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -26,7 +31,9 @@ type Reveal = Data.TaggedEnum<{
   Closed: {};
   Opening: { readonly target: SavedLinkTarget };
   Opened: {
-    readonly link: PaymentLinkRevealed;
+    readonly amount: PositiveAmount;
+    readonly asset: Asset;
+    readonly revealedLink: Option.Option<PaymentLinkRevealed>;
     readonly delivery: Delivery;
     readonly delivering: boolean;
   };
@@ -110,6 +117,7 @@ export function DeliveryActions({
 export function useLinkReveal() {
   const task = useWalletTask();
   const [reveal, setReveal] = useState<Reveal>(Reveal.Closed());
+  const [closing, setClosing] = useState(false);
 
   usePageDeparture(
     () => setReveal((current) => withoutCode(current, false)),
@@ -117,31 +125,43 @@ export function useLinkReveal() {
   );
 
   const open = (target: SavedLinkTarget) => {
+    setClosing(false);
     setReveal(Reveal.Opening({ target }));
     task.run(walletEffects.revealPaymentLink(target), (answer) =>
       setReveal(
         Predicate.isTagged(answer, "PaymentLinkRevealed")
-          ? Reveal.Opened({ link: answer, delivery: "none", delivering: false })
+          ? Reveal.Opened({
+              amount: answer.amount,
+              asset: answer.asset,
+              revealedLink: Option.some(answer),
+              delivery: "none",
+              delivering: false,
+            })
           : Reveal.Refused({ target, outcome: answer }),
       ),
     );
   };
 
   const deliver = (send: (link: ShareableLink) => Promise<ShareResult>) => {
-    if (!Predicate.isTagged(reveal, "Opened")) return;
+    if (
+      !Predicate.isTagged(reveal, "Opened") ||
+      Option.isNone(reveal.revealedLink)
+    )
+      return;
 
-    const { link } = reveal;
+    const { revealedLink } = reveal;
 
     setReveal(Reveal.Opened({ ...reveal, delivering: true }));
-    void send(link).then((result) => {
+    void send(revealedLink.value).then((result) => {
       const hidden = pageHidden();
 
       setReveal((current) =>
-        Predicate.isTagged(current, "Opened") && current.link === link
+        Predicate.isTagged(current, "Opened") &&
+        current.revealedLink === revealedLink
           ? hidden
             ? Reveal.Closed()
             : Reveal.Opened({
-                link,
+                ...current,
                 delivery: nextDelivery(current.delivery, result),
                 delivering: false,
               })
@@ -152,11 +172,17 @@ export function useLinkReveal() {
 
   const close = () => {
     task.stop();
-    setReveal(Reveal.Closed());
+    setClosing(true);
+    setReveal((current) =>
+      Predicate.isTagged(current, "Opened")
+        ? Reveal.Opened({ ...current, revealedLink: Option.none() })
+        : current,
+    );
   };
 
   return {
     reveal,
+    shown: !closing && !Predicate.isTagged(reveal, "Closed"),
     open,
     share: () => deliver(shareLink),
     copy: () => deliver(copyLink),

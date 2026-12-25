@@ -40,9 +40,12 @@ const platformOf = (
       ? "android"
       : "other";
 
+const safariVersionOf = (userAgent: string) =>
+  /CriOS\//.test(userAgent) ? null : /Version\/(\d+)\.(\d+)/.exec(userAgent);
+
 const iosVersionOf = (userAgent: string, maxTouchPoints: number) =>
   isIpadWithDesktopUserAgent(userAgent, maxTouchPoints)
-    ? /Version\/(\d+)\.(\d+)/.exec(userAgent)
+    ? safariVersionOf(userAgent)
     : /(?:iPhone|CPU) OS (\d+)_(\d+)/.exec(userAgent);
 
 const isOutdatedIos = (userAgent: string, maxTouchPoints: number) => {
