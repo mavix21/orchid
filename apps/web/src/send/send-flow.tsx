@@ -17,7 +17,11 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 
-import { ScreenActions, ScreenStatus } from "@/components/screen";
+import {
+  ScreenActions,
+  ScreenStatus,
+  ScreenProblem,
+} from "@/components/screen";
 import { LinkFlow } from "@/links/link-flow";
 import { walletEffects } from "@/wallet";
 
@@ -46,6 +50,7 @@ import {
 } from "./send-answers";
 import { PaymentReviewCard } from "./payment-review";
 import { RecipientStep } from "./recipient-step";
+import type { PrefilledSend } from "./send-prefill";
 import { SendResultScreen } from "./send-result";
 import { type Answer, useWalletTask } from "./use-wallet-task";
 
@@ -267,10 +272,6 @@ const reduceSendFlow = (step: SendStep, event: SendEvent): SendStep =>
       }),
   });
 
-function Working({ label }: { label: string }) {
-  return <ScreenStatus title={label} />;
-}
-
 function ReviewScreen({
   review,
   problem,
@@ -290,11 +291,7 @@ function ReviewScreen({
         <p className="text-body text-muted-foreground">
           {m.send_review_note()}
         </p>
-        {Option.isSome(problem) ? (
-          <p role="alert" className="text-body text-destructive">
-            {problem.value}
-          </p>
-        ) : null}
+        <ScreenProblem problem={problem} />
       </main>
       <ScreenActions>
         <Button
@@ -336,7 +333,7 @@ function TransferStatus({
 
   useEffect(look, [id]);
 
-  if (Option.isNone(found)) return <Working label={m.send_looking()} />;
+  if (Option.isNone(found)) return <ScreenStatus title={m.send_looking()} />;
 
   const answer = readOutcome(found.value, asset);
 
@@ -360,10 +357,6 @@ function TransferStatus({
   });
 }
 
-export type SendPrefill =
-  | { readonly destination: Destination; readonly form: SendForm }
-  | { readonly destination: "link"; readonly amount: string };
-
 const proposedStep = (
   destination: Destination,
   form: SendForm,
@@ -379,7 +372,7 @@ const proposedStep = (
 
 const startingStep = (
   transfer: Option.Option<TransferId>,
-  prefill: Option.Option<SendPrefill>,
+  prefill: Option.Option<PrefilledSend>,
   asset: Asset,
 ): SendStep =>
   Option.match(transfer, {
@@ -407,7 +400,7 @@ export function SendFlow({
   asset: Asset;
   available: Amount;
   transfer: Option.Option<TransferId>;
-  prefill: Option.Option<SendPrefill>;
+  prefill: Option.Option<PrefilledSend>;
   nav: (locked: boolean, edit?: () => void) => React.ReactNode;
   onTransfer: (id: Option.Option<TransferId>) => void;
 }) {
@@ -523,7 +516,7 @@ export function SendFlow({
           />
         ),
       ),
-    Reviewing: () => withNav(<Working label={m.send_preparing()} />),
+    Reviewing: () => withNav(<ScreenStatus title={m.send_preparing()} />),
     Reviewed: ({ review: shown, problem: refusal }) =>
       withNav(
         <ReviewScreen
@@ -533,7 +526,7 @@ export function SendFlow({
           onEdit={startOver}
         />,
       ),
-    Confirming: () => withNav(<Working label={m.common_sending()} />),
+    Confirming: () => withNav(<ScreenStatus title={m.common_sending()} />),
     Concluded: ({ draft, outcome, screen, resume }) =>
       withNav(
         <SendResultScreen

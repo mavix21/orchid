@@ -1,7 +1,7 @@
 import type { SessionRefusal } from "@workspace/wallet";
 import * as Match from "effect/Match";
 
-import { unavailableMessage } from "./unavailable";
+import { unavailableMessage, whenUnavailable } from "./unavailable";
 import { m } from "@/paraglide/messages";
 
 export const sessionRefusal = (outcome: SessionRefusal) =>
@@ -16,11 +16,5 @@ export const sessionRefusal = (outcome: SessionRefusal) =>
     NoWallet: () => m.session_no_wallet(),
     UnsupportedDevice: () => m.device_cannot_read_key(),
     CorruptDeviceWallet: () => m.corrupt_device_wallet(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
+    ...whenUnavailable(unavailableMessage),
   });

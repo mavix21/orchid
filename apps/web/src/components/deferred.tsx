@@ -1,6 +1,6 @@
 import { type ComponentType, Suspense, createElement, use } from "react";
 
-export interface Deferred<P extends object> {
+interface Deferred<P extends object> {
   readonly Component: ComponentType<P>;
   readonly Suspending: ComponentType<P>;
   readonly preload: () => Promise<ComponentType<P>>;

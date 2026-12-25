@@ -73,15 +73,11 @@ export function useSendRead(
 ): Option.Option<typeof ShownOverview.Type> {
   const read = useMemo(() => decodeSendRead(loaded), [loaded]);
 
-  const pending = useMemo(
-    () =>
-      Predicate.isTagged(read, "SessionSend")
-        ? Option.some(read.prefetched)
-        : Option.none(),
-    [read],
+  useDeviceRead(
+    routeId,
+    prefetchedSend,
+    Predicate.isTagged(read, "SessionSend") ? read.prefetched : undefined,
   );
-
-  useDeviceRead(routeId, prefetchedSend, pending);
 
   return Predicate.isTagged(read, "SessionSend")
     ? Option.filter(

@@ -86,38 +86,32 @@ export const requestWalletLayer = Layer.suspend(() =>
   ),
 );
 
-export const requestPrincipalLayer = Layer.suspend(() =>
-  Principal.layer.pipe(
-    Layer.provide(walletSettingsLayer),
-    Layer.provide(requestDatabaseLayer),
-    Layer.provide(requestRateLimitsLayer),
-  ),
+export const requestPrincipalLayer = Principal.layer.pipe(
+  Layer.provide(walletSettingsLayer),
+  Layer.provide(requestDatabaseLayer),
+  Layer.provide(requestRateLimitsLayer),
 );
 
-const requestPaymentRequestsLayer = Layer.suspend(() =>
-  PaymentRequests.layer.pipe(
-    Layer.provide(walletSettingsLayer),
-    Layer.provide(databaseLayer(env.HYPERDRIVE)),
-    Layer.provide(requestRateLimitsLayer),
-  ),
+const requestPaymentRequestsLayer = PaymentRequests.layer.pipe(
+  Layer.provide(walletSettingsLayer),
+  Layer.provide(requestDatabaseLayer),
+  Layer.provide(requestRateLimitsLayer),
 );
 
 const requestRequestPaymentsLayer = Layer.suspend(() =>
   RequestPayments.layer.pipe(
     Layer.provide(payoutPartnerLayer),
     Layer.provide(walletSettingsLayer),
-    Layer.provide(databaseLayer(env.HYPERDRIVE)),
+    Layer.provide(requestDatabaseLayer),
     Layer.provide(workQueueLayer(env.WALLET_WORK)),
     Layer.provide(requestRateLimitsLayer),
     Layer.provide(FetchHttpClient.layer),
   ),
 );
 
-const requestYieldRouteLayer = Layer.suspend(() =>
-  YieldRoute.layer.pipe(
-    Layer.provide(walletSettingsLayer),
-    Layer.provide(FetchHttpClient.layer),
-  ),
+const requestYieldRouteLayer = YieldRoute.layer.pipe(
+  Layer.provide(walletSettingsLayer),
+  Layer.provide(FetchHttpClient.layer),
 );
 
 const requestYieldAccountsLayer = Layer.suspend(() =>
@@ -182,13 +176,8 @@ export const answeringWith = <S, LE>(layer: Layer.Layer<S | Principal, LE>) => {
   ) =>
     concealed(
       program.pipe(
-        Effect.flatMap((answer) =>
-          Effect.all({
-            encoded: Schema.encodeEffect(step)(answer),
-            grant: Principal.use((principal) => principal.issued),
-            now: Clock.currentTimeMillis,
-          }),
-        ),
+        Effect.flatMap(Schema.encodeEffect(step)),
+        Effect.tap(() => grantIssuedSession),
       ),
     ).pipe(Effect.result);
 
@@ -198,29 +187,16 @@ export const answeringWith = <S, LE>(layer: Layer.Layer<S | Principal, LE>) => {
     step: Schema.Codec<A, I>,
     program: (decoded: C) => Effect.Effect<A, E, S | Principal>,
   ): Promise<I | typeof ServerFailure.Encoded> => {
-    const cookie = getCookie(sessionCookieFor(getRequestUrl()).name);
-    const clientAddress = getRequestHeader("cf-connecting-ip");
-
     const outcome = await Effect.runPromise(
       answered(
         step,
         Schema.decodeEffect(call)(data).pipe(Effect.flatMap(program)),
-      ).pipe(
-        Effect.provideService(SessionCookie, Option.fromNullishOr(cookie)),
-        Effect.provideService(
-          ClientAddress,
-          Option.fromNullishOr(clientAddress),
-        ),
-      ),
+      ).pipe(Effect.provide(requestSessionLayer)),
     );
 
     return Result.match(outcome, {
       onFailure: (failure) => Schema.encodeSync(ServerFailure)(failure),
-      onSuccess: ({ encoded, grant, now }) => {
-        if (Option.isSome(grant)) grantCookie(grant.value, now);
-
-        return encoded;
-      },
+      onSuccess: (encoded) => encoded,
     });
   };
 };

@@ -7,38 +7,36 @@ import * as Match from "effect/Match";
 
 import type { DeviceFailure } from "@/send/use-wallet-task";
 import { LinkScreen, thenStillInLink } from "@/links/outcomes";
-import { retryable, unavailableMessage } from "@/wallet/unavailable";
+import {
+  retryable,
+  unavailableMessage,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
-export type ReceiveAction = "home" | "again" | "check" | "done" | "used";
+export type ReceiveAction = "again" | "check" | "done" | "used";
 
 export type ReceiveConclusion =
   | Exclude<ConfirmLinkReceiveOutcome, LinkReceiveReview>
   | DeviceFailure;
 
-const used = () =>
-  new LinkScreen<ReceiveAction>(m.claim_used_title(), m.claim_used(), "used");
+export const used = () =>
+  new LinkScreen(m.claim_used_title(), m.claim_used(), "used");
 
-const unresolved = () =>
-  new LinkScreen<ReceiveAction>(
-    m.claim_unresolved_title(),
-    m.claim_unresolved(),
-    "done",
-  );
+export const unresolved = () =>
+  new LinkScreen(m.claim_unresolved_title(), m.claim_unresolved(), "done");
 
-const unrecognized = () =>
-  new LinkScreen<ReceiveAction>(
-    m.claim_unrecognized_title(),
-    m.claim_unrecognized(),
-    "done",
-  );
+export const unrecognized = () =>
+  new LinkScreen(m.claim_unrecognized_title(), m.claim_unrecognized(), "done");
 
-const checking = () =>
-  new LinkScreen<ReceiveAction>(
-    m.claim_checking_title(),
-    m.claim_checking(),
-    "check",
-  );
+export const checking = () =>
+  new LinkScreen(m.claim_checking_title(), m.claim_checking(), "check");
+
+export const notFound = () =>
+  new LinkScreen(m.claim_not_found_title(), m.claim_not_found(), "done");
+
+export const codeMismatch = () =>
+  new LinkScreen(m.receive_link_incomplete_title(), m.claim_reopen(), "done");
 
 const notReceived = (message: string, action: ReceiveAction = "again") =>
   new LinkScreen<ReceiveAction>(m.claim_not_received_title(), message, action);
@@ -58,7 +56,7 @@ export const receiveScreen = (
       new LinkScreen<ReceiveAction>(
         m.claim_received_title({ amount: received }),
         m.claim_received(),
-        "home",
+        "done",
       ),
     AssetPending: checking,
     PaymentLinkChecking: checking,
@@ -68,18 +66,8 @@ export const receiveScreen = (
     PaymentLinkUsed: used,
     PaymentLinkUnresolved: unresolved,
     PaymentLinkUnrecognized: unrecognized,
-    PaymentLinkNotFound: () =>
-      new LinkScreen<ReceiveAction>(
-        m.claim_not_found_title(),
-        m.claim_not_found(),
-        "done",
-      ),
-    LinkCodeMismatch: () =>
-      new LinkScreen<ReceiveAction>(
-        m.receive_link_incomplete_title(),
-        m.claim_reopen(),
-        "done",
-      ),
+    PaymentLinkNotFound: notFound,
+    LinkCodeMismatch: codeMismatch,
     InvalidAddress: () =>
       new LinkScreen<ReceiveAction>(
         m.claim_invalid_title(),
@@ -123,13 +111,7 @@ export const receiveScreen = (
       notReceived(thenStillInLink(m.corrupt_device_wallet()), "done"),
     DeviceFailure: () =>
       notReceived(thenStillInLink(m.link_device_failed()), "check"),
-    Offline: unavailable,
-    ServerUnreachable: unavailable,
-    LedgerUnreachable: unavailable,
-    ServiceFailed: unavailable,
-    SessionRequired: unavailable,
-    RateLimited: unavailable,
-    InvalidResponse: unavailable,
+    ...whenUnavailable(unavailable),
   });
 
 export const receiveRefusal = (outcome: ReceiveConclusion) => {

@@ -27,18 +27,15 @@ import * as Predicate from "effect/Predicate";
 
 import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
-import { GoHome, HomeOrJoin, ViewActivity } from "@/components/next-steps";
+import { GoHome, ViewActivity } from "@/components/next-steps";
 import { BloomActions, BloomHero } from "@/components/orchid-bloom";
 import { deferred } from "@/components/deferred";
-import { Screen } from "@/components/screen";
+import { Screen, ScreenProblem } from "@/components/screen";
 import { linkPreviewMeta } from "@/links/link-preview";
 import { LanguageSwitch } from "@/locale/language-switch";
 import { senderLanguageQuery } from "@/locale/sender-language";
-import {
-  LinkResultScreen,
-  ResultButton,
-  ResultLink,
-} from "@/links/link-result";
+import { ClaimResult } from "@/links/claim-result";
+import { LinkResultScreen, ResultLink } from "@/links/link-result";
 import type { LinkScreen } from "@/links/outcomes";
 import {
   type ReceiveAction,
@@ -461,30 +458,7 @@ function ReceiveLink({ opened }: { opened: ReadLinkCode }) {
         </Screen>
       ) : (
         <Screen>
-          <LinkResultScreen outcome={outcome} screen={screen}>
-            {Match.value(screen.action).pipe(
-              Match.when("home", () => (
-                <ResultLink link={<Link to="/home" />}>
-                  {m.receive_go_account()}
-                </ResultLink>
-              )),
-              Match.when("again", () => (
-                <ResultButton onClick={read}>{m.common_retry()}</ResultButton>
-              )),
-              Match.when("check", () => (
-                <ResultButton onClick={read}>
-                  {m.receive_check_again()}
-                </ResultButton>
-              )),
-              Match.when("done", () => (
-                <ResultLink link={<Link to="/" />}>
-                  {m.receive_go_start()}
-                </ResultLink>
-              )),
-              Match.when("used", () => <HomeOrJoin />),
-              Match.exhaustive,
-            )}
-          </LinkResultScreen>
+          <ClaimResult outcome={outcome} screen={screen} onRecheck={read} />
         </Screen>
       ),
   });
@@ -524,11 +498,7 @@ function ReceiveReview({
           <p className="text-body text-pretty text-muted-foreground">
             {m.receive_review_note()}
           </p>
-          {Option.isSome(problem) ? (
-            <p role="alert" className="text-body text-destructive">
-              {problem.value}
-            </p>
-          ) : null}
+          <ScreenProblem problem={problem} />
         </BloomHero>
       </main>
       <BloomActions>

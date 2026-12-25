@@ -2,8 +2,8 @@ import { XIcon } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import type { Holding } from "@workspace/wallet";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
 import { OptionRow } from "@/components/option-row";
 import { Screen } from "@/components/screen";
@@ -67,37 +67,11 @@ function ChooseAsset() {
 function ShownAssets({ overview }: { overview: typeof ShownOverview.Type }) {
   return (
     <ChooseAssetFrame>
-      {Match.valueTags(overview, {
-        Holding: (holding) => <AssetChoices holding={holding} />,
-        NeedsReopening: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        InvalidAddress: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        UnsupportedDevice: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        Offline: (unavailable) => <SendUnavailable overview={unavailable} />,
-        ServerUnreachable: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        LedgerUnreachable: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        ServiceFailed: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        SessionRequired: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        RateLimited: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-        InvalidResponse: (unavailable) => (
-          <SendUnavailable overview={unavailable} />
-        ),
-      })}
+      {Predicate.isTagged(overview, "Holding") ? (
+        <AssetChoices holding={overview} />
+      ) : (
+        <SendUnavailable overview={overview} />
+      )}
     </ChooseAssetFrame>
   );
 }

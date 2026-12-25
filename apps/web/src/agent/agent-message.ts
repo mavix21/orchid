@@ -1,61 +1,37 @@
 import type { UIDataTypes, UIMessage } from "ai";
 
-type AssetView = { id: string; code: string };
+import type { Asset } from "@workspace/wallet";
+import type * as Tool from "effect/ai/Tool";
+import type {
+  ProposePaymentLink,
+  ProposeTakeBack,
+  ProposeTransfer,
+} from "./agent-proposals.server";
+import type {
+  AskMemo,
+  AskValue,
+  ChooseAsset,
+  ChooseOne,
+} from "./agent-tools.server";
+import type { RiskFlag as RiskFlagSchema } from "./operations/risks.server";
 
-type RiskFlag =
-  | "first_payment"
-  | "lookalike_username"
-  | "external_address"
-  | "memo_required"
-  | "muxed_address"
-  | "large_share";
+type AssetView = typeof Asset.Encoded;
 
-type RecipientView =
-  | { _tag: "Wallet"; username: string; address: string }
-  | {
-      _tag: "External";
-      address: string;
-      exchange?: string;
-      memoRequired: boolean;
-    };
+type RiskFlag = typeof RiskFlagSchema.Encoded;
+
+type ToolCall<T extends Tool.Any> = {
+  input: T["parametersSchema"]["Encoded"];
+  output: T["successSchema"]["Encoded"];
+};
 
 type AgentTools = {
-  choose_asset: { input: { reason: string }; output: { asset: AssetView } };
-  choose_one: {
-    input: { question: string; options: Array<string> };
-    output: { choice: string };
-  };
-  ask_value: {
-    input: { field: "amount" | "recipient"; question: string };
-    output: { value: string };
-  };
-  ask_memo: {
-    input: { recipient: string; question: string };
-    output: { value: string };
-  };
-  propose_transfer: {
-    input: { recipient: string; asset: string; amount: string; memo?: string };
-    output: {
-      recipient: RecipientView;
-      asset: AssetView;
-      amount: string;
-      memo?: { type: "text" | "id"; value: string };
-      risks: Array<RiskFlag>;
-    };
-  };
-  propose_payment_link: {
-    input: { asset: string; amount: string };
-    output: { asset: AssetView; amount: string; risks: Array<RiskFlag> };
-  };
-  propose_take_back: {
-    input: { link: string };
-    output: {
-      link: string;
-      asset: AssetView;
-      amount: string;
-      createdAt: string;
-    };
-  };
+  choose_asset: ToolCall<typeof ChooseAsset>;
+  choose_one: ToolCall<typeof ChooseOne>;
+  ask_value: ToolCall<typeof AskValue>;
+  ask_memo: ToolCall<typeof AskMemo>;
+  propose_transfer: ToolCall<typeof ProposeTransfer>;
+  propose_payment_link: ToolCall<typeof ProposePaymentLink>;
+  propose_take_back: ToolCall<typeof ProposeTakeBack>;
 };
 
 export type AgentMessage = UIMessage<never, UIDataTypes, AgentTools>;

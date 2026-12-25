@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import {
   Suspense,
   lazy,
@@ -37,8 +38,6 @@ function WillowAboutResting() {
   );
 }
 
-const staysHydrated = () => () => undefined;
-
 const watchPage = (onChange: () => void) => {
   document.addEventListener("visibilitychange", onChange);
 
@@ -66,11 +65,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
   const panelId = useId();
   const titleId = useId();
 
-  const hydrated = useSyncExternalStore(
-    staysHydrated,
-    () => true,
-    () => false,
-  );
+  const hydrated = useHydrated();
 
   const shown = useSyncExternalStore(watchPage, pageShown, () => false);
 

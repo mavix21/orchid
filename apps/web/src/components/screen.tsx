@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { cn } from "@workspace/ui/lib/utils";
+import * as Option from "effect/Option";
 
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -88,4 +89,12 @@ export function ScreenNote({ children }: { children: React.ReactNode }) {
   return (
     <p className="text-body text-pretty text-muted-foreground">{children}</p>
   );
+}
+
+export function ScreenProblem({ problem }: { problem: Option.Option<string> }) {
+  return Option.isSome(problem) ? (
+    <p role="alert" className="text-body text-destructive">
+      {problem.value}
+    </p>
+  ) : null;
 }

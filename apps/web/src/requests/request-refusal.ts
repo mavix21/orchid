@@ -7,7 +7,7 @@ import type {
 import * as Match from "effect/Match";
 
 import type { DeviceFailure } from "@/send/use-wallet-task";
-import { unavailableMessage } from "@/wallet/unavailable";
+import { unavailableMessage, whenUnavailable } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export type RequestRefusal =
@@ -23,11 +23,5 @@ export const requestRefusal = (refusal: RequestRefusal) =>
     NoWallet: () => m.session_no_wallet(),
     UnsupportedDevice: () => m.device_cannot_read_key(),
     DeviceFailure: () => m.payment_request_device_failed(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
+    ...whenUnavailable(unavailableMessage),
   });

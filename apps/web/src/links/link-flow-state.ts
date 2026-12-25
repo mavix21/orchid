@@ -24,7 +24,7 @@ import type { ShareResult } from "./share-link";
 
 import { m } from "@/paraglide/messages";
 
-export interface LinkFlowState {
+interface LinkFlowState {
   readonly amount: string;
   readonly step: LinkStep;
 }
@@ -80,9 +80,6 @@ const afterCreate = (
     ),
   );
 };
-
-const withoutCode = (step: LinkStep) =>
-  Option.getOrElse(concealedStep(step), () => step);
 
 export const reduceLinkFlow = (
   state: LinkFlowState,
@@ -156,11 +153,11 @@ export const reduceLinkFlow = (
         delivery: nextDelivery(step.delivery, result),
       });
 
-      return to(pageHidden ? withoutCode(settled) : settled);
+      return to(pageHidden ? concealedStep(settled) : settled);
     },
     Concealed: ({ unloading }) =>
       unloading || !Predicate.isTagged(step, "Sharing")
-        ? to(withoutCode(step))
+        ? to(concealedStep(step))
         : state,
     Left: () =>
       Predicate.isTagged(step, "Created") &&

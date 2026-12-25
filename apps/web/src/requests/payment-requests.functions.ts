@@ -142,17 +142,15 @@ const requestActivityFn = createServerFn({ method: "POST" })
     ),
   );
 
-const HomeReadsCall = Schema.Struct({ address: AccountAddress });
-
 const HomeReads = Schema.Struct({
   overview: Schema.Union([Overview, ServerFailure]),
   activity: Schema.Union([RequestActivityStep, ServerFailure]),
 });
 
 const homeReadsFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof HomeReadsCall.Encoded>())
+  .validator(accepted<typeof OpenCall.Encoded>())
   .handler(({ data }) =>
-    answerRequestPayments(HomeReadsCall, data, HomeReads, (decoded) =>
+    answerRequestPayments(OpenCall, data, HomeReads, (decoded) =>
       speakingFor(
         decoded.address,
         Effect.all(
@@ -173,7 +171,7 @@ const homeReadsFn = createServerFn({ method: "POST" })
   );
 
 export const homeReads = (address: AccountAddress) =>
-  reach(HomeReads, HomeReadsCall, { address }, homeReadsFn);
+  reach(HomeReads, OpenCall, { address }, homeReadsFn);
 
 export const paymentRequestPort: PaymentRequestPort & RequestPaymentsPort = {
   create: (address, request) =>

@@ -1,5 +1,4 @@
 import {
-  type ActivateSavingsOutcome,
   type SavingsActivationOutcome,
   type WalletUnavailable,
   type YieldAvailability,
@@ -29,6 +28,3 @@ export const savingsRead: Effect.Effect<SavingsRead> = savingsAvailability.pipe(
       : Effect.succeed({ availability, activation: Option.none() }),
   ),
 );
-
-export const activateSavings: Effect.Effect<ActivateSavingsOutcome> =
-  savingsEffects.activate();

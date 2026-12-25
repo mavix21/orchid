@@ -2,9 +2,9 @@ import * as Data from "effect/Data";
 
 export type EmbeddedApp = "Instagram" | "Facebook" | "TikTok" | "WhatsApp";
 
-export type DevicePlatform = "android" | "ios" | "other";
+type DevicePlatform = "android" | "ios" | "other";
 
-export type BrowserSupport = Data.TaggedEnum<{
+type BrowserSupport = Data.TaggedEnum<{
   Supported: {};
   EmbeddedBrowser: {
     readonly app: EmbeddedApp;
@@ -13,7 +13,7 @@ export type BrowserSupport = Data.TaggedEnum<{
   OutdatedIos: {};
 }>;
 
-export const BrowserSupport = Data.taggedEnum<BrowserSupport>();
+const BrowserSupport = Data.taggedEnum<BrowserSupport>();
 
 const embeddedApps: ReadonlyArray<readonly [EmbeddedApp, RegExp]> = [
   ["Instagram", /Instagram/],

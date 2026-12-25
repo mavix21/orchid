@@ -3,23 +3,14 @@ import { ScriptOnce } from "@tanstack/react-router";
 
 export type Theme = "dark" | "light" | "system";
 
-type ThemeProviderProps = {
-  children: React.ReactNode;
-  defaultTheme?: Theme;
-  storageKey?: string;
-};
-
 type ThemeProviderState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
 };
 
-function getThemeScript(storageKey: string, defaultTheme: Theme) {
-  const key = JSON.stringify(storageKey);
-  const fallback = JSON.stringify(defaultTheme);
+const storageKey = "theme";
 
-  return `(function(){try{var t=localStorage.getItem(${key});if(t!=='light'&&t!=='dark'&&t!=='system'){t=${fallback}}var d=matchMedia('(prefers-color-scheme: dark)').matches;var r=t==='system'?(d?'dark':'light'):t;var e=document.documentElement;e.classList.add(r);e.style.colorScheme=r}catch(e){}})();`;
-}
+const themeScript = `(function(){try{var t=localStorage.getItem("${storageKey}");if(t!=='light'&&t!=='dark'&&t!=='system'){t="system"}var d=matchMedia('(prefers-color-scheme: dark)').matches;var r=t==='system'?(d?'dark':'light'):t;var e=document.documentElement;e.classList.add(r);e.style.colorScheme=r}catch(e){}})();`;
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "system",
@@ -42,12 +33,8 @@ function applyTheme(theme: Theme) {
   root.style.colorScheme = resolved;
 }
 
-export function ThemeProvider({
-  children,
-  defaultTheme = "system",
-  storageKey = "theme",
-}: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>("system");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -56,10 +43,10 @@ export function ThemeProvider({
     setThemeState(
       stored === "light" || stored === "dark" || stored === "system"
         ? stored
-        : defaultTheme,
+        : "system",
     );
     setMounted(true);
-  }, [defaultTheme, storageKey]);
+  }, []);
 
   useEffect(() => {
     if (!mounted) return;
@@ -84,7 +71,7 @@ export function ThemeProvider({
 
   return (
     <ThemeProviderContext value={{ theme, setTheme }}>
-      <ScriptOnce>{getThemeScript(storageKey, defaultTheme)}</ScriptOnce>
+      <ScriptOnce>{themeScript}</ScriptOnce>
       {children}
     </ThemeProviderContext>
   );

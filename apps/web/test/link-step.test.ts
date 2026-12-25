@@ -9,7 +9,6 @@ import {
   baseAsset,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
@@ -49,10 +48,10 @@ it.each([
   ],
 ])("a %s link keeps only its receipt once concealed", (_, step) => {
   expect(concealedStep(step("dismissed"))).toEqual(
-    Option.some(LinkStep.Lost({ link: receipt })),
+    LinkStep.Lost({ link: receipt }),
   );
   expect(concealedStep(step("shared"))).toEqual(
-    Option.some(LinkStep.Sent({ link: receipt, delivery: "shared" })),
+    LinkStep.Sent({ link: receipt, delivery: "shared" }),
   );
 });
 
@@ -64,9 +63,5 @@ it("an unshared link saved on the device keeps its address to re-share, never it
         delivery: "dismissed",
       }),
     ),
-  ).toEqual(
-    Option.some(
-      LinkStep.Saved({ link: { ...receipt, address: created.address } }),
-    ),
-  );
+  ).toEqual(LinkStep.Saved({ link: { ...receipt, address: created.address } }));
 });

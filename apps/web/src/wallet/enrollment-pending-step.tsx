@@ -12,27 +12,6 @@ export function StepLabel({ children }: { children: React.ReactNode }) {
   return <p className="text-label text-primary">{children}</p>;
 }
 
-function AccountMedia({
-  username,
-  step,
-}: {
-  username: string;
-  step: Option.Option<string>;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-5">
-      {Option.match(step, {
-        onNone: () => null,
-        onSome: (label) => <StepLabel>{label}</StepLabel>,
-      })}
-      <div className="flex flex-col items-center gap-2">
-        <FlowerAvatar username={username} size="xl" />
-        <p className="text-label-lg">@{username}</p>
-      </div>
-    </div>
-  );
-}
-
 export function PendingStep({
   current,
   receive,
@@ -86,12 +65,15 @@ export function PendingStep({
       <ScreenStatus
         title={copy.title}
         media={
-          <AccountMedia
-            username={pending.username}
-            step={
-              releasing ? Option.none() : Option.some(m.enrollment_step_two())
-            }
-          />
+          <div className="flex flex-col items-center gap-5">
+            {releasing ? null : (
+              <StepLabel>{m.enrollment_step_two()}</StepLabel>
+            )}
+            <div className="flex flex-col items-center gap-2">
+              <FlowerAvatar username={pending.username} size="xl" />
+              <p className="text-label-lg">@{pending.username}</p>
+            </div>
+          </div>
         }
         data-testid="enrollment-step"
         data-stage={pending.stage}

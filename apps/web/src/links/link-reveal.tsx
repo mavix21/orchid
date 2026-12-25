@@ -43,24 +43,30 @@ const withoutCode = (reveal: Reveal, unloading: boolean): Reveal =>
     ? Reveal.Closed()
     : reveal;
 
-const deliveryNote = (delivery: Delivery) =>
+const deliveryNote = (delivery: Delivery, copied: string) =>
   Match.value(delivery).pipe(
     Match.when("none", () => Option.none<string>()),
     Match.when("shared", () => Option.some(m.link_delivery_shared())),
-    Match.when("copied", () => Option.some(m.link_delivery_copied())),
+    Match.when("copied", () => Option.some(copied)),
     Match.when("dismissed", () => Option.some(m.link_delivery_dismissed())),
     Match.when("failed", () => Option.some(m.link_delivery_failed())),
     Match.exhaustive,
   );
 
-export function DeliveryNote({ delivery }: { delivery: Delivery }) {
+export function DeliveryNote({
+  delivery,
+  copied = m.link_delivery_copied(),
+}: {
+  delivery: Delivery;
+  copied?: string;
+}) {
   return (
     <p
       role="status"
       className="flex min-h-6 items-center justify-center gap-2 text-label text-accent-foreground"
     >
       {delivered(delivery) ? <CheckIcon className="size-5 shrink-0" /> : null}
-      {Option.getOrUndefined(deliveryNote(delivery))}
+      {Option.getOrUndefined(deliveryNote(delivery, copied))}
     </p>
   );
 }

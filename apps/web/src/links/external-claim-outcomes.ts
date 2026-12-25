@@ -1,6 +1,6 @@
 import type {
   Asset,
-  ConfirmExternalLinkOutcome,
+  ReviewExternalLinkOutcome,
   DestinationAddress,
   ExternalLinkReview,
   WalletUnavailable,
@@ -9,18 +9,26 @@ import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 
 import { LinkScreen, thenStillInLink } from "@/links/outcomes";
-import { shortAddress } from "@/send/money";
+import { cannotReceive, shortAddress } from "@/send/money";
 import type { DeviceFailure } from "@/send/use-wallet-task";
-import { unavailableMessage } from "@/wallet/unavailable";
+import { unavailableMessage, whenUnavailable } from "@/wallet/unavailable";
 
+import {
+  checking,
+  codeMismatch,
+  notFound,
+  unrecognized,
+  unresolved,
+  used,
+} from "./receive-outcomes";
 import { ExternalClaimFieldProblem } from "./external-claim-intent";
 
 import { m } from "@/paraglide/messages";
 
 export type ExternalClaimAction = "check" | "done" | "used";
 
-export type ExternalClaimConclusion =
-  | Exclude<ConfirmExternalLinkOutcome, ExternalLinkReview>
+type ExternalClaimConclusion =
+  | Exclude<ReviewExternalLinkOutcome, ExternalLinkReview>
   | DeviceFailure;
 
 export type ExternalClaimResult = Data.TaggedEnum<{
@@ -36,39 +44,11 @@ export const ExternalClaimResult = Data.taggedEnum<ExternalClaimResult>();
 
 const lookupFailedMessage = () => thenStillInLink(m.external_lookup_failed());
 
-const used = () =>
-  new LinkScreen<ExternalClaimAction>(
-    m.claim_used_title(),
-    m.claim_used(),
-    "used",
-  );
-
-const unresolved = () =>
-  new LinkScreen<ExternalClaimAction>(
-    m.claim_unresolved_title(),
-    m.claim_unresolved(),
-    "done",
-  );
-
-const unrecognized = () =>
-  new LinkScreen<ExternalClaimAction>(
-    m.claim_unrecognized_title(),
-    m.claim_unrecognized(),
-    "done",
-  );
-
-const checking = () =>
-  new LinkScreen<ExternalClaimAction>(
-    m.claim_checking_title(),
-    m.claim_checking(),
-    "check",
-  );
-
-const notSent = (message: string, action: ExternalClaimAction = "check") =>
+const notSent = (message: string) =>
   new LinkScreen<ExternalClaimAction>(
     m.external_not_sent_title(),
     message,
-    action,
+    "check",
   );
 
 const concluded = (
@@ -99,7 +79,7 @@ const mapResult = (
       ? ExternalClaimResult.RetryLookup({ message: lookupFailedMessage() })
       : concluded(
           outcome,
-          notSent(thenStillInLink(unavailableMessage(failure)), "check"),
+          notSent(thenStillInLink(unavailableMessage(failure))),
         );
 
   return Match.valueTags(outcome, {
@@ -120,52 +100,21 @@ const mapResult = (
     ExternalLinkPending: () => concluded(outcome, checking()),
     PaymentLinkChecking: () => concluded(outcome, checking()),
     ExternalLinkFailed: () =>
-      concluded(outcome, notSent(m.claim_incomplete_operation(), "check")),
+      concluded(outcome, notSent(m.claim_incomplete_operation())),
     UnclaimedFundsGone: ({ status }) =>
       concluded(outcome, status === "unresolved" ? unresolved() : used()),
     PaymentLinkUsed: () => concluded(outcome, used()),
     PaymentLinkUnresolved: () => concluded(outcome, unresolved()),
     PaymentLinkUnrecognized: () => concluded(outcome, unrecognized()),
-    PaymentLinkNotFound: () =>
-      concluded(
-        outcome,
-        new LinkScreen<ExternalClaimAction>(
-          m.claim_not_found_title(),
-          m.claim_not_found(),
-          "done",
-        ),
-      ),
-    LinkCodeMismatch: () =>
-      concluded(
-        outcome,
-        new LinkScreen<ExternalClaimAction>(
-          m.receive_link_incomplete_title(),
-          m.claim_reopen(),
-          "done",
-        ),
-      ),
+    PaymentLinkNotFound: () => concluded(outcome, notFound()),
+    LinkCodeMismatch: () => concluded(outcome, codeMismatch()),
     InvalidAddress: () =>
       fieldProblem("destination", m.common_address_invalid()),
     ExternalMemoRequired: () =>
       fieldProblem("memo", m.external_deposit_needs_memo()),
     MemoNotAllowed: () => fieldProblem("memo", m.external_muxed_note()),
     RecipientCannotReceive: ({ reason }) =>
-      fieldProblem(
-        "destination",
-        Match.value(reason).pipe(
-          Match.when("no_account", () => m.common_account_cannot_receive()),
-          Match.when("no_trustline", () =>
-            m.common_recipient_no_trustline({ asset: code }),
-          ),
-          Match.when("not_authorized", () =>
-            m.common_recipient_not_authorized({ asset: code }),
-          ),
-          Match.when("no_capacity", () =>
-            m.common_recipient_no_capacity({ asset: code }),
-          ),
-          Match.exhaustive,
-        ),
-      ),
+      fieldProblem("destination", cannotReceive(reason, asset)),
     LinkUnclaimable: ({ reason }) =>
       Match.value(reason).pipe(
         Match.when("destination_is_link", () =>
@@ -196,17 +145,8 @@ const mapResult = (
     DeviceFailure: () =>
       mode.kind === "review"
         ? ExternalClaimResult.RetryLookup({ message: lookupFailedMessage() })
-        : concluded(
-            outcome,
-            notSent(thenStillInLink(m.link_device_failed()), "check"),
-          ),
-    Offline: onUnavailable,
-    ServerUnreachable: onUnavailable,
-    LedgerUnreachable: onUnavailable,
-    ServiceFailed: onUnavailable,
-    SessionRequired: onUnavailable,
-    RateLimited: onUnavailable,
-    InvalidResponse: onUnavailable,
+        : concluded(outcome, notSent(thenStillInLink(m.link_device_failed()))),
+    ...whenUnavailable(onUnavailable),
   });
 };
 

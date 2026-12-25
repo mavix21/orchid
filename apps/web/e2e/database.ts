@@ -7,19 +7,33 @@ const migrations = fileURLToPath(
   import.meta.resolve("@workspace/wallet/migrate"),
 );
 
-const run = (command: string, args: ReadonlyArray<string>, env = {}) =>
+const run = (
+  command: string,
+  args: ReadonlyArray<string>,
+  env = {},
+  input = "",
+) =>
   spawnSync(command, args, {
     encoding: "utf8",
+    input,
     env: { ...process.env, ...env },
   });
 
-const required = (command: string, args: ReadonlyArray<string>, env = {}) => {
-  const result = run(command, args, env);
+export const required = (
+  command: string,
+  args: ReadonlyArray<string>,
+  {
+    env = {},
+    input = "",
+    failure = `${command} ${args.join(" ")} failed`,
+  } = {},
+) => {
+  const result = run(command, args, env, input);
 
   if (result.status !== 0)
-    throw new Error(
-      `${command} ${args.join(" ")} failed: ${result.stderr || result.stdout}`,
-    );
+    throw new Error(`${failure}: ${result.stderr || result.stdout}`);
+
+  return result.stdout;
 };
 
 const pause = (milliseconds: number) =>
@@ -69,7 +83,9 @@ export default async function startE2eDatabase() {
   if (!(await acceptsConnections(60)))
     throw new Error(`${e2eContainer} did not accept connections`);
 
-  required("bun", [migrations], { DATABASE_URL_UNPOOLED: e2eDatabaseUrl });
+  required("bun", [migrations], {
+    env: { DATABASE_URL_UNPOOLED: e2eDatabaseUrl },
+  });
 
   return () => {
     run("docker", ["stop", e2eContainer]);

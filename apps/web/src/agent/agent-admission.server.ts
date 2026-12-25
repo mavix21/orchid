@@ -38,7 +38,7 @@ export class SpendExhausted extends Schema.TaggedError<SpendExhausted>()(
   {},
 ) {}
 
-export type AdmissionRefusal =
+type AdmissionRefusal =
   | RateLimited
   | HumanCheckRequired
   | SpendExhausted

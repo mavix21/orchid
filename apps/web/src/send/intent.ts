@@ -103,10 +103,7 @@ export function intentOf(
 
   if (Result.isFailure(to)) return Result.fail(to.failure);
 
-  const amount = parseAmount(
-    form.amount.trim().replace(",", "."),
-    precisionOf(asset),
-  );
+  const amount = parseAmount(form.amount, precisionOf(asset));
 
   if (Option.isNone(amount))
     return Result.fail(new FieldProblem("amount", m.common_amount_invalid()));

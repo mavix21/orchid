@@ -165,7 +165,7 @@ export function HumanCheckChallenge() {
   );
 }
 
-export function HumanCheckWidget({ quiet = false }: { quiet?: boolean }) {
+export function HumanCheckWidget() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [attempt, setAttempt] = useState(0);
   const status = useHumanCheckStatus();
@@ -188,27 +188,6 @@ export function HumanCheckWidget({ quiet = false }: { quiet?: boolean }) {
       </Button>
     </div>
   );
-
-  if (quiet)
-    return (
-      <div>
-        <div
-          key={attempt}
-          ref={setHost}
-          aria-hidden={status !== "interactive"}
-          className={
-            status === "interactive"
-              ? "flex justify-center px-5 pb-safe"
-              : "pointer-events-none h-0 overflow-hidden opacity-0"
-          }
-        />
-        {status === "unavailable" ? (
-          <div className="px-5 pb-safe">
-            <div className="relative h-18">{retry}</div>
-          </div>
-        ) : null}
-      </div>
-    );
 
   return (
     <div className="relative flex h-18 w-full shrink-0 items-center justify-center">

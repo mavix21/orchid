@@ -8,6 +8,7 @@ import { AgentWallets, concealFailure } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { admits } from "../server/rate-limits.server";
 import { requestWalletLayer } from "../server/wallet.server";
 import { BoundWallet } from "./operations/bound-wallet.server";
 
@@ -15,23 +16,11 @@ export type BindConnectedApp = (
   address: AccountAddress,
 ) => Layer.Layer<BoundWallet, ServerFailure>;
 
-const admitsConnectedAppCall = (address: AccountAddress) =>
-  Effect.tryPromise(() =>
-    env.CONNECTED_APP_RATE_LIMITER.limit({ key: address }),
-  ).pipe(
-    Effect.map((outcome) => outcome.success),
-    Effect.catch(() =>
-      Effect.logWarning("Connected app rate limiter unavailable").pipe(
-        Effect.as(false),
-      ),
-    ),
-  );
-
 export const connectedAppWalletLayer: BindConnectedApp = (address) =>
   Layer.effect(
     BoundWallet,
     Effect.gen(function* () {
-      if (!(yield* admitsConnectedAppCall(address)))
+      if (!(yield* admits(env.CONNECTED_APP_RATE_LIMITER, address, false)))
         return yield* new RateLimited();
 
       return (yield* AgentWallets).bind(address);

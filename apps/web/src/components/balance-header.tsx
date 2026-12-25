@@ -31,13 +31,11 @@ export function BalanceHeader({
           @{username}
         </p>
       </div>
-      <div className="flex flex-col gap-1">
-        <DollarFigure
-          dollars={dollars}
-          className="text-display"
-          data-testid="home-balance"
-        />
-      </div>
+      <DollarFigure
+        dollars={dollars}
+        className="text-display"
+        data-testid="home-balance"
+      />
       <div className="flex gap-2">
         <ActionTile
           label={m.common_send()}

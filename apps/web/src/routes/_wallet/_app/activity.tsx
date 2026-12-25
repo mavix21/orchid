@@ -5,7 +5,6 @@ import { Skeleton } from "@workspace/ui/components/skeleton";
 import type {
   ActivityCursor,
   ActivityEntry,
-  ActivityOutcome,
   PaidRequest,
   RequestActivityPage,
 } from "@workspace/wallet";
@@ -25,7 +24,7 @@ import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import type { ShownActivity } from "@/wallet/session-reads";
 import { rendersForSession } from "@/wallet/session-render";
-import { unavailableMessage } from "@/wallet/unavailable";
+import { walletProblem } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/_app/activity")({
@@ -72,23 +71,6 @@ function ActivitySkeleton() {
   );
 }
 
-const activityProblem = (
-  activity: Exclude<ActivityOutcome, { _tag: "RequestActivityPage" }>,
-) =>
-  Match.valueTags(activity, {
-    NotOpened: () => m.common_account_activating(),
-    InvalidAddress: () => m.common_stored_key_invalid(),
-    NoWallet: () => m.session_no_wallet(),
-    UnsupportedDevice: () => m.device_cannot_read_key(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
-  });
-
 function AllActivity() {
   const shown = useActivityRead(Route.id, Route.useLoaderData());
 
@@ -106,7 +88,7 @@ function ShownActivityList({
   const snapshot = useMemo(() => activitySnapshot(activity), [activity]);
 
   if (!Predicate.isTagged(activity, "RequestActivityPage"))
-    return <ActivityProblem message={activityProblem(activity)} />;
+    return <ActivityProblem message={walletProblem(activity)} />;
 
   return (
     <ActivityFrame>

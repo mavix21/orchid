@@ -1,8 +1,6 @@
-import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/button";
 import type { PaymentRequestOpen } from "@workspace/wallet";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 import {
@@ -13,8 +11,8 @@ import {
   ModalHeader,
   ModalTitle,
 } from "@/components/modal";
-import { DeliveryActions } from "@/links/link-reveal";
-import { type Delivery, delivered, nextDelivery } from "@/links/link-step";
+import { DeliveryActions, DeliveryNote } from "@/links/link-reveal";
+import { type Delivery, nextDelivery } from "@/links/link-step";
 import {
   type ShareResult,
   type ShareableLink,
@@ -29,18 +27,6 @@ interface SharedRequest {
   readonly delivery: Delivery;
   readonly delivering: boolean;
 }
-
-const deliveryNote = (delivery: Delivery) =>
-  Match.value(delivery).pipe(
-    Match.when("none", () => Option.none<string>()),
-    Match.when("shared", () => Option.some(m.payment_request_shared())),
-    Match.when("copied", () => Option.some(m.payment_request_copied())),
-    Match.when("dismissed", () =>
-      Option.some(m.payment_request_share_dismissed()),
-    ),
-    Match.when("failed", () => Option.some(m.payment_request_share_failed())),
-    Match.exhaustive,
-  );
 
 export function useRequestShare() {
   const [shared, setShared] = useState(Option.none<SharedRequest>());
@@ -109,15 +95,10 @@ export function RequestShareModal({
                   })}
                 </ModalDescription>
               </ModalHeader>
-              <p
-                role="status"
-                className="flex min-h-6 items-center justify-center gap-2 text-label text-accent-foreground"
-              >
-                {delivered(delivery) ? (
-                  <CheckIcon className="size-5 shrink-0" />
-                ) : null}
-                {Option.getOrUndefined(deliveryNote(delivery))}
-              </p>
+              <DeliveryNote
+                delivery={delivery}
+                copied={m.payment_request_copied()}
+              />
               <ModalFooter>
                 <DeliveryActions
                   delivering={delivering}

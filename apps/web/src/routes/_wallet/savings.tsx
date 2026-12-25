@@ -28,13 +28,14 @@ import * as Schema from "effect/Schema";
 import { Screen, ScreenActions } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import { PiggyBank } from "@/savings/piggy-bank";
+import { savingsEffects } from "@/savings/savings-client";
+import { type SavingsRead, savingsRead } from "@/savings/savings-read";
+import { type DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
 import {
-  type SavingsRead,
-  activateSavings,
-  savingsRead,
-} from "@/savings/savings-read";
-import { DeviceFailure, useWalletTask } from "@/send/use-wallet-task";
-import { unavailableMessage, unavailableNotice } from "@/wallet/unavailable";
+  unavailableMessage,
+  unavailableNotice,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/savings")({
@@ -200,11 +201,8 @@ function Activation() {
 
   const activate = () => {
     setStep(ActivationStep.Activating());
-    task.run(activateSavings, (answer) => {
-      if (
-        answer instanceof DeviceFailure ||
-        !(answer instanceof SavingsActivated)
-      )
+    task.run(savingsEffects.activate(), (answer) => {
+      if (!(answer instanceof SavingsActivated))
         return setStep(
           ActivationStep.Ready({ problem: activationProblem(answer) }),
         );
@@ -366,13 +364,7 @@ const savingsView = ({ availability, activation }: SavingsRead) =>
         reassurance={m.savings_balance_unchanged()}
       />
     ),
-    Offline: unchecked,
-    ServerUnreachable: unchecked,
-    LedgerUnreachable: unchecked,
-    ServiceFailed: unchecked,
-    SessionRequired: unchecked,
-    RateLimited: unchecked,
-    InvalidResponse: unchecked,
+    ...whenUnavailable(unchecked),
   });
 
 const savingsState = ({ availability, activation }: SavingsRead) =>

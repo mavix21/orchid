@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import { memoByteLimit, memoBytes, otherNetworkName } from "@/send/intent";
 import { m } from "@/paraglide/messages";
 
-export type ExternalClaimField = "destination" | "memo";
+type ExternalClaimField = "destination" | "memo";
 
 export class ExternalClaimFieldProblem {
   constructor(

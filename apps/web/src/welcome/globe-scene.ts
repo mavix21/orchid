@@ -17,8 +17,16 @@ const landCells = Uint8Array.from(atob(landMask.cells), (character) =>
   character.charCodeAt(0),
 );
 
+type Parallel = { readonly sine: number; readonly spread: number };
+
+const parallelOf = (latitude: number): Parallel => ({
+  sine: Math.sin(latitude * radians),
+  spread: Math.cos(latitude * radians),
+});
+
 const landDots = Array.from({ length: landMask.rows }, (_, row) => {
   const latitude = landMask.south + (row + 0.5) * landMask.step;
+  const parallel = parallelOf(latitude);
   const stride = Math.max(1, Math.round(1 / Math.cos(latitude * radians)));
 
   return Array.from({ length: landMask.columns }, (_, column) => column)
@@ -28,10 +36,10 @@ const landDots = Array.from({ length: landMask.rows }, (_, row) => {
 
       return ((landCells[cell >> 3] ?? 0) >> (cell & 7)) & 1;
     })
-    .flatMap((column) => [
-      landMask.west + (column + 0.5) * landMask.step,
-      latitude,
-    ]);
+    .map((column) => ({
+      longitude: landMask.west + (column + 0.5) * landMask.step,
+      parallel,
+    }));
 }).flat();
 
 type View = { longitude: number; latitude: number };
@@ -61,13 +69,6 @@ const blendViews = (from: View, to: View, progress: number): View => ({
   longitude:
     from.longitude + shortestTurn(from.longitude, to.longitude) * progress,
   latitude: from.latitude + (to.latitude - from.latitude) * progress,
-});
-
-type Parallel = { readonly sine: number; readonly spread: number };
-
-const parallelOf = (latitude: number): Parallel => ({
-  sine: Math.sin(latitude * radians),
-  spread: Math.cos(latitude * radians),
 });
 
 const projector = (view: View, radius: number) => {
@@ -105,32 +106,20 @@ const alphaOf = (color: string) => {
     : (alpha: number) => `${opened} / ${alpha})`;
 };
 
-const landParallels = Array.from({ length: landDots.length / 2 }, (_, dot) =>
-  parallelOf(landDots[dot * 2 + 1] ?? 0),
-);
-
-const graticuleLines: ReadonlyArray<ReadonlyArray<readonly [number, number]>> =
-  [
-    ...Array.from({ length: 12 }, (_, index) =>
-      Array.from(
-        { length: 46 },
-        (_, step) => [index * 30 - 180, step * 4 - 90] as const,
-      ),
-    ),
-    ...[-60, -30, 0, 30, 60].map((latitude) =>
-      Array.from(
-        { length: 91 },
-        (_, step) => [step * 4 - 180, latitude] as const,
-      ),
-    ),
-  ];
-
-const graticule = graticuleLines.map((line) =>
-  line.map(([longitude, latitude]) => ({
-    longitude,
-    parallel: parallelOf(latitude),
-  })),
-);
+const graticule = [
+  ...Array.from({ length: 12 }, (_, index) =>
+    Array.from({ length: 46 }, (_, step) => ({
+      longitude: index * 30 - 180,
+      parallel: parallelOf(step * 4 - 90),
+    })),
+  ),
+  ...[-60, -30, 0, 30, 60].map((latitude) =>
+    Array.from({ length: 91 }, (_, step) => ({
+      longitude: step * 4 - 180,
+      parallel: parallelOf(latitude),
+    })),
+  ),
+];
 
 const bezierAt = (
   start: { x: number; y: number },
@@ -241,11 +230,8 @@ export function paint(
 
   const frontDots: Projected[] = [];
 
-  for (let index = 0; index < landDots.length; index += 2) {
-    const point = toScreen(
-      landDots[index] ?? 0,
-      landParallels[index / 2] ?? parallelOf(0),
-    );
+  for (const { longitude, parallel } of landDots) {
+    const point = toScreen(longitude, parallel);
 
     if (point.depth < 0)
       context.fillRect(
@@ -364,7 +350,7 @@ export const sceneKey = (scene: Scene, palette: Palette) =>
     palette.accent,
   ].join(" ");
 
-export type GlobeFrame = {
+type GlobeFrame = {
   turn: number;
   settled: boolean;
   arrived: boolean;

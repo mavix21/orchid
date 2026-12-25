@@ -17,7 +17,11 @@ import {
 } from "@/components/screen";
 import { TopNav, type TopNavAction } from "@/components/top-nav";
 import { sessionLapse } from "@/wallet/session-lapse";
-import { retryable, unavailableMessage } from "@/wallet/unavailable";
+import {
+  retryable,
+  unavailableMessage,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 type Refusal = Exclude<RestoreOutcome, { _tag: "Restored" | "BackupLocated" }>;
@@ -34,13 +38,7 @@ const refusal = (outcome: Refusal) =>
     RestoreUnverified: () => m.restore_unverified(),
     UnsupportedDevice: () => m.device_cannot_store_key(),
     CorruptDeviceWallet: () => m.restore_corrupt_device(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
+    ...whenUnavailable(unavailableMessage),
   });
 
 const stageCopy = (progress: BackupLocated | undefined) =>

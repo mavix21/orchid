@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -28,17 +27,13 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { HomeOrJoin } from "@/components/next-steps";
 import { OptionRow } from "@/components/option-row";
-import { Screen, ScreenActions } from "@/components/screen";
+import { Screen, ScreenActions, ScreenProblem } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
-import {
-  LinkResultScreen,
-  LinkWorking,
-  ResultButton,
-  ResultLink,
-} from "@/links/link-result";
+import { ClaimResult } from "@/links/claim-result";
+import { LinkWorking } from "@/links/link-result";
 import type { LinkScreen } from "@/links/outcomes";
+import { whenUnavailable } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 import { amountLabel } from "@/send/money";
 import { ReviewRow } from "@/send/payment-review";
@@ -61,7 +56,12 @@ import {
   payoutNotFoundScreen,
   payoutScreen,
 } from "./payout-outcomes";
-import { PayoutLogo, PayoutTracker, SimulationNotice } from "./payout-status";
+import {
+  PayoutLogo,
+  PayoutTracker,
+  SimulationNotice,
+  payoutCompleted,
+} from "./payout-status";
 
 const followInterval = 2000;
 
@@ -89,11 +89,6 @@ type PayoutFlowStep = Data.TaggedEnum<{
 }>;
 
 const PayoutFlowStep = Data.taggedEnum<PayoutFlowStep>();
-
-const finished = (status: Option.Option<PayoutStep>) =>
-  Option.exists(status, (found) =>
-    Predicate.isTagged(found, "PayoutCompleted"),
-  );
 
 export function PayoutFlow({
   code,
@@ -152,7 +147,7 @@ export function PayoutFlow({
     if (
       !Predicate.isTagged(step, "Following") ||
       step.confirming ||
-      finished(step.status)
+      payoutCompleted(step.status)
     )
       return;
 
@@ -258,13 +253,7 @@ export function PayoutFlow({
         Match.tags({
           ExternalLinkSettled: follow,
           ExternalLinkPending: follow,
-          Offline: follow,
-          ServerUnreachable: follow,
-          LedgerUnreachable: follow,
-          ServiceFailed: follow,
-          SessionRequired: follow,
-          RateLimited: follow,
-          InvalidResponse: follow,
+          ...whenUnavailable(follow),
           DeviceFailure: follow,
         }),
         Match.orElse(conclude),
@@ -434,11 +423,7 @@ export function PayoutFlow({
                   <FieldDescription>{method.accountHint()}</FieldDescription>
                 )}
               </Field>
-              {Option.isSome(notice) ? (
-                <p role="alert" className="text-body text-destructive">
-                  {notice.value}
-                </p>
-              ) : null}
+              <ScreenProblem problem={notice} />
             </main>
             <ScreenActions>
               <Button
@@ -494,32 +479,23 @@ export function PayoutFlow({
               aria-label={m.payout_review_summary({ method: method.name })}
               className="flex flex-col divide-y divide-border rounded-lg border border-border px-4"
             >
-              <ReviewRow label={m.payout_review_to()}>
+              <ReviewRow label={m.common_to()}>
                 <span className="inline-flex max-w-full items-center gap-2">
                   <PayoutLogo method={method} />
                   <span className="min-w-0 wrap-anywhere">
-                    {m.payout_review_account({
-                      method: method.name,
-                      account: payoutAccountLabel(shown.destination),
-                    })}
+                    {method.name} {payoutAccountLabel(shown.destination)}
                   </span>
                 </span>
               </ReviewRow>
               <ReviewRow label={m.payout_review_from_link()}>
                 {amountLabel(shown.claim.amount, shown.claim.asset)}
               </ReviewRow>
-              <ReviewRow label={m.payout_review_fee()}>
-                {m.payout_review_free()}
-              </ReviewRow>
+              <ReviewRow label={m.common_fee()}>{m.common_free()}</ReviewRow>
             </dl>
             <p className="text-body text-pretty text-muted-foreground">
               {m.payout_review_note()}
             </p>
-            {Option.isSome(notice) ? (
-              <p role="alert" className="text-body text-destructive">
-                {notice.value}
-              </p>
-            ) : null}
+            <ScreenProblem problem={notice} />
           </main>
           <ScreenActions>
             <Button
@@ -545,22 +521,7 @@ export function PayoutFlow({
         <div className="px-5 pt-4">
           <SimulationNotice />
         </div>
-        <LinkResultScreen outcome={outcome} screen={screen}>
-          {Match.value(screen.action).pipe(
-            Match.when("check", () => (
-              <ResultButton onClick={onRecheck}>
-                {m.receive_check_again()}
-              </ResultButton>
-            )),
-            Match.when("done", () => (
-              <ResultLink link={<Link to="/" />}>
-                {m.receive_go_start()}
-              </ResultLink>
-            )),
-            Match.when("used", () => <HomeOrJoin />),
-            Match.exhaustive,
-          )}
-        </LinkResultScreen>
+        <ClaimResult outcome={outcome} screen={screen} onRecheck={onRecheck} />
       </Screen>
     ),
   });

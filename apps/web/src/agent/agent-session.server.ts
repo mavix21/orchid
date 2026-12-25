@@ -19,6 +19,7 @@ import {
   requestWalletLayer,
   walletSettingsLayer,
 } from "../server/wallet.server";
+import { admits } from "../server/rate-limits.server";
 import {
   AgentAdmission,
   AssistantLimiter,
@@ -32,17 +33,7 @@ import { BoundWallet } from "./operations/bound-wallet.server";
 
 const assistantLimiterLayer = Layer.suspend(() =>
   Layer.succeed(AssistantLimiter, {
-    admitsTurn: (address) =>
-      Effect.tryPromise(() =>
-        env.AGENT_RATE_LIMITER.limit({ key: address }),
-      ).pipe(
-        Effect.map((outcome) => outcome.success),
-        Effect.catch(() =>
-          Effect.logWarning("Assistant rate limiter unavailable").pipe(
-            Effect.as(false),
-          ),
-        ),
-      ),
+    admitsTurn: (address) => admits(env.AGENT_RATE_LIMITER, address, false),
   }),
 );
 

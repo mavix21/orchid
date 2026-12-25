@@ -1,22 +1,18 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import type {
-  InvalidAddress,
-  NeedsReopening,
-  UnsupportedDevice,
-  WalletUnavailable,
-} from "@workspace/wallet";
+import type { Holding } from "@workspace/wallet";
 import * as Match from "effect/Match";
 
 import { ScreenActions, ScreenNote, ScreenStatus } from "@/components/screen";
-import { UnavailableNotice, unavailableNotice } from "@/wallet/unavailable";
+import {
+  UnavailableNotice,
+  unavailableNotice,
+  whenUnavailable,
+} from "@/wallet/unavailable";
+import type { ShownOverview } from "@/wallet/session-reads";
 import { m } from "@/paraglide/messages";
 
-export type UnavailableOverview =
-  | NeedsReopening
-  | InvalidAddress
-  | UnsupportedDevice
-  | WalletUnavailable;
+export type UnavailableOverview = Exclude<typeof ShownOverview.Type, Holding>;
 
 export function SendUnavailable({
   overview,
@@ -35,13 +31,7 @@ export function SendUnavailable({
       new UnavailableNotice(m.common_stored_key_invalid(), false),
     UnsupportedDevice: () =>
       new UnavailableNotice(m.device_cannot_read_key(), false),
-    Offline: unavailableNotice,
-    ServerUnreachable: unavailableNotice,
-    LedgerUnreachable: unavailableNotice,
-    ServiceFailed: unavailableNotice,
-    SessionRequired: unavailableNotice,
-    RateLimited: unavailableNotice,
-    InvalidResponse: unavailableNotice,
+    ...whenUnavailable(unavailableNotice),
   });
 
   return (

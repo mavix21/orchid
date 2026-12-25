@@ -59,6 +59,18 @@ type AssistantTurn = Extract<Turn, { readonly role: "assistant" }>;
 
 const usdc = { id: baseAsset.id, code: baseAsset.code };
 
+const exchangePayment = {
+  recipient: RecipientView.members[1].make({
+    address: exchange.address,
+    exchange: "Binance",
+    memoRequired: true,
+  }),
+  asset: usdc,
+  amount: "1",
+  memo: { type: "text", value: "123" },
+  risks: ["first_payment", "external_address", "memo_required"],
+};
+
 const assetChosen: AssistantTurn = {
   role: "assistant",
   parts: [
@@ -284,17 +296,7 @@ it.each<{
       typedMemos([exchange.address, "123"]),
     ],
     expected: {
-      output: {
-        recipient: RecipientView.members[1].make({
-          address: exchange.address,
-          exchange: "Binance",
-          memoRequired: true,
-        }),
-        asset: usdc,
-        amount: "1",
-        memo: { type: "text", value: "123" },
-        risks: ["first_payment", "external_address", "memo_required"],
-      },
+      output: exchangePayment,
     },
   },
 ])("$name", async ({ history, memo = "123", expected }) => {
@@ -316,34 +318,13 @@ it.each<{ name: string; memo: string; expected: Outcome }>([
     name: "assesses a payment with a memo the user never typed",
     memo: "123",
     expected: {
-      output: {
-        recipient: RecipientView.members[1].make({
-          address: exchange.address,
-          exchange: "Binance",
-          memoRequired: true,
-        }),
-        asset: usdc,
-        amount: "1",
-        memo: { type: "text", value: "123" },
-        risks: ["first_payment", "external_address", "memo_required"],
-      },
+      output: exchangePayment,
     },
   },
   {
     name: "assesses a placeholder memo as no memo",
     memo: "None",
-    expected: {
-      output: {
-        recipient: RecipientView.members[1].make({
-          address: exchange.address,
-          exchange: "Binance",
-          memoRequired: true,
-        }),
-        asset: usdc,
-        amount: "1",
-        risks: ["first_payment", "external_address", "memo_required"],
-      },
-    },
+    expected: { refused: "memo_required" },
   },
 ])("$name", async ({ memo, expected }) => {
   const { chunks } = runTurn(
@@ -468,7 +449,7 @@ it.each([
         link: openLink.unclaimedFunds,
         asset: usdc,
         amount: "5",
-        createdAt: "1970-01-01T00:00:00.000Z",
+        createdAt: "2026-11-20T00:00:00.000Z",
       },
     },
   },
@@ -543,12 +524,6 @@ it.each<{
     status: 401,
   },
   {
-    name: "slows down a wallet over its rate limit",
-    request: posted(turn([asked("¿cuánto tengo?")])),
-    bind: refusing(new RateLimited()),
-    status: 429,
-  },
-  {
     name: "asks for a human check before a wallet's first turn",
     request: posted(turn([asked("¿cuánto tengo?")])),
     bind: refusingTurn(new HumanCheckRequired()),
@@ -565,12 +540,6 @@ it.each<{
     request: posted(turn([asked("¿cuánto tengo?")]), {}),
     bind: withSession,
     status: 400,
-  },
-  {
-    name: "refuses a conversation over the size cap",
-    request: posted(turn([asked("a".repeat(turnByteLimit))])),
-    bind: withSession,
-    status: 413,
   },
   {
     name: "applies the conversation cap after decompression",

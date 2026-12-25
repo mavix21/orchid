@@ -27,7 +27,12 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { ReviewHero } from "@/components/review-hero";
-import { ScreenActions, ScreenNote, ScreenStatus } from "@/components/screen";
+import {
+  ScreenActions,
+  ScreenNote,
+  ScreenStatus,
+  ScreenProblem,
+} from "@/components/screen";
 import { AmountPad } from "@/send/amount-pad";
 import { amountLabel } from "@/send/money";
 import { ReviewRow } from "@/send/payment-review";
@@ -41,6 +46,7 @@ import {
   ResultLink,
 } from "./link-result";
 import {
+  type CheckAction,
   type RecoverableLink,
   createLinkResult,
   preparedLinkResult,
@@ -219,11 +225,7 @@ function LinkReview({
             />
           </Field>
         </FieldLabel>
-        {Option.isSome(problem) ? (
-          <p role="alert" className="text-body text-destructive">
-            {problem.value}
-          </p>
-        ) : null}
+        <ScreenProblem problem={problem} />
       </main>
       <ScreenActions>
         <Button
@@ -494,11 +496,7 @@ export function LinkFlow({
   };
 
   const prepareOffered = useEffectEvent(() => {
-    if (
-      Predicate.isTagged(state.step, "Reviewing") &&
-      Option.isSome(initialAmount)
-    )
-      review(state.step.intent);
+    if (Predicate.isTagged(state.step, "Reviewing")) review(state.step.intent);
   });
 
   useEffect(prepareOffered, []);
@@ -518,6 +516,24 @@ export function LinkFlow({
       send(LinkEvent.CheckAnswered({ answer })),
     );
   };
+
+  const checkAction = (action: CheckAction) =>
+    Match.value(action).pipe(
+      Match.when("check", () => (
+        <ResultButton onClick={check}>{m.receive_check_again()}</ResultButton>
+      )),
+      Match.when("home", () => (
+        <ResultLink link={<Link to="/home" />}>
+          {m.common_back_home()}
+        </ResultLink>
+      )),
+      Match.when("links", () => (
+        <ResultLink link={<Link to="/links" />}>
+          {m.link_view_mine()}
+        </ResultLink>
+      )),
+      Match.exhaustive,
+    );
 
   const deliver = (
     link: PaymentLinkCreated,
@@ -613,21 +629,6 @@ export function LinkFlow({
                     {m.link_change_amount()}
                   </ResultButton>
                 )),
-                Match.when("check", () => (
-                  <ResultButton onClick={check}>
-                    {m.receive_check_again()}
-                  </ResultButton>
-                )),
-                Match.when("home", () => (
-                  <ResultLink link={<Link to="/home" />}>
-                    {m.common_back_home()}
-                  </ResultLink>
-                )),
-                Match.when("links", () => (
-                  <ResultLink link={<Link to="/links" />}>
-                    {m.link_view_mine()}
-                  </ResultLink>
-                )),
                 Match.when("assets", () => (
                   <ResultLink link={<Link to="/send" />}>
                     {m.link_choose_asset()}
@@ -643,7 +644,7 @@ export function LinkFlow({
                     </ResultLink>
                   </>
                 )),
-                Match.exhaustive,
+                Match.orElse(checkAction),
               )}
             </LinkResultScreen>
           );
@@ -661,24 +662,7 @@ export function LinkFlow({
 
           return (
             <LinkResultScreen outcome={outcome._tag} screen={screen}>
-              {Match.value(screen.action).pipe(
-                Match.when("check", () => (
-                  <ResultButton onClick={check}>
-                    {m.receive_check_again()}
-                  </ResultButton>
-                )),
-                Match.when("home", () => (
-                  <ResultLink link={<Link to="/home" />}>
-                    {m.common_back_home()}
-                  </ResultLink>
-                )),
-                Match.when("links", () => (
-                  <ResultLink link={<Link to="/links" />}>
-                    {m.link_view_mine()}
-                  </ResultLink>
-                )),
-                Match.exhaustive,
-              )}
+              {checkAction(screen.action)}
             </LinkResultScreen>
           );
         },

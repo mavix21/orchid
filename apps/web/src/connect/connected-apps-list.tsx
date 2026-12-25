@@ -14,11 +14,11 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 
 import { formattingLocale, formattingTimeZone } from "@/locale/format";
+import { ScreenProblem } from "@/components/screen";
 import { m } from "@/paraglide/messages";
-import { sessionLapse } from "@/wallet/session-lapse";
+import { noteLapse } from "@/wallet/session-lapse";
 
 import type {
   ConnectedApp,
@@ -45,13 +45,7 @@ type Listed = Extract<AppsView, { _tag: "Listed" }>;
 const AppsView = Data.taggedEnum<AppsView>();
 
 const noted = <A, E>(program: Effect.Effect<A, E>) =>
-  program.pipe(
-    Effect.tapError((failure) =>
-      Effect.sync(() => {
-        if (Predicate.isTagged(failure, "SessionRequired")) sessionLapse.note();
-      }),
-    ),
-  );
+  program.pipe(Effect.tapError(noteLapse));
 
 const opening = noted(
   loaded.pipe(Effect.flatMap((client) => client.firstApps)),
@@ -156,14 +150,7 @@ export function ConnectedAppsList() {
     ),
     Listed: (listed) => (
       <div className="flex flex-col gap-2" data-testid="connected-apps">
-        {Option.match(listed.problem, {
-          onNone: () => null,
-          onSome: (text) => (
-            <p role="alert" className="text-body text-destructive">
-              {text}
-            </p>
-          ),
-        })}
+        <ScreenProblem problem={listed.problem} />
         {listed.apps.length === 0 && Option.isNone(listed.next) ? (
           <p className="text-body text-muted-foreground">
             {m.connected_apps_none()}
