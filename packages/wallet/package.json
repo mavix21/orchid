@@ -15,7 +15,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && turbo check:boundary --filter=web",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun scripts/migrate.server.ts",
     "testnet:verify": "bun scripts/testnet.server.ts",
     "testnet:link-claim": "bun scripts/testnet-link-claim-prefunded.server.ts",
     "channels:open": "bun scripts/open-channels.ts",
