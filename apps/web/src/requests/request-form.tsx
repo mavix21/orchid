@@ -16,10 +16,11 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { ScreenActions } from "@/components/screen";
+import { ScreenActions, ScreenProblem } from "@/components/screen";
 import { AmountPad } from "@/send/amount-pad";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
+import { whenUnavailable } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 import { requestRefusal } from "./request-refusal";
@@ -86,13 +87,7 @@ export function RequestForm() {
         NoWallet: (refusal) => refuse(requestRefusal(refusal)),
         UnsupportedDevice: (refusal) => refuse(requestRefusal(refusal)),
         DeviceFailure: (refusal) => refuse(requestRefusal(refusal)),
-        Offline: (refusal) => refuse(requestRefusal(refusal)),
-        ServerUnreachable: (refusal) => refuse(requestRefusal(refusal)),
-        LedgerUnreachable: (refusal) => refuse(requestRefusal(refusal)),
-        ServiceFailed: (refusal) => refuse(requestRefusal(refusal)),
-        SessionRequired: (refusal) => refuse(requestRefusal(refusal)),
-        RateLimited: (refusal) => refuse(requestRefusal(refusal)),
-        InvalidResponse: (refusal) => refuse(requestRefusal(refusal)),
+        ...whenUnavailable((refusal) => refuse(requestRefusal(refusal))),
       });
     });
   };
@@ -159,11 +154,7 @@ export function RequestForm() {
               </FieldError>
             ) : null}
           </Field>
-          {Option.isSome(problem) ? (
-            <p role="alert" className="text-body text-destructive">
-              {problem.value}
-            </p>
-          ) : null}
+          <ScreenProblem problem={problem} />
         </main>
         <ScreenActions>
           <Button
@@ -182,7 +173,7 @@ export function RequestForm() {
             nativeButton={false}
             render={<Link to="/links" data-testid="view-links" />}
           >
-            {m.payment_request_view_links()}
+            {m.link_view_mine()}
           </Button>
         </ScreenActions>
       </form>

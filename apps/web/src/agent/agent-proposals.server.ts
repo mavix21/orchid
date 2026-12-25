@@ -5,7 +5,6 @@ import {
   type PaymentMemo,
   UnclaimedFundsId,
 } from "@workspace/wallet";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -30,20 +29,13 @@ import {
   heldAmountInput,
   transferInput,
 } from "./operations/transfer-input.server";
-import { decimalOf } from "./operations/views.server";
+import { LinkView, decimalOf, linkViewOf } from "./operations/views.server";
 import { UserInputs } from "./user-inputs.server";
 
 export const PaymentLinkProposal = Schema.Struct({
   asset: Asset,
   amount: Schema.String,
   risks: Schema.Array(RiskFlag),
-});
-
-export const TakeBackProposal = Schema.Struct({
-  link: UnclaimedFundsId,
-  asset: Asset,
-  amount: Schema.String,
-  createdAt: Schema.String,
 });
 
 export const ProposeTransfer = Tool.make("propose_transfer", {
@@ -73,7 +65,7 @@ export const ProposeTakeBack = Tool.make("propose_take_back", {
   description:
     "Prepare taking back one of the user's open payment links. Use a link id from payment_links. It moves no money.",
   parameters: Schema.Struct({ link: UnclaimedFundsId }),
-  success: TakeBackProposal,
+  success: LinkView,
   failure: Refusal,
   failureMode: "return",
   dependencies: [BoundWallet],
@@ -156,11 +148,6 @@ export const proposeTakeBack = Effect.fn("AgentTools.proposeTakeBack")(
 
     if (link === undefined) return yield* refused("link_not_found");
 
-    return TakeBackProposal.make({
-      link: link.unclaimedFunds,
-      asset: link.asset,
-      amount: decimalOf(link.asset, link.amount),
-      createdAt: DateTime.formatIso(link.createdAt),
-    });
+    return linkViewOf(link);
   },
 );

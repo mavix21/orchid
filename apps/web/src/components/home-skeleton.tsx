@@ -19,9 +19,7 @@ export function HomeSkeleton() {
             <Skeleton variant="avatar" className="size-10" />
             <Skeleton className="h-5 w-32" />
           </div>
-          <div className="flex flex-col gap-1">
-            <Skeleton className="h-14 w-44" />
-          </div>
+          <Skeleton className="h-14 w-44" />
           <div className="flex gap-2">
             {actionTiles.map((tile) => (
               <div

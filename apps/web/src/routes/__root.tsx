@@ -74,9 +74,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         </ScriptOnce>
       </head>
       <body>
-        <ThemeProvider defaultTheme="system" storageKey="theme">
-          {children}
-        </ThemeProvider>
+        <ThemeProvider>{children}</ThemeProvider>
         <Scripts />
       </body>
     </html>

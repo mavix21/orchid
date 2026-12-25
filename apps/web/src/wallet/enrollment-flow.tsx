@@ -15,7 +15,6 @@ import {
   type EnrollWalletOutcome,
   type EnrollmentPending,
   type ReadLinkCode,
-  receiveCurrentUntil,
   type ReviewEnrollmentReceiveOutcome,
   type UsernameIssue,
   usernameIssue,
@@ -109,7 +108,7 @@ export function EnrollmentFlow({
   onOpened,
   onRestore,
 }: EnrollmentFlowProps) {
-  const [stage, dispatch] = useReducer(
+  const [stage, send] = useReducer(
     advanceEnrollment,
     EnrollmentStep.Checking(),
   );
@@ -126,10 +125,6 @@ export function EnrollmentFlow({
       mounted.current = false;
     };
   }, []);
-
-  const send = (event: EnrollmentEvent) => {
-    if (mounted.current) dispatch(event);
-  };
 
   const humanCheck = useHumanCheckStatus();
 
@@ -227,7 +222,7 @@ export function EnrollmentFlow({
         currentUntil(review),
         Option.match(shownReceive, {
           onNone: () => Number.POSITIVE_INFINITY,
-          onSome: receiveCurrentUntil,
+          onSome: currentUntil,
         }),
       ) - Date.now();
 
@@ -376,8 +371,6 @@ export function EnrollmentFlow({
         ? Option.none<EnrollmentPending>()
         : await enrollmentClient.pending();
 
-      if (!mounted.current) return;
-
       setDiscarding(false);
       send(
         Option.match(next, {
@@ -418,12 +411,9 @@ export function EnrollmentFlow({
       {EnrollmentStep.$match(stage, {
         Checking: () => <OrchidPending title={m.account_preparing()} />,
         Finishing: ({ username: name }) => (
-          <>
-            <div className="flex flex-1 flex-col">
-              <OpeningFlow username={name} onOpened={onOpened} />
-            </div>
-            <HumanCheckWidget quiet />
-          </>
+          <div className="flex flex-1 flex-col">
+            <OpeningFlow username={name} onOpened={onOpened} />
+          </div>
         ),
         Confirming: ({ pending, committing }) => {
           const opening = committing || pending.stage === "release";

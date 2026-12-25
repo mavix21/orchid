@@ -61,6 +61,17 @@ export const formattingTimeZone = () =>
     () => "UTC",
   );
 
+export const dayAndTime = (at: Date, withSeconds = false) =>
+  at.toLocaleString(formattingLocale(), {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: withSeconds ? "2-digit" : undefined,
+    hourCycle: "h23",
+    timeZone: formattingTimeZone(),
+  });
+
 export const inViewerTimeZone = (at: DateTime.Utc) =>
   DateTime.makeZonedUnsafe(at, { timeZone: formattingTimeZone() });
 

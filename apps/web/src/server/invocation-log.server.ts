@@ -5,7 +5,7 @@ import type { FileRouteTypes } from "../routeTree.gen";
 
 type FetchKind = "document" | "server-fn" | "server-route";
 
-export interface Invocation {
+interface Invocation {
   readonly kind: FetchKind | "cron" | "queue";
   readonly target: string;
 }

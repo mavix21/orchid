@@ -1,5 +1,6 @@
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
 import { ProposeTransfer, proposalToolNames } from "./agent-proposals.server";
@@ -179,34 +180,18 @@ const toolResultOf = (part: AssistantPart) => {
 
   const name = part.type.slice("tool-".length);
 
-  if (part.state === "input-available")
-    return [
-      Prompt.toolResultPart({
-        id: part.toolCallId,
-        name,
-        isFailure: true,
-        result: skippedQuestion,
-        providerExecuted: false,
-      }),
-    ];
-
-  if (part.state === "output-error")
-    return [
-      Prompt.toolResultPart({
-        id: part.toolCallId,
-        name,
-        isFailure: true,
-        result: part.errorText,
-        providerExecuted: false,
-      }),
-    ];
+  const result = Match.value(part).pipe(
+    Match.when({ state: "input-available" }, () => skippedQuestion),
+    Match.when({ state: "output-error" }, ({ errorText }) => errorText),
+    Match.orElse(({ output }) => output),
+  );
 
   return [
     Prompt.toolResultPart({
       id: part.toolCallId,
       name,
-      isFailure: false,
-      result: part.output,
+      isFailure: part.state !== "output-available",
+      result,
       providerExecuted: false,
     }),
   ];

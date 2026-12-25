@@ -31,6 +31,7 @@ import {
 } from "./entry";
 
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { copyText } from "@/browser/copy-text";
 import { m } from "@/paraglide/messages";
 
 type BurstStyle = React.CSSProperties & { "--angle": string };
@@ -203,14 +204,7 @@ function PartyValue({ party }: { party: Party }) {
 
   if (party instanceof Profile) return partyName(party);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(party.address);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const copy = async () => setCopied(await copyText(party.address));
 
   return (
     <span className="flex items-start gap-2">

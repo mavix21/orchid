@@ -71,26 +71,24 @@ export function PayoutLogo({
 
 type StageState = "done" | "current" | "upcoming";
 
+export const payoutCompleted = (status: Option.Option<PayoutStep>) =>
+  Option.exists(status, (found) =>
+    Predicate.isTagged(found, "PayoutCompleted"),
+  );
+
 const stagesFor = (status: Option.Option<PayoutStep>, method: PayoutMethod) => {
   const reached = Option.match(status, {
     onNone: () => 1,
     onSome: (found) =>
       Predicate.isTagged(found, "PayoutCompleted")
-        ? 3
+        ? 4
         : Predicate.isTagged(found, "PayoutProcessing")
           ? 2
           : 1,
   });
 
   const stateAt = (index: number): StageState =>
-    Match.value(index).pipe(
-      Match.when(
-        (position) => position < reached || reached === 3,
-        (): StageState => "done",
-      ),
-      Match.when(reached, (): StageState => "current"),
-      Match.orElse((): StageState => "upcoming"),
-    );
+    index < reached ? "done" : index === reached ? "current" : "upcoming";
 
   return [
     {
@@ -150,9 +148,7 @@ export function PayoutTracker({
 }) {
   const method = payoutMethodOf(destination);
 
-  const completed = Option.exists(status, (found) =>
-    Predicate.isTagged(found, "PayoutCompleted"),
-  );
+  const completed = payoutCompleted(status);
 
   const stages = stagesFor(status, method);
 

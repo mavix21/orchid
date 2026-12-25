@@ -1,5 +1,5 @@
 import { Suspense, startTransition, useState } from "react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -21,6 +21,7 @@ import { PasskeyBrowserGate } from "@/browser/passkey-browser-gate";
 import { BrandLogo } from "@/components/brand-logo";
 import { deferred } from "@/components/deferred";
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { LoadFailure } from "@/components/load-failure";
 import { GoHome, JoinOrchid, ViewActivity } from "@/components/next-steps";
 import {
   Screen,
@@ -31,7 +32,7 @@ import {
 import { linkPreviewMeta } from "@/links/link-preview";
 import { paymentRequestPort } from "@/requests/payment-requests.functions";
 import { amountLabel } from "@/send/money";
-import { retryable, unavailableMessage } from "@/wallet/unavailable";
+import { unavailableNotice, whenUnavailable } from "@/wallet/unavailable";
 import { useSavedUsername } from "@/wallet/use-saved-username";
 import { m } from "@/paraglide/messages";
 
@@ -90,13 +91,7 @@ const previewOf = (answer: PaymentRequestAnswer) =>
       title: m.payment_request_missing_title(),
       description: m.payment_request_missing_note(),
     }),
-    Offline: unavailablePreview,
-    ServerUnreachable: unavailablePreview,
-    LedgerUnreachable: unavailablePreview,
-    ServiceFailed: unavailablePreview,
-    SessionRequired: unavailablePreview,
-    RateLimited: unavailablePreview,
-    InvalidResponse: unavailablePreview,
+    ...whenUnavailable(unavailablePreview),
   });
 
 const payRequest = deferred(() =>
@@ -144,7 +139,10 @@ function PaymentRequest() {
   );
 
   const unavailable = (failure: WalletUnavailable) => (
-    <RequestUnavailable failure={failure} />
+    <LoadFailure
+      title={m.payment_request_unavailable_title()}
+      notice={unavailableNotice(failure)}
+    />
   );
 
   return (
@@ -193,13 +191,7 @@ function PaymentRequest() {
             <ScreenNote>{m.payment_request_missing_note()}</ScreenNote>
           </ScreenStatus>
         ),
-        Offline: unavailable,
-        ServerUnreachable: unavailable,
-        LedgerUnreachable: unavailable,
-        ServiceFailed: unavailable,
-        SessionRequired: unavailable,
-        RateLimited: unavailable,
-        InvalidResponse: unavailable,
+        ...whenUnavailable(unavailable),
       })}
     </Screen>
   );
@@ -299,24 +291,5 @@ function RequestDetails({
       )}
       {status}
     </main>
-  );
-}
-
-function RequestUnavailable({ failure }: { failure: WalletUnavailable }) {
-  const router = useRouter();
-
-  return (
-    <>
-      <ScreenStatus title={m.payment_request_unavailable_title()}>
-        <ScreenNote>{unavailableMessage(failure)}</ScreenNote>
-      </ScreenStatus>
-      {retryable(failure) ? (
-        <ScreenActions>
-          <Button className="w-full" onClick={() => void router.invalidate()}>
-            {m.common_retry()}
-          </Button>
-        </ScreenActions>
-      ) : null}
-    </>
   );
 }

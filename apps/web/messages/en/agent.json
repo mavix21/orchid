@@ -38,7 +38,5 @@
   "agent_step_take_back": "Preparing to take back the link",
   "agent_step_recipient": "Checking the recipient",
   "agent_step_payment": "Checking the payment",
-  "agent_asset_variant": "{asset} ({mark})",
-  "agent_amount": "{amount} {asset}",
   "agent_confirm": "Confirm"
 }

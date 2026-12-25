@@ -6,7 +6,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
 import { pagePreviewMeta } from "@/links/link-preview";
@@ -15,7 +15,7 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { useHomeForSavedWallet } from "@/wallet/use-home-for-saved-wallet";
 import { deviceHoldsWallet } from "@/wallet/wallet-cookie";
-import { type CashOut, cashOutAt } from "@/welcome/cash-out-methods";
+import { cashOutAt } from "@/welcome/cash-out-methods";
 import { RotatingCashOutMethod } from "@/welcome/rotating-cash-out-method";
 
 const PaymentLinkGlobe = lazy(() =>
@@ -42,16 +42,7 @@ export const Route = createFileRoute("/")({
 function Welcome() {
   useHomeForSavedWallet();
 
-  const [cashedOut, setCashedOut] = useState({
-    turn: 0,
-    method: cashOutAt(0).method,
-  });
-
-  const onCashOut = useCallback(
-    (turn: number, cashOut: CashOut) =>
-      setCashedOut({ turn, method: cashOut.method }),
-    [],
-  );
+  const [turn, setTurn] = useState(0);
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-hidden bg-background pt-safe text-foreground">
@@ -73,12 +64,10 @@ function Welcome() {
             <span>{m.welcome_cash_out_in()}</span>
             <span>
               <RotatingCashOutMethod
-                turn={cashedOut.turn}
-                method={cashedOut.method}
+                turn={turn}
+                method={cashOutAt(turn).method}
                 previousMethod={
-                  cashedOut.turn > 0
-                    ? cashOutAt(cashedOut.turn - 1).method
-                    : undefined
+                  turn > 0 ? cashOutAt(turn - 1).method : undefined
                 }
               />
             </span>
@@ -88,7 +77,7 @@ function Welcome() {
           <div className="aspect-square w-full max-md:welcome-globe-size">
             <ClientOnly>
               <Suspense fallback={null}>
-                <PaymentLinkGlobe onCashOut={onCashOut} />
+                <PaymentLinkGlobe onCashOut={setTurn} />
               </Suspense>
             </ClientOnly>
           </div>

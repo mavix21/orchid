@@ -4,9 +4,8 @@ import {
   loadFromServer,
 } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
-import { sessionLapse } from "./session-lapse";
+import { noteLapse } from "./session-lapse";
 
 const loaded = loadFromServer(() => import("./payment-requests-client"));
 
@@ -16,11 +15,7 @@ const withClient = <A>(use: (client: Client) => Effect.Effect<A>) =>
   loaded.pipe(
     Effect.flatMap(use),
     Effect.catch((failure) => Effect.succeed(failure)),
-    Effect.tap((outcome) =>
-      Effect.sync(() => {
-        if (Predicate.isTagged(outcome, "SessionRequired")) sessionLapse.note();
-      }),
-    ),
+    Effect.tap(noteLapse),
   );
 
 const withPaymentRequests = <A>(

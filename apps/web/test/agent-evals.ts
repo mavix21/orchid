@@ -162,10 +162,9 @@ const messagesOf = (
 const callsIn = (parts: ReadonlyArray<Part>) =>
   parts.flatMap((part) => (isCall(part) ? [part.call] : []));
 
-const answeredCount = (calls: ReadonlyArray<TracedCall>, name: string) =>
-  calls.filter((call) => call.name === name && isOutput(call.outcome)).length;
-
-const Options = Schema.Struct({ options: Schema.Array(Schema.String) });
+const answeredMemos = (calls: ReadonlyArray<TracedCall>) =>
+  calls.filter((call) => call.name === "ask_memo" && isOutput(call.outcome))
+    .length;
 
 const answerOf = (
   gold: GoldCase,
@@ -181,33 +180,10 @@ const answerOf = (
       Option.map((asset) => ({ asset: { id: asset.id, code: asset.code } })),
     );
 
-  if (call.name === "ask_value")
-    return Option.fromUndefinedOr(
-      gold.answers.values?.[answeredCount(earlier, "ask_value")],
-    ).pipe(Option.map((value) => ({ value })));
-
   if (call.name === "ask_memo")
     return Option.fromUndefinedOr(
-      gold.answers.memos?.[answeredCount(earlier, "ask_memo")],
+      gold.answers.memos?.[answeredMemos(earlier)],
     ).pipe(Option.map((value) => ({ value })));
-
-  if (call.name === "choose_one")
-    return Option.fromUndefinedOr(
-      gold.answers.choices?.[answeredCount(earlier, "choose_one")],
-    ).pipe(
-      Option.flatMap((wanted) =>
-        Schema.decodeUnknownOption(Options)(call.input).pipe(
-          Option.flatMap(({ options }) =>
-            Option.fromUndefinedOr(
-              options.find((option) =>
-                option.toLowerCase().includes(wanted.toLowerCase()),
-              ) ?? options[0],
-            ),
-          ),
-        ),
-      ),
-      Option.map((choice) => ({ choice })),
-    );
 
   return Option.none();
 };

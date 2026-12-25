@@ -31,7 +31,7 @@ export type AccountEntry = Data.TaggedEnum<{
   Mobile: {
     readonly flag: string;
     readonly dialCode: string;
-    readonly groups: ReadonlyArray<number>;
+    readonly digits: number;
     readonly placeholder: string;
   };
   Text: {
@@ -58,21 +58,10 @@ export interface PayoutMethod {
 
 const digitsOf = (typed: string) => typed.replaceAll(/\D/gu, "");
 
-const groupedDigits = (digits: string, groups: ReadonlyArray<number>) =>
-  groups
-    .reduce<{ readonly parts: ReadonlyArray<string>; readonly at: number }>(
-      ({ parts, at }, size) => ({
-        parts: [...parts, digits.slice(at, at + size)],
-        at: at + size,
-      }),
-      { parts: [], at: 0 },
-    )
-    .parts.filter((part) => part !== "")
+const groupedDigits = (digits: string) =>
+  [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6)]
+    .filter((part) => part !== "")
     .join(" ");
-
-const yapeGroups = [3, 3, 3];
-
-const nequiGroups = [3, 3, 4];
 
 const randomPixKey =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -98,7 +87,7 @@ const yape: PayoutMethod = {
   entry: AccountEntry.Mobile({
     flag: peFlag,
     dialCode: "+51",
-    groups: yapeGroups,
+    digits: 9,
     placeholder: "987 654 321",
   }),
   destination: (typed) =>
@@ -137,7 +126,7 @@ const nequi: PayoutMethod = {
   entry: AccountEntry.Mobile({
     flag: coFlag,
     dialCode: "+57",
-    groups: nequiGroups,
+    digits: 10,
     placeholder: "300 123 4567",
   }),
   destination: (typed) =>
@@ -166,13 +155,6 @@ const mercadoPago: PayoutMethod = {
     ),
 };
 
-export const payoutMethods: ReadonlyArray<PayoutMethod> = [
-  yape,
-  pix,
-  nequi,
-  mercadoPago,
-];
-
 const methodsByKind = {
   YapeAccount: yape,
   PixAccount: pix,
@@ -180,32 +162,30 @@ const methodsByKind = {
   MercadoPagoAccount: mercadoPago,
 } satisfies { readonly [Kind in PayoutMethodKind]: PayoutMethod };
 
+export const payoutMethods: ReadonlyArray<PayoutMethod> =
+  Object.values(methodsByKind);
+
 export const payoutMethodOf = (destination: PayoutDestination) =>
   methodsByKind[destination._tag];
 
 export const typedAccount = (entry: AccountEntry, typed: string) =>
   Match.value(entry).pipe(
-    Match.tag("Mobile", ({ groups }) =>
-      digitsOf(typed).slice(
-        0,
-        groups.reduce((total, size) => total + size, 0),
-      ),
-    ),
+    Match.tag("Mobile", ({ digits }) => digitsOf(typed).slice(0, digits)),
     Match.tag("Text", () => typed),
     Match.exhaustive,
   );
 
 export const shownAccount = (entry: AccountEntry, typed: string) =>
   Match.value(entry).pipe(
-    Match.tag("Mobile", ({ groups }) => groupedDigits(typed, groups)),
+    Match.tag("Mobile", () => groupedDigits(typed)),
     Match.tag("Text", () => typed),
     Match.exhaustive,
   );
 
 export const payoutAccountLabel = (destination: PayoutDestination) =>
   Match.valueTags(destination, {
-    YapeAccount: ({ mobile }) => groupedDigits(mobile, yapeGroups),
-    NequiAccount: ({ mobile }) => groupedDigits(mobile, nequiGroups),
+    YapeAccount: ({ mobile }) => groupedDigits(mobile),
+    NequiAccount: ({ mobile }) => groupedDigits(mobile),
     PixAccount: ({ key }) => key,
     MercadoPagoAccount: ({ email }) => email,
   });

@@ -17,7 +17,6 @@ import {
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import type {
   ListedPaymentLink,
-  PaymentLinksOutcome,
   ReceivedPaymentLink,
   ResolvePaymentLinkOutcome,
   SavedLinkTarget,
@@ -30,13 +29,9 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { takeBackOf } from "@/links/take-back-handoff";
-import { formattingLocale, formattingTimeZone } from "@/locale/format";
-import {
-  Screen,
-  ScreenActions,
-  ScreenNote,
-  ScreenStatus,
-} from "@/components/screen";
+import { Screen, ScreenActions } from "@/components/screen";
+import { LoadFailure } from "@/components/load-failure";
+import { dayAndTime } from "@/locale/format";
 import { TopNav } from "@/components/top-nav";
 import { deferred } from "@/components/deferred";
 import type { RecoverableLink } from "@/links/outcomes";
@@ -46,7 +41,11 @@ import { RecoveryAnswer, useRecovery } from "@/links/recovery";
 import { OpenRequests } from "@/requests/open-requests";
 import { amountLabel } from "@/send/money";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
-import { unavailableMessage } from "@/wallet/unavailable";
+import {
+  UnavailableNotice,
+  walletProblem,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 const LinkShareModal = deferred(() =>
@@ -132,42 +131,11 @@ const latestNotice = (
     InvalidAddress: () => Option.none(),
     NoWallet: () => Option.none(),
     UnsupportedDevice: () => Option.none(),
-    Offline: () => Option.none(),
-    ServerUnreachable: () => Option.none(),
-    LedgerUnreachable: () => Option.none(),
-    ServiceFailed: () => Option.none(),
-    SessionRequired: () => Option.none(),
-    RateLimited: () => Option.none(),
-    InvalidResponse: () => Option.none(),
-  });
-
-const listProblem = (
-  links: Exclude<PaymentLinksOutcome, { _tag: "ListedPaymentLinks" }>,
-) =>
-  Match.valueTags(links, {
-    NotOpened: () => m.common_account_activating(),
-    InvalidAddress: () => m.common_stored_key_invalid(),
-    NoWallet: () => m.session_no_wallet(),
-    UnsupportedDevice: () => m.device_cannot_read_key(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
+    ...whenUnavailable(() => Option.none()),
   });
 
 const createdOn = (link: ListedPaymentLink, withSeconds: boolean) =>
-  DateTime.toDate(link.createdAt).toLocaleString(formattingLocale(), {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: withSeconds ? "2-digit" : undefined,
-    hourCycle: "h23",
-    timeZone: formattingTimeZone(),
-  });
+  dayAndTime(DateTime.toDate(link.createdAt), withSeconds);
 
 const linkLabel = (link: ListedPaymentLink) =>
   `${amountLabel(link.amount, link.asset)} ${createdOn(link, false)}`;
@@ -235,7 +203,7 @@ function PaymentLinks() {
 
     if (target === undefined) return;
 
-    begin(target, createdOn(target, false));
+    begin(target);
     handedOver.current = true;
   });
 
@@ -275,7 +243,10 @@ function PaymentLinks() {
           onShare={sharing.open}
         />
       ) : (
-        <ListProblem message={listProblem(links)} />
+        <LoadFailure
+          title={m.links_load_failed()}
+          notice={new UnavailableNotice(walletProblem(links), true)}
+        />
       )}
       <LinkShareModal sharing={sharing} onRecover={(target) => begin(target)} />
     </LinksFrame>
@@ -283,14 +254,7 @@ function PaymentLinks() {
 }
 
 const receivedOn = (link: ReceivedPaymentLink) =>
-  DateTime.toDate(link.receivedAt).toLocaleString(formattingLocale(), {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: formattingTimeZone(),
-  });
+  dayAndTime(DateTime.toDate(link.receivedAt));
 
 function ReceivedLinks({
   received,
@@ -340,7 +304,7 @@ function LinkList({
   links: ReadonlyArray<ListedPaymentLink>;
   received: ReadonlyArray<ReceivedPaymentLink>;
   notice: Option.Option<LatestNotice>;
-  onChoose: (link: RecoverableLink, created?: string) => void;
+  onChoose: (link: RecoverableLink) => void;
   onShare: (link: SavedLinkTarget) => void;
   onRecheck: () => void;
 }) {
@@ -350,13 +314,12 @@ function LinkList({
       : Option.none(),
   );
 
-  const listed = links.filter((link) =>
-    Option.isNone(
-      Option.filter(
+  const listed = links.filter(
+    (link) =>
+      !Option.exists(
         latest,
         (shown) => shown.unclaimedFunds === link.unclaimedFunds,
       ),
-    ),
   );
 
   const rows = listedLinks(listed);
@@ -455,7 +418,7 @@ function LinkList({
                     size="sm"
                     variant="secondary"
                     className="flex-1"
-                    onClick={() => onChoose(link, created)}
+                    onClick={() => onChoose(link)}
                     aria-label={m.links_recover_label({
                       amount: amountLabel(link.amount, link.asset),
                       created,
@@ -478,23 +441,6 @@ function LinkList({
           render={<Link to="/send" />}
         >
           {m.links_create()}
-        </Button>
-      </ScreenActions>
-    </>
-  );
-}
-
-function ListProblem({ message }: { message: string }) {
-  const router = useRouter();
-
-  return (
-    <>
-      <ScreenStatus title={m.links_load_failed()}>
-        <ScreenNote>{message}</ScreenNote>
-      </ScreenStatus>
-      <ScreenActions>
-        <Button className="w-full" onClick={() => void router.invalidate()}>
-          {m.common_retry()}
         </Button>
       </ScreenActions>
     </>

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
   Field,
@@ -29,13 +28,9 @@ import * as Result from "effect/Result";
 import { HomeOrJoin } from "@/components/next-steps";
 import { BloomHero } from "@/components/orchid-bloom";
 import { ReviewHero } from "@/components/review-hero";
-import { Screen, ScreenActions } from "@/components/screen";
-import {
-  LinkResultScreen,
-  LinkWorking,
-  ResultButton,
-  ResultLink,
-} from "@/links/link-result";
+import { Screen, ScreenActions, ScreenProblem } from "@/components/screen";
+import { ClaimResult } from "@/links/claim-result";
+import { LinkWorking } from "@/links/link-result";
 import type { LinkScreen } from "@/links/outcomes";
 import { FullValue } from "@/links/recovery";
 import { memoByteLimit, memoBytes } from "@/send/intent";
@@ -77,6 +72,11 @@ type ExternalStep = Data.TaggedEnum<{
 
 const ExternalStep = Data.taggedEnum<ExternalStep>();
 
+const blankForm = ExternalStep.Form({
+  problem: Option.none(),
+  lookupError: Option.none(),
+});
+
 export function ExternalClaimFlow({
   code,
   open,
@@ -97,9 +97,7 @@ export function ExternalClaimFlow({
     memo: "",
   });
 
-  const [step, setStep] = useState<ExternalStep>(
-    ExternalStep.Form({ problem: Option.none(), lookupError: Option.none() }),
-  );
+  const [step, setStep] = useState<ExternalStep>(blankForm);
 
   const sent = amountLabel(open.amount, open.asset);
   const muxed = forbidsMemo(form.destination.trim());
@@ -219,12 +217,7 @@ export function ExternalClaimFlow({
                       ...current,
                       destination: event.target.value,
                     }));
-                    setStep(
-                      ExternalStep.Form({
-                        problem: Option.none(),
-                        lookupError: Option.none(),
-                      }),
-                    );
+                    setStep(blankForm);
                   }}
                   autoComplete="off"
                   autoCapitalize="none"
@@ -260,12 +253,7 @@ export function ExternalClaimFlow({
                         ...current,
                         memo: event.target.value,
                       }));
-                      setStep(
-                        ExternalStep.Form({
-                          problem: Option.none(),
-                          lookupError: Option.none(),
-                        }),
-                      );
+                      setStep(blankForm);
                     }}
                     autoComplete="off"
                     autoCapitalize="none"
@@ -372,11 +360,7 @@ export function ExternalClaimFlow({
           <p className="text-body text-muted-foreground">
             {m.external_review_note()}
           </p>
-          {Option.isSome(notice) ? (
-            <p role="alert" className="text-body text-destructive">
-              {notice.value}
-            </p>
-          ) : null}
+          <ScreenProblem problem={notice} />
         </main>
         <ScreenActions>
           <Button
@@ -391,14 +375,7 @@ export function ExternalClaimFlow({
             type="button"
             variant="secondary"
             data-testid="edit-external-claim"
-            onClick={() =>
-              setStep(
-                ExternalStep.Form({
-                  problem: Option.none(),
-                  lookupError: Option.none(),
-                }),
-              )
-            }
+            onClick={() => setStep(blankForm)}
           >
             {m.common_edit()}
           </Button>
@@ -430,22 +407,11 @@ export function ExternalClaimFlow({
         </Screen>
       ) : (
         <Screen>
-          <LinkResultScreen outcome={outcome} screen={screen}>
-            {Match.value(screen.action).pipe(
-              Match.when("check", () => (
-                <ResultButton onClick={onRecheck}>
-                  {m.receive_check_again()}
-                </ResultButton>
-              )),
-              Match.when("done", () => (
-                <ResultLink link={<Link to="/" />}>
-                  {m.receive_go_start()}
-                </ResultLink>
-              )),
-              Match.when("used", () => <HomeOrJoin />),
-              Match.exhaustive,
-            )}
-          </LinkResultScreen>
+          <ClaimResult
+            outcome={outcome}
+            screen={screen}
+            onRecheck={onRecheck}
+          />
         </Screen>
       ),
   });

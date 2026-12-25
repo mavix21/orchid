@@ -13,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { ReviewHero } from "@/components/review-hero";
-import { ScreenActions } from "@/components/screen";
+import { ScreenActions, ScreenProblem } from "@/components/screen";
 import { amountLabel } from "@/send/money";
 import { type Answer, useWalletTask } from "@/send/use-wallet-task";
 import { walletEffects } from "@/wallet";
@@ -32,22 +32,20 @@ import {
 
 import { m } from "@/paraglide/messages";
 
-interface ChosenLink {
-  readonly link: RecoverableLink;
-  readonly created: Option.Option<string>;
-}
-
 type Recovery = Data.TaggedEnum<{
   Idle: {};
-  Reviewing: { readonly chosen: ChosenLink };
+  Reviewing: { readonly link: RecoverableLink };
   Reviewed: {
-    readonly chosen: ChosenLink;
+    readonly link: RecoverableLink;
     readonly review: ReclaimReview;
     readonly problem: Option.Option<string>;
   };
-  Confirming: { readonly chosen: ChosenLink; readonly review: ReclaimReview };
+  Confirming: {
+    readonly link: RecoverableLink;
+    readonly review: ReclaimReview;
+  };
   Recovered: {
-    readonly chosen: ChosenLink;
+    readonly link: RecoverableLink;
     readonly answer: Answer<ReclaimConclusion>;
   };
 }>;
@@ -60,7 +58,7 @@ export type RecoveryStarted = Exclude<
 >;
 
 type RecoveryEvent = Data.TaggedEnum<{
-  ReviewStarted: { readonly chosen: ChosenLink };
+  ReviewStarted: { readonly link: RecoverableLink };
   ReviewAnswered: { readonly answer: Answer<ReviewReclaimOutcome> };
   ConfirmStarted: {};
   ConfirmAnswered: { readonly answer: Answer<ConfirmReclaimOutcome> };
@@ -75,7 +73,7 @@ const confirmed = (
 ): Recovery => {
   const withdrawn = (problem: string) =>
     Recovery.Reviewed({
-      chosen: state.chosen,
+      link: state.link,
       review: state.review,
       problem: Option.some(problem),
     });
@@ -83,7 +81,7 @@ const confirmed = (
   return Match.value(answer).pipe(
     Match.tag("ReclaimReview", (review) =>
       Recovery.Reviewed({
-        chosen: state.chosen,
+        link: state.link,
         review,
         problem: Option.some(m.link_reclaim_expired()),
       }),
@@ -97,27 +95,27 @@ const confirmed = (
       withdrawn(m.link_assertion_rejected()),
     ),
     Match.orElse((outcome) =>
-      Recovery.Recovered({ chosen: state.chosen, answer: outcome }),
+      Recovery.Recovered({ link: state.link, answer: outcome }),
     ),
   );
 };
 
 const reduceRecovery = (state: Recovery, event: RecoveryEvent): Recovery =>
   Match.valueTags(event, {
-    ReviewStarted: ({ chosen }) => Recovery.Reviewing({ chosen }),
+    ReviewStarted: ({ link }) => Recovery.Reviewing({ link }),
     ReviewAnswered: ({ answer }) =>
       Predicate.isTagged(state, "Reviewing")
         ? Predicate.isTagged(answer, "ReclaimReview")
           ? Recovery.Reviewed({
-              chosen: state.chosen,
+              link: state.link,
               review: answer,
               problem: Option.none(),
             })
-          : Recovery.Recovered({ chosen: state.chosen, answer })
+          : Recovery.Recovered({ link: state.link, answer })
         : state,
     ConfirmStarted: () =>
       Predicate.isTagged(state, "Reviewed")
-        ? Recovery.Confirming({ chosen: state.chosen, review: state.review })
+        ? Recovery.Confirming({ link: state.link, review: state.review })
         : state,
     ConfirmAnswered: ({ answer }) =>
       Predicate.isTagged(state, "Confirming")
@@ -130,12 +128,8 @@ export function useRecovery() {
   const task = useWalletTask();
   const [recovery, send] = useReducer(reduceRecovery, Recovery.Idle());
 
-  const begin = (link: RecoverableLink, created?: string) => {
-    send(
-      RecoveryEvent.ReviewStarted({
-        chosen: { link, created: Option.fromNullishOr(created) },
-      }),
-    );
+  const begin = (link: RecoverableLink) => {
+    send(RecoveryEvent.ReviewStarted({ link }));
     task.run(walletEffects.reviewReclaim(link), (answer) =>
       send(RecoveryEvent.ReviewAnswered({ answer })),
     );
@@ -155,13 +149,9 @@ export function useRecovery() {
     send(RecoveryEvent.Reset());
   };
 
-  const started = Match.valueTags(recovery, {
-    Idle: () => Option.none<RecoveryStarted>(),
-    Reviewing: (shown) => Option.some<RecoveryStarted>(shown),
-    Reviewed: (shown) => Option.some<RecoveryStarted>(shown),
-    Confirming: (shown) => Option.some<RecoveryStarted>(shown),
-    Recovered: (shown) => Option.some<RecoveryStarted>(shown),
-  });
+  const started = Recovery.$is("Idle")(recovery)
+    ? Option.none<RecoveryStarted>()
+    : Option.some<RecoveryStarted>(recovery);
 
   return { started, begin, confirm, reset };
 }
@@ -195,11 +185,7 @@ function ReclaimReviewScreen({
         <p className="text-body text-muted-foreground">
           {m.link_reclaim_review_note()}
         </p>
-        {Option.isSome(problem) ? (
-          <p role="alert" className="text-body text-destructive">
-            {problem.value}
-          </p>
-        ) : null}
+        <ScreenProblem problem={problem} />
       </main>
       <ScreenActions>
         <Button
@@ -226,7 +212,7 @@ export function RecoveryAnswer({
 }: {
   recovery: RecoveryStarted;
   done: React.ReactNode;
-  onBegin: (link: RecoverableLink, created?: string) => void;
+  onBegin: (link: RecoverableLink) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -241,11 +227,10 @@ export function RecoveryAnswer({
         onCancel={onCancel}
       />
     ),
-    Recovered: ({ chosen, answer }) => {
-      const screen = reclaimResult(answer, chosen.link);
+    Recovered: ({ link, answer }) => {
+      const screen = reclaimResult(answer, link);
 
-      const again = () =>
-        onBegin(chosen.link, Option.getOrUndefined(chosen.created));
+      const again = () => onBegin(link);
 
       return (
         <LinkResultScreen outcome={answer._tag} screen={screen}>

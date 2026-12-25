@@ -17,24 +17,19 @@ import * as DateTime from "effect/DateTime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
-import { formattingLocale, formattingTimeZone } from "@/locale/format";
+import { dayAndTime } from "@/locale/format";
 import { amountLabel } from "@/send/money";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
+import { whenUnavailable } from "@/wallet/unavailable";
+import { ScreenProblem } from "@/components/screen";
 import { m } from "@/paraglide/messages";
 
 import { type RequestRefusal, requestRefusal } from "./request-refusal";
 import { RequestShareModal, useRequestShare } from "./request-share";
 
 const createdOn = (request: PaymentRequestOpen) =>
-  DateTime.toDate(request.createdAt).toLocaleString(formattingLocale(), {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: formattingTimeZone(),
-  });
+  dayAndTime(DateTime.toDate(request.createdAt));
 
 export function OpenRequests({
   outcome,
@@ -51,13 +46,7 @@ export function OpenRequests({
     NotOpened: () => null,
     NoWallet: unavailable,
     UnsupportedDevice: unavailable,
-    Offline: unavailable,
-    ServerUnreachable: unavailable,
-    LedgerUnreachable: unavailable,
-    ServiceFailed: unavailable,
-    SessionRequired: unavailable,
-    RateLimited: unavailable,
-    InvalidResponse: unavailable,
+    ...whenUnavailable(unavailable),
   });
 }
 
@@ -96,13 +85,7 @@ function RequestList({
         NoWallet: refuse,
         UnsupportedDevice: refuse,
         DeviceFailure: refuse,
-        Offline: refuse,
-        ServerUnreachable: refuse,
-        LedgerUnreachable: refuse,
-        ServiceFailed: refuse,
-        SessionRequired: refuse,
-        RateLimited: refuse,
-        InvalidResponse: refuse,
+        ...whenUnavailable(refuse),
       }),
     );
   };
@@ -115,11 +98,7 @@ function RequestList({
       <h2 id="open-requests-title" className="text-label-lg">
         {m.payment_requests_open_title()}
       </h2>
-      {Option.isSome(problem) ? (
-        <p role="alert" className="text-body text-destructive">
-          {problem.value}
-        </p>
-      ) : null}
+      <ScreenProblem problem={problem} />
       <div role="list" className="flex flex-col gap-3">
         {requests.map((request) => {
           const labelled = {

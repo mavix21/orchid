@@ -1,12 +1,9 @@
-import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
   type ActivityOutcome,
   Amount,
-  type BackUpOutcome,
   type Holding,
-  type SavedBackup,
   type UnclaimedFunds,
   type WalletUnavailable,
   baseAsset,
@@ -27,11 +24,7 @@ import {
   useHomeRead,
 } from "@/home/home-read";
 import { rendersForSession } from "@/wallet/session-render";
-import {
-  retryable,
-  unavailableMessage,
-  unavailableNotice,
-} from "@/wallet/unavailable";
+import { unavailableNotice, whenUnavailable } from "@/wallet/unavailable";
 import { WaitingPayment } from "@/wallet/waiting-payment";
 import { m } from "@/paraglide/messages";
 
@@ -43,26 +36,6 @@ export const Route = createFileRoute("/_wallet/_app/home")({
   component: HomeScreen,
 });
 
-const backUpRefusal = (
-  outcome: Exclude<BackUpOutcome, { _tag: "BackupStored" }>,
-) =>
-  Match.valueTags(outcome, {
-    BackupUnsupported: () => m.home_backup_unsupported(),
-    PasskeyCancelled: () => m.home_backup_passkey_cancelled(),
-    PasskeyFailed: () => m.home_backup_passkey_failed(),
-    ChallengeRefused: () => m.home_backup_challenge_refused(),
-    RegistrationRefused: () => m.home_backup_refused(),
-    NoWallet: () => m.device_cannot_read_key(),
-    UnsupportedDevice: () => m.device_cannot_read_key(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
-  });
-
 function HomeScreen() {
   const shown = useHomeRead(Route.id, Route.useLoaderData());
 
@@ -73,39 +46,26 @@ function HomeScreen() {
 }
 
 function HomeView({ home }: { home: DeviceHome }) {
-  const { overview, arrival, backup, activity } = home;
+  const { overview, arrival, activity } = home;
 
   return Match.valueTags(overview, {
     Holding: (holding) => (
-      <Home
-        holding={holding}
-        arrival={arrival}
-        backup={backup}
-        activity={activity}
-      />
+      <Home holding={holding} arrival={arrival} activity={activity} />
     ),
     NeedsReopening: ({ profile }) => <Reopening username={profile.username} />,
     InvalidAddress: () => <Problem message={m.common_stored_key_invalid()} />,
     UnsupportedDevice: () => <Problem message={m.device_cannot_read_key()} />,
-    Offline: (failure) => <Unavailable failure={failure} />,
-    ServerUnreachable: (failure) => <Unavailable failure={failure} />,
-    LedgerUnreachable: (failure) => <Unavailable failure={failure} />,
-    ServiceFailed: (failure) => <Unavailable failure={failure} />,
-    SessionRequired: (failure) => <Unavailable failure={failure} />,
-    RateLimited: (failure) => <Unavailable failure={failure} />,
-    InvalidResponse: (failure) => <Unavailable failure={failure} />,
+    ...whenUnavailable((failure) => <Unavailable failure={failure} />),
   });
 }
 
 function Home({
   holding,
   arrival,
-  backup,
   activity,
 }: {
   holding: Holding;
   arrival: Option.Option<UnclaimedFunds>;
-  backup: Option.Option<SavedBackup>;
   activity: ActivityOutcome;
 }) {
   const router = useRouter();
@@ -125,63 +85,11 @@ function Home({
             onReceived={() => router.invalidate()}
           />
         ) : null}
-        {Option.isSome(backup) && backup.value !== "stored" ? (
-          <BackupNotice />
-        ) : null}
         <SavingsEntry />
         <RecentActivity activity={activity} />
       </main>
       <WillowLauncher holding={holding} />
     </Screen>
-  );
-}
-
-function BackupNotice() {
-  const router = useRouter();
-  const { walletClient } = Route.useRouteContext();
-  const [backingUp, setBackingUp] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [stopped, setStopped] = useState(false);
-
-  const backUp = async () => {
-    setBackingUp(true);
-    setProblem(undefined);
-
-    const outcome = await walletClient.backUp();
-
-    await Match.value(outcome).pipe(
-      Match.tag("BackupStored", () => router.invalidate()),
-      Match.orElse((refused) => {
-        setProblem(backUpRefusal(refused));
-        setStopped(!retryable(refused));
-      }),
-    );
-
-    setBackingUp(false);
-  };
-
-  return (
-    <section
-      aria-labelledby="backup-title"
-      className="flex flex-col gap-3 rounded-lg bg-muted p-4"
-    >
-      <h2 id="backup-title" className="text-label-lg">
-        {m.home_backup_title()}
-      </h2>
-      <p className="text-body text-muted-foreground">{m.home_backup_note()}</p>
-      {problem ? (
-        <p role="alert" className="text-body text-destructive">
-          {problem}
-        </p>
-      ) : null}
-      <Button
-        className="w-full"
-        disabled={backingUp || stopped}
-        onClick={backUp}
-      >
-        {backingUp ? m.home_backing_up() : m.home_backup_action()}
-      </Button>
-    </section>
   );
 }
 
@@ -198,53 +106,29 @@ function Reopening({ username }: { username: string }) {
 }
 
 function Unavailable({ failure }: { failure: WalletUnavailable }) {
-  const notice = unavailableNotice(failure);
+  const { message, actionable } = unavailableNotice(failure);
 
-  return notice.actionable ? (
-    <Problem message={notice.message} />
-  ) : (
-    <Screen>
-      <ScreenStatus title={m.common_account_load_failed()}>
-        <ScreenNote>{notice.message}</ScreenNote>
-      </ScreenStatus>
-    </Screen>
-  );
+  return <Problem message={message} actionable={actionable} />;
 }
 
-function Problem({ message }: { message: string }) {
+function Problem({
+  message,
+  actionable = true,
+}: {
+  message: string;
+  actionable?: boolean;
+}) {
   const router = useRouter();
 
   return (
-    <Notice
-      title={m.common_account_load_failed()}
-      message={message}
-      action={m.common_retry()}
-      busy={false}
-      onAction={() => router.invalidate()}
-    />
-  );
-}
-
-function Notice({
-  title,
-  message,
-  action,
-  busy,
-  onAction,
-}: {
-  title: string;
-  message: string;
-  action: string;
-  busy: boolean;
-  onAction: () => void;
-}) {
-  return (
     <Screen>
-      <ScreenStatus title={title}>
+      <ScreenStatus title={m.common_account_load_failed()}>
         <ScreenNote>{message}</ScreenNote>
-        <Button className="mt-4 w-full" disabled={busy} onClick={onAction}>
-          {action}
-        </Button>
+        {actionable ? (
+          <Button className="mt-4 w-full" onClick={() => router.invalidate()}>
+            {m.common_retry()}
+          </Button>
+        ) : null}
       </ScreenStatus>
     </Screen>
   );

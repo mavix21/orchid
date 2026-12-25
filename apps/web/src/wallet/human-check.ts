@@ -61,15 +61,10 @@ export const failHumanCheck = () => {
 };
 
 export const mountHumanCheck = () => {
-  let active = true;
-
   mounted += 1;
   become("waiting");
 
   return () => {
-    if (!active) return;
-
-    active = false;
     mounted -= 1;
     held = Option.none();
     settle(changes);

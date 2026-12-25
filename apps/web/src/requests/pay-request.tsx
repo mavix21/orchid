@@ -20,6 +20,7 @@ import {
   ScreenActions,
   ScreenNote,
   ScreenStatus,
+  ScreenProblem,
 } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import { SendScreen, deviceFailure } from "@/send/outcomes";
@@ -139,9 +140,6 @@ export function PayRequest({
   const follow = (id: TransferId) => {
     setStep(PayStep.Following());
     task.run(requestPaymentEffects.resume(request.id, id), (answer) => {
-      if (answer instanceof DeviceFailure)
-        return setStep(concluded(answer._tag, deviceFailure()));
-
       if (isRequestRefusal(answer)) return refuse(answer);
 
       if (Predicate.isTagged(answer, "SessionRequired"))
@@ -159,9 +157,6 @@ export function PayRequest({
   const review = () => {
     setStep(PayStep.Preparing());
     task.run(requestPaymentEffects.review(request), (answer) => {
-      if (answer instanceof DeviceFailure)
-        return setStep(concluded(answer._tag, deviceFailure()));
-
       if (isRequestRefusal(answer)) return refuse(answer);
 
       if (Predicate.isTagged(answer, "SessionRequired"))
@@ -181,9 +176,6 @@ export function PayRequest({
   const confirm = (shown: PaymentReview) => {
     setStep(PayStep.Confirming());
     task.run(requestPaymentEffects.confirm(request.id, shown), (answer) => {
-      if (answer instanceof DeviceFailure)
-        return setStep(concluded(answer._tag, deviceFailure()));
-
       if (isRequestRefusal(answer)) return refuse(answer);
 
       if (Predicate.isTagged(answer, "SessionRequired"))
@@ -258,7 +250,7 @@ export function PayRequest({
   const working = (title: string) => <ScreenStatus title={title} />;
 
   return Match.valueTags(step, {
-    Preparing: () => framed(false, working(m.pay_request_preparing())),
+    Preparing: () => framed(false, working(m.send_preparing())),
     Choosing: () =>
       framed(
         false,
@@ -306,7 +298,7 @@ export function PayRequest({
       framed(
         false,
         <>
-          {working(m.pay_request_preparing())}
+          {working(m.send_preparing())}
           <SessionConfirmation client={walletClient} onConfirmed={retry} />
         </>,
       ),
@@ -315,18 +307,12 @@ export function PayRequest({
         false,
         <>
           <main className="flex flex-1 flex-col gap-6 px-5 pt-2">
-            <h1 className="font-display text-h1">
-              {m.pay_request_review_title()}
-            </h1>
+            <h1 className="font-display text-h1">{m.send_review_title()}</h1>
             <PaymentReviewCard review={shown} />
             <p className="text-body text-muted-foreground">
               {m.pay_request_review_note()}
             </p>
-            {Option.isSome(problem) ? (
-              <p role="alert" className="text-body text-destructive">
-                {problem.value}
-              </p>
-            ) : null}
+            <ScreenProblem problem={problem} />
           </main>
           <ScreenActions>
             <Button

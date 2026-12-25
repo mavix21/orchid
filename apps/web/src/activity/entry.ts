@@ -9,7 +9,6 @@ import {
   type PaymentRequestPaid,
   Profile,
   type Receipt,
-  type ResolvedRecipient,
   type SentActivity,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
@@ -28,14 +27,14 @@ import { m } from "@/paraglide/messages";
 
 export type Party = Profile | ExternalRecipient;
 
-export type EntryBadge = {
+type EntryBadge = {
   readonly label: string;
   readonly variant: "warning" | "neutral" | "destructive";
 };
 
 export type Direction = "in" | "out" | "unchanged";
 
-export type Counterparty = {
+type Counterparty = {
   readonly label: string;
   readonly party: Party;
 };
@@ -53,7 +52,7 @@ export const walletOpenedBy = (media: EntryMedia): Option.Option<Profile> =>
     ? Option.some(media.linkClaimer)
     : Option.none();
 
-export type ShownEntry = {
+type ShownEntry = {
   readonly title: string;
   readonly subtitle: string;
   readonly badge: Option.Option<EntryBadge>;
@@ -94,7 +93,7 @@ const sameYear = (at: DateTime.Utc) =>
   DateTime.getPart(inViewerTimeZone(at), "year") ===
   DateTime.getPart(inViewerTimeZone(viewerNow()), "year");
 
-export const closedOn = (closedAt: DateTime.Utc) =>
+const closedOn = (closedAt: DateTime.Utc) =>
   DateTime.toDate(closedAt).toLocaleDateString(formattingLocale(), {
     day: "numeric",
     month: "long",
@@ -113,16 +112,7 @@ const signedAmount = (direction: Direction, amount: Amount, asset: Asset) =>
 const memoText = (memo: PaymentMemo | undefined) =>
   Option.map(Option.fromUndefinedOr(memo), ({ value }) => value);
 
-type Outcome = {
-  readonly title: string;
-  readonly subtitle: string;
-  readonly badge: Option.Option<EntryBadge>;
-  readonly direction: Direction;
-  readonly detail: string;
-  readonly media: EntryMedia;
-  readonly counterparty: Option.Option<Counterparty>;
-  readonly openLink: boolean;
-};
+type Outcome = Omit<ShownEntry, "amount" | "memo" | "createdAt">;
 
 const linkOutcome = (
   outcome: Pick<Outcome, "subtitle" | "badge" | "direction" | "detail"> & {
@@ -298,14 +288,13 @@ const paymentReceiptOutcome = (receipt: Receipt, party: Party) => {
   });
 };
 
-const recipientParty = (recipient: ResolvedRecipient): Option.Option<Party> =>
-  recipient instanceof LinkRecipient ? Option.none() : Option.some(recipient);
-
 const sentEntry = ({ receipt, createdAt }: SentActivity): ShownEntry => {
-  const outcome = Option.match(recipientParty(receipt.recipient), {
-    onNone: () => linkReceiptOutcome(receipt),
-    onSome: (party) => paymentReceiptOutcome(receipt, party),
-  });
+  const { recipient } = receipt;
+
+  const outcome =
+    recipient instanceof LinkRecipient
+      ? linkReceiptOutcome(receipt)
+      : paymentReceiptOutcome(receipt, recipient);
 
   return {
     ...outcome,
@@ -317,7 +306,7 @@ const sentEntry = ({ receipt, createdAt }: SentActivity): ShownEntry => {
 
 const receivedEntry = (
   entry: {
-    from: Profile;
+    from: Party;
     amount: Amount;
     asset: Asset;
     createdAt: DateTime.Utc;
@@ -390,21 +379,14 @@ export const shownEntry = (
           name: partyName(claimed.from),
         }),
       }),
-    DepositActivity: (deposit): ShownEntry => ({
-      title: m.activity_deposit(),
-      subtitle: m.activity_deposit_subtitle(),
-      badge: Option.none(),
-      direction: "in",
-      detail: m.activity_deposit_detail(),
-      media: deposit.from,
-      counterparty: Option.some({
-        label: m.activity_from(),
-        party: deposit.from,
+    DepositActivity: (deposit) => ({
+      ...receivedEntry(deposit, {
+        subtitle: m.activity_deposit_subtitle(),
+        badge: Option.none(),
+        direction: "in",
+        detail: m.activity_deposit_detail(),
       }),
-      amount: signedAmount("in", deposit.amount, deposit.asset),
-      memo: Option.none(),
-      createdAt: deposit.createdAt,
-      openLink: false,
+      title: m.activity_deposit(),
     }),
   });
 

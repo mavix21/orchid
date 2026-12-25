@@ -6,18 +6,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type * as LanguageModel from "effect/ai/LanguageModel";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { replyTokenLimit } from "./agent-spend.server";
 
 const aiGatewayUrl = "https://ai-gateway.vercel.sh/v1";
 
 const defaultAiGatewayModel = "openai/gpt-5-mini";
-
-export interface AgentModel {
-  readonly name: string;
-  readonly layer: Layer.Layer<LanguageModel.LanguageModel>;
-}
 
 const aiGatewayModelLayer = (apiKey: Redacted.Redacted, model: string) =>
   OpenAiLanguageModel.layer({
@@ -57,7 +51,7 @@ export const agentModel = Effect.gen(function* () {
   return {
     name: model,
     layer: aiGatewayModelLayer(Redacted.make(gatewayKey.value), model),
-  } satisfies AgentModel;
+  };
 });
 
 export const agentModelLayer = Layer.unwrap(

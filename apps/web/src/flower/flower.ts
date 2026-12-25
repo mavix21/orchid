@@ -64,8 +64,6 @@ const mouths: Options<Mouth> = [
 
 const wideTips: Options<PetalTip> = ["round", "notched", "teardrop"];
 
-const allTips: Options<PetalTip> = petalTips;
-
 const fewestPetals = 5;
 
 const mostPetals = 12;
@@ -111,7 +109,7 @@ export function flowerOf(username: string): Flower {
     Math.floor(trait("petals") * (mostPetals - fewestPetals + 1));
 
   const tip = choose(
-    petals >= fewestPointedPetals ? allTips : wideTips,
+    petals >= fewestPointedPetals ? petalTips : wideTips,
     trait("tip"),
   );
 

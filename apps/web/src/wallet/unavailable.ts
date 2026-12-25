@@ -1,4 +1,8 @@
-import { WalletUnavailable } from "@workspace/wallet";
+import {
+  type ActivityOutcome,
+  type PaymentLinksOutcome,
+  WalletUnavailable,
+} from "@workspace/wallet";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { m } from "@/paraglide/messages";
@@ -27,6 +31,32 @@ export const unavailableNotice = (failure: WalletUnavailable) =>
 
 export const unavailableMessage = (failure: WalletUnavailable) =>
   unavailableNotice(failure).message;
+
+export const whenUnavailable = <A>(
+  handler: (failure: WalletUnavailable) => A,
+) => ({
+  Offline: handler,
+  ServerUnreachable: handler,
+  LedgerUnreachable: handler,
+  ServiceFailed: handler,
+  SessionRequired: handler,
+  RateLimited: handler,
+  InvalidResponse: handler,
+});
+
+export const walletProblem = (
+  problem: Exclude<
+    ActivityOutcome | PaymentLinksOutcome,
+    { _tag: "RequestActivityPage" | "ListedPaymentLinks" }
+  >,
+) =>
+  Match.valueTags(problem, {
+    NotOpened: () => m.common_account_activating(),
+    InvalidAddress: () => m.common_stored_key_invalid(),
+    NoWallet: () => m.session_no_wallet(),
+    UnsupportedDevice: () => m.device_cannot_read_key(),
+    ...whenUnavailable(unavailableMessage),
+  });
 
 const isUnavailable = Schema.is(WalletUnavailable);
 

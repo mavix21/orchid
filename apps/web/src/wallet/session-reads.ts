@@ -42,7 +42,7 @@ export const ShownActivity = Schema.Union([
   WalletUnavailable,
 ]);
 
-export const isOverview = Schema.is(Overview);
+const isOverview = Schema.is(Overview);
 
 export const isActivity = Schema.is(RequestActivityStep);
 

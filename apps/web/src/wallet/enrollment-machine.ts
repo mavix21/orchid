@@ -10,7 +10,11 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { retryable, unavailableMessage } from "@/wallet/unavailable";
+import {
+  retryable,
+  unavailableMessage,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export type Refusal = Exclude<
@@ -136,13 +140,7 @@ const refusalMessage = (refusal: Refusal, moment: Moment) =>
     RegistrationRefused: () => m.enrollment_registration_refused(),
     UnsupportedDevice: () => m.device_cannot_store_key(),
     LinkCodeMismatch: () => m.enrollment_link_mismatch(),
-    Offline: unavailableMessage,
-    ServerUnreachable: unavailableMessage,
-    LedgerUnreachable: unavailableMessage,
-    ServiceFailed: unavailableMessage,
-    SessionRequired: unavailableMessage,
-    RateLimited: unavailableMessage,
-    InvalidResponse: unavailableMessage,
+    ...whenUnavailable(unavailableMessage),
   });
 
 const problemOf = (refusal: Refusal, moment: Moment) =>

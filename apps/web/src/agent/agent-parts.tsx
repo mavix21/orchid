@@ -10,7 +10,7 @@ import { Item, ItemContent, ItemFooter } from "@workspace/ui/components/item";
 import { baseAsset, parseAmount, precisionOf } from "@workspace/wallet";
 
 import { DollarFigure } from "@/components/dollar-figure";
-import { formattingLocale, formattingTimeZone } from "@/locale/format";
+import { dayAndTime } from "@/locale/format";
 import { memoByteLimit, memoBytes } from "@/send/intent";
 import { m } from "@/paraglide/messages";
 import type {
@@ -69,7 +69,7 @@ function ProposedAmount({
     onSome: (value) => <DollarFigure dollars={value} className="text-h1" />,
     onNone: () => (
       <p className="font-display text-h1">
-        {m.agent_amount({ amount, asset: asset.code })}
+        {amount} {asset.code}
       </p>
     ),
   });
@@ -115,15 +115,7 @@ function Proposal({
   );
 }
 
-const createdOn = (createdAt: string) =>
-  new Date(createdAt).toLocaleString(formattingLocale(), {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: formattingTimeZone(),
-  });
+const createdOn = (createdAt: string) => dayAndTime(new Date(createdAt));
 
 const fieldLabel = {
   amount: m.agent_field_amount,
@@ -184,39 +176,6 @@ const noProblem = () => undefined;
 const memoProblem = (memo: string) =>
   memoBytes(memo) > memoByteLimit ? m.send_memo_too_long() : undefined;
 
-function ValueQuestion({
-  field,
-  question,
-  onSubmit,
-}: {
-  field: keyof typeof fieldLabel;
-  question: string;
-  onSubmit: (value: string) => void;
-}) {
-  return (
-    <AnswerForm problem={noProblem} onSubmit={onSubmit}>
-      <p className="text-caption text-muted-foreground">
-        {fieldLabel[field]()}
-      </p>
-      <p>{question}</p>
-    </AnswerForm>
-  );
-}
-
-function MemoQuestion({
-  question,
-  onSubmit,
-}: {
-  question: string;
-  onSubmit: (value: string) => void;
-}) {
-  return (
-    <AnswerForm problem={memoProblem} onSubmit={onSubmit}>
-      <p>{question}</p>
-    </AnswerForm>
-  );
-}
-
 function Choices({
   question,
   options,
@@ -251,10 +210,7 @@ const assetOptions = (assets: ReadonlyArray<AssetView>) =>
     label: assets.some(
       (other) => other.code === asset.code && other.id !== asset.id,
     )
-      ? m.agent_asset_variant({
-          asset: asset.code,
-          mark: (asset.id.split(":").at(1) ?? "").slice(0, 4),
-        })
+      ? `${asset.code} (${(asset.id.split(":").at(1) ?? "").slice(0, 4)})`
       : asset.code,
   }));
 
@@ -335,7 +291,10 @@ export function AgentToolPart({
       ),
     ),
     Match.when(
-      { type: "tool-ask_value", state: "output-available" },
+      {
+        type: Match.is("tool-ask_value", "tool-ask_memo"),
+        state: "output-available",
+      },
       ({ output }) => (
         <Chosen>{m.agent_answered({ value: output.value })}</Chosen>
       ),
@@ -343,30 +302,30 @@ export function AgentToolPart({
     Match.when(
       { type: "tool-ask_value", state: "input-available" },
       ({ toolCallId, input }) => (
-        <ValueQuestion
-          field={input.field}
-          question={input.question}
+        <AnswerForm
+          problem={noProblem}
           onSubmit={(value) =>
             void answer({ tool: "ask_value", toolCallId, output: { value } })
           }
-        />
-      ),
-    ),
-    Match.when(
-      { type: "tool-ask_memo", state: "output-available" },
-      ({ output }) => (
-        <Chosen>{m.agent_answered({ value: output.value })}</Chosen>
+        >
+          <p className="text-caption text-muted-foreground">
+            {fieldLabel[input.field]()}
+          </p>
+          <p>{input.question}</p>
+        </AnswerForm>
       ),
     ),
     Match.when(
       { type: "tool-ask_memo", state: "input-available" },
       ({ toolCallId, input }) => (
-        <MemoQuestion
-          question={input.question}
+        <AnswerForm
+          problem={memoProblem}
           onSubmit={(value) =>
             void answer({ tool: "ask_memo", toolCallId, output: { value } })
           }
-        />
+        >
+          <p>{input.question}</p>
+        </AnswerForm>
       ),
     ),
     Match.when(

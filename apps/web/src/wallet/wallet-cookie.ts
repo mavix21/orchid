@@ -24,5 +24,5 @@ export function markWalletOnDevice(held: boolean) {
 
 export function rememberDeviceWallet(wallet: PublicDeviceWallet) {
   markWalletOnDevice(true);
-  document.cookie = `${walletHintCookie}=${wallet.address}.${wallet.backup ?? "none"}; ${kept}`;
+  document.cookie = `${walletHintCookie}=${wallet.address}; ${kept}`;
 }

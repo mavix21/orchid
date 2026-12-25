@@ -1,4 +1,5 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import * as Match from "effect/Match";
 
@@ -13,42 +14,26 @@ import {
   androidDefaultBrowserLink,
   classifyBrowser,
 } from "@/browser/support";
+import { copyText } from "@/browser/copy-text";
 import { m } from "@/paraglide/messages";
-
-const subscribeToNothing = () => () => {};
-
-const readUserAgent = () => navigator.userAgent;
-
-const readMaxTouchPoints = () => navigator.maxTouchPoints;
-
-const unclassifiedOnServer = () => undefined;
 
 export function PasskeyBrowserGate({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const userAgent = useSyncExternalStore(
-    subscribeToNothing,
-    readUserAgent,
-    unclassifiedOnServer,
+  if (!useHydrated()) return null;
+
+  return Match.valueTags(
+    classifyBrowser(navigator.userAgent, navigator.maxTouchPoints),
+    {
+      Supported: () => children,
+      OutdatedIos: () => <OutdatedIosScreen />,
+      EmbeddedBrowser: ({ app, platform }) => (
+        <EmbeddedBrowserScreen app={app} android={platform === "android"} />
+      ),
+    },
   );
-
-  const maxTouchPoints = useSyncExternalStore(
-    subscribeToNothing,
-    readMaxTouchPoints,
-    unclassifiedOnServer,
-  );
-
-  if (userAgent === undefined || maxTouchPoints === undefined) return null;
-
-  return Match.valueTags(classifyBrowser(userAgent, maxTouchPoints), {
-    Supported: () => children,
-    OutdatedIos: () => <OutdatedIosScreen />,
-    EmbeddedBrowser: ({ app, platform }) => (
-      <EmbeddedBrowserScreen app={app} android={platform === "android"} />
-    ),
-  });
 }
 
 function OutdatedIosScreen() {
@@ -78,12 +63,7 @@ function EmbeddedBrowserScreen({
   const destination = window.location.href;
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(destination);
-      setCopied("copied");
-    } catch {
-      setCopied("unavailable");
-    }
+    setCopied((await copyText(destination)) ? "copied" : "unavailable");
   };
 
   return (
@@ -142,9 +122,7 @@ function EmbeddedBrowserScreen({
           onClick={copy}
           data-testid="copy-link"
         >
-          {copied === "copied"
-            ? m.browser_link_copied()
-            : m.browser_copy_link()}
+          {copied === "copied" ? m.browser_link_copied() : m.link_copy()}
         </Button>
       </ScreenActions>
     </Screen>

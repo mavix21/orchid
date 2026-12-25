@@ -76,19 +76,19 @@ const keptReceipt = (link: PaymentLinkCreated, delivery: Delivery) => {
   return link.savedOnDevice ? saved(link) : lost(link);
 };
 
-export const concealedStep = (step: LinkStep): Option.Option<LinkStep> =>
+export const concealedStep = (step: LinkStep): LinkStep =>
   Match.valueTags(step, {
-    Entering: () => Option.none(),
-    Reviewing: () => Option.none(),
-    Reviewed: () => Option.none(),
-    Renewing: () => Option.none(),
-    Creating: () => Option.none(),
-    Refused: () => Option.none(),
-    Created: ({ link, delivery }) => Option.some(keptReceipt(link, delivery)),
-    Sharing: ({ link, delivery }) => Option.some(keptReceipt(link, delivery)),
-    Sent: () => Option.some(step),
-    Saved: () => Option.some(step),
-    Lost: () => Option.some(step),
-    Checking: () => Option.none(),
-    Checked: () => Option.none(),
+    Entering: () => step,
+    Reviewing: () => step,
+    Reviewed: () => step,
+    Renewing: () => step,
+    Creating: () => step,
+    Refused: () => step,
+    Created: ({ link, delivery }) => keptReceipt(link, delivery),
+    Sharing: ({ link, delivery }) => keptReceipt(link, delivery),
+    Sent: () => step,
+    Saved: () => step,
+    Lost: () => step,
+    Checking: () => step,
+    Checked: () => step,
   });

@@ -73,6 +73,9 @@ const opening = (search: string) =>
       ),
   });
 
+const askingAgain = (shown: ConsentShown, problem: string) =>
+  ConsentView.Asking({ shown, busy: false, problem: Option.some(problem) });
+
 const allowing = (shown: ConsentShown) =>
   Effect.gen(function* () {
     const { consentEffects } = yield* loaded;
@@ -92,23 +95,11 @@ const allowing = (shown: ConsentShown) =>
       Match.tag("ConsentLapsed", () =>
         ConsentView.Closed({ text: m.consent_lapsed() }),
       ),
-      Match.orElse((refused) =>
-        ConsentView.Asking({
-          shown,
-          busy: false,
-          problem: Option.some(sessionRefusal(refused)),
-        }),
-      ),
+      Match.orElse((refused) => askingAgain(shown, sessionRefusal(refused))),
     );
   }).pipe(
     Effect.catch((failure) =>
-      Effect.succeed(
-        ConsentView.Asking({
-          shown,
-          busy: false,
-          problem: Option.some(unavailableMessage(failure)),
-        }),
-      ),
+      Effect.succeed(askingAgain(shown, unavailableMessage(failure))),
     ),
   );
 
@@ -122,13 +113,7 @@ const declining = (shown: ConsentShown) =>
       }),
     ),
     Effect.catch((failure) =>
-      Effect.succeed(
-        ConsentView.Asking({
-          shown,
-          busy: false,
-          problem: Option.some(unavailableMessage(failure)),
-        }),
-      ),
+      Effect.succeed(askingAgain(shown, unavailableMessage(failure))),
     ),
   );
 

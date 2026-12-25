@@ -103,15 +103,11 @@ export function useActivityRead(
     return decoded;
   }, [loaded]);
 
-  const pending = useMemo(
-    () =>
-      Predicate.isTagged(read, "SessionActivity")
-        ? Option.some(read.prefetched)
-        : Option.none(),
-    [read],
+  useDeviceRead(
+    routeId,
+    prefetchedActivity,
+    Predicate.isTagged(read, "SessionActivity") ? read.prefetched : undefined,
   );
-
-  useDeviceRead(routeId, prefetchedActivity, pending);
 
   return Predicate.isTagged(read, "SessionActivity")
     ? Option.filter(

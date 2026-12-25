@@ -5,6 +5,7 @@ import type { AccountAddress } from "@workspace/wallet";
 
 import { AddressQr } from "@/components/address-qr";
 import { ScreenActions } from "@/components/screen";
+import { copyText } from "@/browser/copy-text";
 import { m } from "@/paraglide/messages";
 
 export function DepositAddress({ address }: { address: AccountAddress }) {
@@ -12,13 +13,10 @@ export function DepositAddress({ address }: { address: AccountAddress }) {
   const [problem, setProblem] = useState<string>();
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      setProblem(undefined);
-      setCopied(true);
-    } catch {
-      setProblem(m.deposit_copy_failed());
-    }
+    if (!(await copyText(address))) return setProblem(m.deposit_copy_failed());
+
+    setProblem(undefined);
+    setCopied(true);
   };
 
   return (

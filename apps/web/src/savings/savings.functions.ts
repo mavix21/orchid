@@ -11,7 +11,6 @@ import {
 } from "@workspace/wallet";
 import { YieldAccounts, YieldRoute } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
@@ -21,7 +20,7 @@ import {
   speakingForSession,
 } from "../server/wallet.server";
 import { accepted, reach } from "@/wallet/reach";
-import { sessionLapse } from "@/wallet/session-lapse";
+import { noteLapse } from "@/wallet/session-lapse";
 
 const AvailabilityCall = Schema.Struct({});
 
@@ -77,18 +76,12 @@ const activationFn = createServerFn({ method: "POST" })
     ),
   );
 
-const noteLapse = <A, E>(outcome: Effect.Effect<A, E>) =>
-  outcome.pipe(
-    Effect.tapError((failure) =>
-      Effect.sync(() => {
-        if (Predicate.isTagged(failure, "SessionRequired")) sessionLapse.note();
-      }),
-    ),
-  );
+const notingLapse = <A, E>(outcome: Effect.Effect<A, E>) =>
+  outcome.pipe(Effect.tapError(noteLapse));
 
 export const savingsPort: SavingsPort = {
   authorizationNonce: (address, account) =>
-    noteLapse(
+    notingLapse(
       reach(
         AuthorizationNonceStep,
         AccountCall,
@@ -97,11 +90,11 @@ export const savingsPort: SavingsPort = {
       ),
     ),
   activate: (activation) =>
-    noteLapse(
+    notingLapse(
       reach(ActivateSavingsStep, ActivateCall, { activation }, activateFn),
     ),
   activation: (address, account) =>
-    noteLapse(
+    notingLapse(
       reach(
         SavingsActivationStep,
         AccountCall,
@@ -118,9 +111,5 @@ export const savingsAvailability = reach(
   availabilityFn,
 ).pipe(
   Effect.catch((failure) => Effect.succeed(failure)),
-  Effect.tap((outcome) =>
-    Effect.sync(() => {
-      if (Predicate.isTagged(outcome, "SessionRequired")) sessionLapse.note();
-    }),
-  ),
+  Effect.tap(noteLapse),
 );

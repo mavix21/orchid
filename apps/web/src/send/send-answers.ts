@@ -31,7 +31,7 @@ export type ReviewAnswer = Exclude<
   Data.TaggedEnum.Value<Answered, "Refused">
 >;
 
-export type OutcomeAnswer = Exclude<
+type OutcomeAnswer = Exclude<
   ReviewAnswer,
   | Data.TaggedEnum.Value<ReviewAnswer, "Shown">
   | Data.TaggedEnum.Value<ReviewAnswer, "Offered">

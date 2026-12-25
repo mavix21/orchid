@@ -3,15 +3,12 @@ import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
   AccountAddress,
-  SavedBackup,
-  type SavedOutcome,
   UnclaimedFunds,
   WalletUnavailable,
   watchAccount,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -26,7 +23,6 @@ import {
 } from "@/locale/format";
 import { devicePorts } from "@/wallet/device-ports";
 import { arrivalOf } from "@/wallet/arrival";
-import { walletClient } from "@/wallet";
 import {
   sessionPrefetch,
   sessionWallet,
@@ -43,20 +39,6 @@ import {
 } from "@/wallet/session-reads";
 import { shownOverview } from "@/wallet/shown-overview";
 
-const savedBackup = (saved: SavedOutcome): Option.Option<SavedBackup> =>
-  Match.valueTags(saved, {
-    SavedWallet: ({ backup }) => Option.some(backup),
-    NoWallet: () => Option.some<SavedBackup>("none"),
-    UnsupportedDevice: () => Option.some<SavedBackup>("none"),
-    Offline: () => Option.none(),
-    ServerUnreachable: () => Option.none(),
-    LedgerUnreachable: () => Option.none(),
-    ServiceFailed: () => Option.none(),
-    SessionRequired: () => Option.none(),
-    RateLimited: () => Option.none(),
-    InvalidResponse: () => Option.none(),
-  });
-
 export const openingFlow = deferred(() =>
   import("@/wallet/opening-flow").then(({ OpeningFlow }) => OpeningFlow),
 );
@@ -65,7 +47,6 @@ export const OpeningFlow = openingFlow.Component;
 
 const HomePrefetch = Schema.Struct({
   address: AccountAddress,
-  backup: SavedBackup,
   overview: PrefetchedOverview,
   activity: PrefetchedActivity,
 });
@@ -75,7 +56,6 @@ type HomePrefetch = typeof HomePrefetch.Type;
 const DeviceHome = Schema.TaggedStruct("DeviceHome", {
   overview: ShownOverview,
   arrival: Schema.OptionFromNullOr(UnclaimedFunds),
-  backup: Schema.OptionFromNullOr(SavedBackup),
   activity: ShownActivity,
 });
 
@@ -105,7 +85,6 @@ const staleOnReturnMillis = 15_000;
 const shownPrefetch = ({
   overview,
   activity,
-  backup,
 }: HomePrefetch): Option.Option<DeviceHome> =>
   Predicate.isTagged(overview, "Holding") &&
   isActivity(activity) &&
@@ -114,7 +93,6 @@ const shownPrefetch = ({
         DeviceHome.make({
           overview,
           arrival: Option.none(),
-          backup: Option.some(backup),
           activity,
         }),
       )
@@ -130,9 +108,8 @@ const readOnDevice = async (reloading: boolean) => {
     ? Option.none()
     : prefetchedHome.take();
 
-  const [overview, saved, activity] = await Promise.all([
+  const [overview, activity] = await Promise.all([
     overviewOnDevice(prefetched),
-    walletClient.saved(),
     activityOnDevice(
       prefetched,
       Option.getOrUndefined(foreground)?.movedLedger,
@@ -152,17 +129,12 @@ const readOnDevice = async (reloading: boolean) => {
       held.profile.address === shown.profile.address,
   );
 
-  const backup = Option.orElse(savedBackup(saved), () =>
-    Option.flatMap(sameWallet, (home) => home.backup),
-  );
-
   if (Predicate.isTagged(shown, "NeedsReopening")) await openingFlow.preload();
 
   return encodeHomeRead(
     DeviceHome.make({
       overview: shown,
       arrival: arrivalOf(overview),
-      backup,
       activity:
         isUnavailable(activity) && Option.isSome(sameWallet)
           ? sameWallet.value.activity
@@ -172,12 +144,12 @@ const readOnDevice = async (reloading: boolean) => {
 };
 
 const prefetchForSession = sessionWallet.pipe(
-  Effect.flatMap(({ address, backup }) =>
+  Effect.flatMap(({ address }) =>
     homeReads(address).pipe(
       Effect.catch((failure) =>
         Effect.succeed({ overview: failure, activity: failure }),
       ),
-      Effect.map((reads) => ({ address, backup, ...reads })),
+      Effect.map((reads) => ({ address, ...reads })),
     ),
   ),
   Effect.option,
@@ -267,15 +239,11 @@ export function useHomeRead(
     return decoded;
   }, [loaded]);
 
-  const pending = useMemo(
-    () =>
-      Predicate.isTagged(read, "SessionHome")
-        ? Option.some(read.prefetched)
-        : Option.none(),
-    [read],
+  useDeviceRead(
+    routeId,
+    prefetchedHome,
+    Predicate.isTagged(read, "SessionHome") ? read.prefetched : undefined,
   );
-
-  useDeviceRead(routeId, prefetchedHome, pending);
 
   useHomeRefresh(routeId, read);
 

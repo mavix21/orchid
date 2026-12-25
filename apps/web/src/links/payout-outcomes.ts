@@ -38,6 +38,13 @@ export const payoutNotFoundScreen = () =>
     "check",
   );
 
+const notSentScreen = () =>
+  new LinkScreen<ExternalClaimAction>(
+    m.payout_failed_title(),
+    m.payout_not_sent(),
+    "check",
+  );
+
 export const payoutScreen = (
   outcome: PayoutConclusion,
   asset: Asset,
@@ -52,16 +59,6 @@ export const payoutScreen = (
       ? payoutFailedScreen()
       : Match.valueTags(reviewExternalResult(outcome, asset), {
           Concluded: ({ screen }) => screen,
-          Field: () =>
-            new LinkScreen<ExternalClaimAction>(
-              m.payout_failed_title(),
-              m.payout_not_sent(),
-              "check",
-            ),
-          RetryLookup: () =>
-            new LinkScreen<ExternalClaimAction>(
-              m.payout_failed_title(),
-              m.payout_not_sent(),
-              "check",
-            ),
+          Field: notSentScreen,
+          RetryLookup: notSentScreen,
         });

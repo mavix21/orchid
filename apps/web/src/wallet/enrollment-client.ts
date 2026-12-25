@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { devicePorts } from "./device-ports";
 import { pendingStorageKey } from "./enrollment";
-import { markWalletOnDevice, rememberDeviceWallet } from "./wallet-cookie";
+import { markWalletOnDevice } from "./wallet-cookie";
 
 const pendingRecordJson = Schema.fromJsonString(PendingEnrollmentRecord);
 const decodePending = Schema.decodeUnknownOption(pendingRecordJson);
@@ -54,32 +54,7 @@ const sessionPendingEnrollment: PendingEnrollmentStorage = {
 };
 
 const webSealedKeyStore: SealedKeyStore = {
-  readPublic: () =>
-    browserKeyStore.readPublic().pipe(
-      Effect.tap((stored) =>
-        Effect.sync(() =>
-          Option.match(stored, {
-            onNone: () => markWalletOnDevice(false),
-            onSome: rememberDeviceWallet,
-          }),
-        ),
-      ),
-    ),
-  updatePublic: (update) =>
-    browserKeyStore.updatePublic(update).pipe(
-      Effect.tap((result) =>
-        Effect.sync(() => {
-          if (Option.isSome(result)) rememberDeviceWallet(result.value.wallet);
-        }),
-      ),
-    ),
-  readSealed: () => browserKeyStore.readSealed(),
-  readLinks: () => browserKeyStore.readLinks(),
-  updateRecords: (update) => browserKeyStore.updateRecords(update),
-  writeSealed: (wallet) =>
-    browserKeyStore
-      .writeSealed(wallet)
-      .pipe(Effect.tap(() => Effect.sync(() => markWalletOnDevice(true)))),
+  ...browserKeyStore,
   installSealed: (wallet) =>
     browserKeyStore
       .installSealed(wallet)

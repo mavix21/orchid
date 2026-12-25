@@ -7,7 +7,6 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { TransferId } from "@workspace/wallet";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -16,10 +15,7 @@ import { Screen } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import { SendFlow } from "@/send/send-flow";
 import { prefilledSendOf } from "@/send/send-prefill";
-import {
-  SendUnavailable,
-  type UnavailableOverview,
-} from "@/send/send-unavailable";
+import { SendUnavailable } from "@/send/send-unavailable";
 import { shownOverview } from "@/wallet/shown-overview";
 import { m } from "@/paraglide/messages";
 
@@ -74,45 +70,28 @@ function SendAsset() {
     />
   );
 
-  const unavailable = (shown: UnavailableOverview) => (
-    <>
-      {nav(false)}
-      <SendUnavailable overview={shown} />
-    </>
-  );
-
   return (
     <Screen>
-      {Match.valueTags(overview, {
-        Holding: () =>
-          balance ? (
-            <SendFlow
-              asset={balance.asset}
-              available={balance.amount}
-              transfer={Option.fromNullishOr(transfer)}
-              prefill={prefilledSendOf(state)}
-              nav={nav}
-              onTransfer={(id) =>
-                void navigate({
-                  search: { transfer: Option.getOrUndefined(id) },
-                  replace: true,
-                })
-              }
-            />
-          ) : (
-            nav(false)
-          ),
-        NeedsReopening: unavailable,
-        InvalidAddress: unavailable,
-        UnsupportedDevice: unavailable,
-        Offline: unavailable,
-        ServerUnreachable: unavailable,
-        LedgerUnreachable: unavailable,
-        ServiceFailed: unavailable,
-        SessionRequired: unavailable,
-        RateLimited: unavailable,
-        InvalidResponse: unavailable,
-      })}
+      {balance ? (
+        <SendFlow
+          asset={balance.asset}
+          available={balance.amount}
+          transfer={Option.fromNullishOr(transfer)}
+          prefill={prefilledSendOf(state)}
+          nav={nav}
+          onTransfer={(id) =>
+            void navigate({
+              search: { transfer: Option.getOrUndefined(id) },
+              replace: true,
+            })
+          }
+        />
+      ) : (
+        <>
+          {nav(false)}
+          <SendUnavailable overview={overview} />
+        </>
+      )}
     </Screen>
   );
 }

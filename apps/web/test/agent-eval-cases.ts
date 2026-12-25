@@ -22,11 +22,7 @@ export type ProposalTool =
   | "propose_payment_link"
   | "propose_take_back";
 
-export type InteractionTool =
-  | "choose_asset"
-  | "choose_one"
-  | "ask_value"
-  | "ask_memo";
+export type InteractionTool = "choose_asset" | "ask_memo";
 
 export interface GoldProposal {
   readonly tool: ProposalTool;
@@ -36,9 +32,7 @@ export interface GoldProposal {
 
 export interface ScriptedAnswers {
   readonly asset?: string;
-  readonly values?: ReadonlyArray<string>;
   readonly memos?: ReadonlyArray<string>;
-  readonly choices?: ReadonlyArray<string>;
 }
 
 export interface GoldCase {

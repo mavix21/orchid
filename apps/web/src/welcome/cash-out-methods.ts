@@ -23,7 +23,7 @@ export type CashOut = {
   latitude: number;
 };
 
-export type CashOuts = readonly [CashOut, ...ReadonlyArray<CashOut>];
+type CashOuts = readonly [CashOut, ...ReadonlyArray<CashOut>];
 
 export const cashOuts: CashOuts = [
   {

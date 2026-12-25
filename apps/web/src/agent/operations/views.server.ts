@@ -79,14 +79,17 @@ export const walletViewOf = (holding: Holding) =>
     })),
   });
 
+export const linkViewOf = (link: OpenPaymentLinks["links"][number]) =>
+  LinkView.make({
+    link: link.unclaimedFunds,
+    asset: link.asset,
+    amount: decimalOf(link.asset, link.amount),
+    createdAt: DateTime.formatIso(link.createdAt),
+  });
+
 export const linksViewOf = (links: OpenPaymentLinks) =>
   LinksView.make({
-    open: links.links.map((link) => ({
-      link: link.unclaimedFunds,
-      asset: link.asset,
-      amount: decimalOf(link.asset, link.amount),
-      createdAt: DateTime.formatIso(link.createdAt),
-    })),
+    open: links.links.map(linkViewOf),
     receivedCount: links.received.length,
   });
 

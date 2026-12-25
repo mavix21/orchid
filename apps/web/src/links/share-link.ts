@@ -1,5 +1,6 @@
 import type { Asset, PositiveAmount } from "@workspace/wallet";
 
+import { copyText } from "@/browser/copy-text";
 import { inSenderLanguage } from "@/locale/sender-language";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
@@ -52,15 +53,8 @@ export const sharePaymentRequest = (link: ShareableLink) =>
     pageUrl(link.path).href,
   );
 
-const copyUrl = async (url: string): Promise<ShareResult> => {
-  try {
-    await navigator.clipboard.writeText(url);
-
-    return "copied";
-  } catch {
-    return "failed";
-  }
-};
+const copyUrl = async (url: string): Promise<ShareResult> =>
+  (await copyText(url)) ? "copied" : "failed";
 
 export const copyLink = (link: ShareableLink) => copyUrl(paymentLinkUrl(link));
 

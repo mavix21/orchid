@@ -41,7 +41,7 @@ export const sessionWallet = renderedSession.pipe(
   ),
 );
 
-export interface SessionPrefetch<A> {
+interface SessionPrefetch<A> {
   hold(prefetched: Option.Option<A>): void;
   take(): Option.Option<A>;
 }
@@ -66,14 +66,14 @@ export function sessionPrefetch<A>(): SessionPrefetch<A> {
 export function useDeviceRead<A>(
   routeId: string,
   prefetch: SessionPrefetch<A>,
-  pending: Option.Option<Option.Option<A>>,
+  prefetched: Option.Option<A> | undefined,
 ) {
   const router = useRouter();
 
   useEffect(() => {
-    if (Option.isNone(pending)) return;
+    if (prefetched === undefined) return;
 
-    prefetch.hold(pending.value);
+    prefetch.hold(prefetched);
     void router.invalidate({ filter: (match) => match.routeId === routeId });
-  }, [pending, prefetch, router, routeId]);
+  }, [prefetched, prefetch, router, routeId]);
 }

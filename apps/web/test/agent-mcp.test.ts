@@ -25,7 +25,6 @@ const Answer = Schema.fromJsonString(
         structuredContent: Schema.optional(Schema.Json),
       }),
     ),
-    error: Schema.optional(Schema.Struct({ code: Schema.Number })),
   }),
 );
 
@@ -53,30 +52,23 @@ const posted = (body: string, headers: Record<string, string> = {}) =>
     body,
   });
 
-const calling = (
-  name: string,
-  input: Record<string, Schema.Json>,
-  headers: Record<string, string> = {},
-) =>
+const checking = (recipient: string, headers: Record<string, string> = {}) =>
   posted(
     JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
       params: {
-        name,
-        arguments: input,
+        name: "check_recipient",
+        arguments: { recipient },
         _meta: {
           "io.modelcontextprotocol/protocolVersion": revision,
           "io.modelcontextprotocol/clientCapabilities": {},
         },
       },
     }),
-    { "mcp-method": "tools/call", "mcp-name": name, ...headers },
+    { "mcp-method": "tools/call", "mcp-name": "check_recipient", ...headers },
   );
-
-const checking = (recipient: string, headers: Record<string, string> = {}) =>
-  calling("check_recipient", { recipient }, headers);
 
 const withSession = () => sessionWallet();
 
