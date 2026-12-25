@@ -59,7 +59,7 @@ export function deviceReclaim(
                   })
                 : Option.none(),
             )
-            .pipe(Effect.asVoid)
+            .pipe(Effect.ignore)
         : Effect.void;
     },
   };

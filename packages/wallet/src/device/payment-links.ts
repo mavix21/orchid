@@ -66,7 +66,8 @@ import {
 } from "./outcomes";
 import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
 import { recordFunded, recordsStore, savedLinkFor } from "./saved-links";
-import { type LinkSaving, type Reviews, sendTransfer } from "./sending";
+import { type LinkSaving, sendTransfer } from "./sending";
+import type { Reviews } from "./transfer-reviews";
 import { approvalOutstanding, nowSeconds } from "./transfer-drafts";
 import { directRoute } from "./transfer-route";
 

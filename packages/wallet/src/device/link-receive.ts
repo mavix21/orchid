@@ -10,6 +10,7 @@ import {
   AssetOrder,
   type AssetStep,
   AssetOrderId,
+  type Overview,
   type PaymentLinkOpen,
   type PaymentLinkStep,
   ReceiveLink,
@@ -175,8 +176,23 @@ export function deviceLinkReceive(
   port: WalletPort,
   store: KeyStore,
   reviews: ClaimReviews,
+  refreshWallet: Effect.Effect<
+    Overview | NoWallet,
+    WalletUnavailable | KeyStoreUnavailable
+  >,
 ) {
   const claims = reviewedClaims(port, reviews, linkReceiveKind);
+
+  const sponsoredWallet = Effect.gen(function* () {
+    const stored = yield* store.readPublic();
+
+    if (Option.isNone(stored) || stored.value.reserveSponsor !== undefined)
+      return stored;
+
+    yield* refreshWallet;
+
+    return yield* store.readPublic();
+  });
 
   const review = Effect.fn("Device.reviewLinkReceive")(function* (
     code: LinkCode,
@@ -188,7 +204,7 @@ export function deviceLinkReceive(
 
     if (!(target instanceof OpenedLink)) return target;
 
-    const stored = yield* store.readPublic();
+    const stored = yield* sponsoredWallet;
 
     if (Option.isNone(stored)) return new NoWallet();
 

@@ -1,20 +1,34 @@
 import { expect, layer } from "@effect/vitest";
+import { Keypair } from "@stellar/stellar-sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { type TransferDraft } from "../src/contract";
+import {
+  PaymentLinkRecipient,
+  type TransferDraft,
+  baseAsset,
+} from "../src/contract";
 import { Applied, Rejected } from "../src/server/Chain.server";
+import { Wallet } from "../src/server/Wallet.server";
 import { readEnvelope } from "../src/stellar/envelopes";
 import { assertTagged } from "./tagged";
 import {
+  accountState,
+  addressOf,
   approve,
   authorizeTransfer,
+  channel,
+  claimExternally,
   draftTransfer,
+  euroLine,
   findTransfer,
   fundHolder,
   fundedWallet,
+  holdingsFor,
+  orderFor,
   selfOrder,
   send,
+  settleFunding,
   settleHash,
   authorizedTransfers,
   sweep,
@@ -168,6 +182,55 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             "Proposed",
           );
           expect(yield* authorizedTransfers).toHaveLength(0);
+        }),
+    );
+
+    it.effect(
+      "a link drafted beside another that was funded and claimed first still lists its own money",
+      () =>
+        Effect.gen(function* () {
+          const wallet = yield* Wallet;
+          const key = yield* fundedWallet("twodevices");
+          const address = addressOf(key);
+
+          world.accounts.set(channel, accountState());
+          world.holdings.set(
+            address,
+            holdingsFor(address, {
+              lines: [{ ...euroLine("900000000"), asset: baseAsset }],
+            }),
+          );
+
+          const orderTo = (link: Keypair) =>
+            orderFor(
+              key,
+              PaymentLinkRecipient.make({ value: addressOf(link) }),
+            );
+
+          const claimedLink = Keypair.random();
+          const waiting = orderTo(Keypair.random());
+          const claimed = orderTo(claimedLink);
+          const waitingDraft = yield* draftTransfer(waiting);
+          const unclaimedFunds = yield* settleFunding(wallet, key, claimed);
+
+          expect(waitingDraft.unclaimedFunds).toBe(unclaimedFunds);
+
+          const outside = Keypair.random();
+
+          fundHolder(outside);
+          yield* claimExternally(
+            wallet,
+            { link: claimedLink, unclaimedFunds },
+            addressOf(outside),
+          );
+
+          const waitingFunds = yield* settleFunding(wallet, key, waiting);
+          const listed = yield* wallet.paymentLinks(address);
+
+          assertTagged(listed, "OpenPaymentLinks");
+          expect(listed.links.map((open) => open.unclaimedFunds)).toEqual([
+            waitingFunds,
+          ]);
         }),
     );
   },

@@ -57,7 +57,7 @@ export interface ClaimKind<T, V extends ShownClaim & T> {
   readonly concluded: (
     order: AssetOrder,
     outcome: ReclaimOutcome | V,
-  ) => Effect.Effect<void, KeyStoreUnavailable>;
+  ) => Effect.Effect<void>;
 }
 
 export const claimStanding = <T, V extends ShownClaim & T>(
@@ -94,20 +94,17 @@ export function reviewedClaims<T, V extends ShownClaim & T>(
       claimStanding(kind, wallet, shown, DateTime.toEpochMillis(now)),
     );
 
-  const turns = claimTurns<
-    AssetOrder,
-    AssetDraft,
-    ReclaimOutcome,
-    V,
-    KeyStoreUnavailable
-  >(reviews.state, {
-    submit: port.manage,
-    isDraft: (step): step is AssetDraft =>
-      Predicate.isTagged(step, "AssetDraft"),
-    isPending: Predicate.isTagged("AssetPending"),
-    json: kind.json,
-    concluded: kind.concluded,
-  });
+  const turns = claimTurns<AssetOrder, AssetDraft, ReclaimOutcome, V>(
+    reviews.state,
+    {
+      submit: port.manage,
+      isDraft: (step): step is AssetDraft =>
+        Predicate.isTagged(step, "AssetDraft"),
+      isPending: Predicate.isTagged("AssetPending"),
+      json: kind.json,
+      concluded: kind.concluded,
+    },
+  );
 
   const presenter = (
     wallet: PublicDeviceWallet,

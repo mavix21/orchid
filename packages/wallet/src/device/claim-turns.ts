@@ -29,7 +29,6 @@ export const claimTurns = <
   Draft,
   Step,
   Review extends { readonly order: Order; readonly redrafted: boolean },
-  E = never,
 >(
   state: Ref.Ref<ClaimIssue>,
   kind: {
@@ -43,7 +42,7 @@ export const claimTurns = <
     readonly concluded: (
       order: Order,
       outcome: Step | Review | DraftRejected,
-    ) => Effect.Effect<void, E>;
+    ) => Effect.Effect<void>;
   },
 ) => {
   type Outcome = Step | Review | DraftRejected;
@@ -54,7 +53,7 @@ export const claimTurns = <
     order: Order,
     onDraft: OnDraft,
     released: Option.Option<Approval> = Option.none(),
-  ): Effect.Effect<Outcome, WalletUnavailable | E> =>
+  ): Effect.Effect<Outcome, WalletUnavailable> =>
     Effect.gen(function* () {
       let approval = released;
 
