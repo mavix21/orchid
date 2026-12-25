@@ -19,7 +19,6 @@ export type AssetEvent = Data.TaggedEnum<{
     readonly to: string;
     readonly amount: bigint;
     readonly hash: string;
-    readonly ledger: number;
     readonly closedAt: DateTime.Utc;
   };
   UnclaimedFundsClaim: {
@@ -71,7 +70,6 @@ const EventCursor = Schema.String.check(Schema.isPattern(/^\d{19}-\d{10}$/u));
 
 const RawAssetEvent = Schema.Struct({
   id: EventCursor,
-  ledger: Schema.Number,
   ledgerClosedAt: Schema.DateTimeUtcFromString,
   txHash: Schema.String,
   topic: Schema.Array(Schema.String),
@@ -190,7 +188,6 @@ const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
               to: to.toString(),
               amount,
               hash: raw.txHash,
-              ledger: raw.ledger,
               closedAt: raw.ledgerClosedAt,
             }),
         ),

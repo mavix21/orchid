@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "611441db-6f77-4727-9f3f-c6fcf523459e",
+  "prevIds": ["c31f9d5f-b746-4629-ac67-3331b0d2551f"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "transfers", "contractId"],
+      "writes": [
+        "s|col|public.transfers.contractId",
+        "n|col|public.transfers.contractId",
+        "e|col|public.transfers.contractId"
+      ],
+      "reads": ["n|tbl|public.transfers", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "transfers", "attemptBalanceIds"],
+      "writes": [
+        "s|col|public.transfers.attemptBalanceIds",
+        "n|col|public.transfers.attemptBalanceIds",
+        "e|col|public.transfers.attemptBalanceIds"
+      ],
+      "reads": ["n|tbl|public.transfers", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "wallets", "contractId"],
+      "writes": [
+        "s|col|public.wallets.contractId",
+        "n|col|public.wallets.contractId",
+        "e|col|public.wallets.contractId"
+      ],
+      "reads": ["n|tbl|public.wallets", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "backups", "username"],
+      "writes": [
+        "s|col|public.backups.username",
+        "n|col|public.backups.username",
+        "e|col|public.backups.username"
+      ],
+      "reads": ["n|tbl|public.backups", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "deposits", "ledger"],
+      "writes": [
+        "s|col|public.deposits.ledger",
+        "n|col|public.deposits.ledger",
+        "e|col|public.deposits.ledger"
+      ],
+      "reads": ["n|tbl|public.deposits", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "deposits", "createdAt"],
+      "writes": [
+        "s|col|public.deposits.createdAt",
+        "n|col|public.deposits.createdAt",
+        "e|col|public.deposits.createdAt"
+      ],
+      "reads": ["n|tbl|public.deposits", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "payment_requests", "paidAt"],
+      "writes": [
+        "s|col|public.payment_requests.paidAt",
+        "n|col|public.payment_requests.paidAt",
+        "e|col|public.payment_requests.paidAt"
+      ],
+      "reads": ["n|tbl|public.payment_requests", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "payment_requests"],
+      "writes": [
+        "s|ck|public.payment_requests.payment_requests_paid_by_payment"
+      ],
+      "reads": [
+        "n|tbl|public.payment_requests",
+        "n|sch|public",
+        "n|col|public.payment_requests.status",
+        "n|col|public.payment_requests.payment",
+        "e|col|public.payment_requests.status",
+        "e|col|public.payment_requests.payment"
+      ],
+      "sqlHash": "532b6a2ff7ec5fb4"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"transfers\",\"contractId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"wallets\",\"contractId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"backups\",\"username\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"transfers\",\"attemptBalanceIds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"deposits\",\"ledger\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"deposits\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"payment_requests\",\"paidAt\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"payment_requests\",\"payment_requests_paid_by_payment\"]",
+      "set": {
+        "value": "\"status\" <> 'paid' or \"payment\" is not null"
+      }
+    }
+  ]
+}

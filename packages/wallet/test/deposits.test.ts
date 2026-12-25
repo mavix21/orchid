@@ -71,7 +71,7 @@ const storedAmounts = (address: AccountAddress) =>
       .select({ amount: deposits.amount })
       .from(deposits)
       .where(eq(deposits.wallet, address))
-      .orderBy(asc(deposits.ledger), asc(deposits.eventId)),
+      .orderBy(asc(deposits.eventId)),
   ).pipe(Effect.map((rows) => rows.map((row) => row.amount)));
 
 const cursorRows = Database.use((db) => db.select().from(depositCursors));

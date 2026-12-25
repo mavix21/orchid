@@ -18,7 +18,6 @@ export const wallets = pgTable("wallets", {
   status: text({ enum: ["opening", "active", "recovered"] }).notNull(),
   version: integer().notNull().default(0),
   network: text().notNull(),
-  contractId: text(),
   attemptEnvelope: text(),
   attemptHash: text(),
   attemptExpiresAt: timestamp({ withTimezone: true }),
@@ -49,7 +48,6 @@ export const transfers = pgTable(
     resolvedRecipient: text().notNull(),
     amount: bigint({ mode: "bigint" }).notNull(),
     network: text().notNull(),
-    contractId: text(),
     status: text({
       enum: ["proposed", "authorized", "settled", "failed"],
     }).notNull(),
@@ -63,7 +61,6 @@ export const transfers = pgTable(
 
     balanceId: text(),
     claimableKind: text({ enum: ["username", "paymentLink"] }),
-    attemptBalanceIds: text(),
     balanceClosedAt: timestamp({ withTimezone: true }),
   },
   (table) => [
@@ -153,9 +150,7 @@ export const deposits = pgTable(
     amount: bigint({ mode: "bigint" }).notNull(),
     sender: text().notNull(),
     hash: text().notNull(),
-    ledger: integer().notNull(),
     closedAt: timestamp({ withTimezone: true }).notNull(),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("deposits_event").on(table.network, table.eventId),
@@ -183,7 +178,6 @@ export const depositCursors = pgTable(
 export const backups = pgTable("backups", {
   credentialId: text().primaryKey(),
   address: text().notNull(),
-  username: text().notNull(),
   publicKey: text().notNull(),
   algorithm: text({ enum: ["ES256", "RS256"] }).notNull(),
   counter: bigint({ mode: "number" }).notNull(),
@@ -223,7 +217,6 @@ export const paymentRequests = pgTable(
     cancelledAt: timestamp({ withTimezone: true }),
     payment: text(),
     paymentExpiresAt: timestamp({ withTimezone: true }),
-    paidAt: timestamp({ withTimezone: true }),
   },
   (table) => [
     uniqueIndex("payment_requests_payment")
@@ -239,7 +232,7 @@ export const paymentRequests = pgTable(
     ),
     check(
       "payment_requests_paid_by_payment",
-      sql`${table.status} <> 'paid' or (${table.payment} is not null and ${table.paidAt} is not null)`,
+      sql`${table.status} <> 'paid' or ${table.payment} is not null`,
     ),
     check(
       "payment_requests_cancelled_unbound",
