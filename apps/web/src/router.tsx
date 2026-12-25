@@ -5,16 +5,11 @@ import { registerSenderLanguageInBrowser } from "./locale/sender-language";
 import { walletClient } from "./wallet";
 import { routeTree } from "./routeTree.gen";
 
-const prepareBrowser = createIsomorphicFn().client(() => {
-  registerSenderLanguageInBrowser();
+const registerSenderLanguage = createIsomorphicFn().client(
+  registerSenderLanguageInBrowser,
+);
 
-  void Promise.allSettled([
-    document.fonts.load('1em "Geist Variable"'),
-    document.fonts.load('1em "Bricolage Grotesque Variable"'),
-  ]);
-});
-
-prepareBrowser();
+registerSenderLanguage();
 
 rememberViewerTimeZone();
 

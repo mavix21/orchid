@@ -1,5 +1,6 @@
 import {
   HeadContent,
+  ScriptOnce,
   Scripts,
   createRootRouteWithContext,
 } from "@tanstack/react-router";
@@ -68,6 +69,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     <html lang={getLocale()} suppressHydrationWarning>
       <head>
         <HeadContent />
+        <ScriptOnce>
+          {`Promise.allSettled([document.fonts.load('1em "Geist Variable"'),document.fonts.load('1em "Bricolage Grotesque Variable"')])`}
+        </ScriptOnce>
       </head>
       <body>
         <ThemeProvider defaultTheme="system" storageKey="theme">
