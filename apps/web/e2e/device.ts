@@ -228,9 +228,9 @@ const seedActiveWalletRow = (
     VALUES ('${address}', 'active', 'testnet');
     INSERT INTO usernames (username, address) VALUES ('${username}', '${address}');
     INSERT INTO backups (
-      "credentialId", address, username, "publicKey", algorithm, counter, iv, ciphertext
+      "credentialId", address, "publicKey", algorithm, counter, iv, ciphertext
     ) VALUES (
-      '${seeded.id}', '${address}', '${username}', '${seeded.publicKey}', 'ES256', 0, 'AAAA', 'AAAA'
+      '${seeded.id}', '${address}', '${seeded.publicKey}', 'ES256', 0, 'AAAA', 'AAAA'
     );
   `;
 
