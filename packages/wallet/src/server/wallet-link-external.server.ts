@@ -26,7 +26,6 @@ import {
 import {
   type AssetAuthorized,
   AssetOrders,
-  type ConcludedReceipt,
   type StoredAssetOrder,
   StoredOrderJson,
   toStoredExternalOrder,
@@ -37,17 +36,18 @@ import {
   DraftPurpose,
   type LinkReceive,
 } from "./Chain.server";
+import type { ReconciledStep } from "./asset-order-records.server";
 import { StoreFailure } from "./Directory.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { type FundedLink, Transfers } from "./Transfers.server";
 import { live } from "./wallet-reads.server";
 
-export type OrderReceipt =
+type OrderReceipt =
   | ExternalLinkPending
   | ExternalLinkSettled
   | ExternalLinkFailed;
 
-export interface LinkReceiveShared {
+interface LinkReceiveShared {
   readonly liveLink: (
     link: AccountAddress,
     funded: FundedLink,
@@ -69,33 +69,11 @@ export interface LinkReceiveShared {
   ) => Effect.Effect<UnclaimedFundsGone, StoreFailure | ChainUnreachable>;
   readonly settled: (
     stored: AssetAuthorized,
-  ) => Effect.Effect<
-    | OrderReceipt
-    | import("../contract").AssetPending
-    | import("../contract").AssetSettled
-    | import("../contract").AssetFailed,
-    StoreFailure | ChainUnreachable
-  >;
+  ) => Effect.Effect<ReconciledStep, StoreFailure | ChainUnreachable>;
 }
 
-const externalReceipt = (
-  receipt: ConcludedReceipt,
-): Effect.Effect<ExternalLinkSettled | ExternalLinkFailed, StoreFailure> =>
-  Predicate.isTagged(receipt, "ExternalLinkSettled") ||
-  Predicate.isTagged(receipt, "ExternalLinkFailed")
-    ? Effect.succeed(receipt)
-    : Effect.fail(
-        new StoreFailure({
-          cause: new Error("External link order produced a wallet receipt"),
-        }),
-      );
-
 const externalStep = (
-  receipt:
-    | OrderReceipt
-    | import("../contract").AssetPending
-    | import("../contract").AssetSettled
-    | import("../contract").AssetFailed,
+  receipt: ReconciledStep,
 ): Effect.Effect<OrderReceipt, StoreFailure> =>
   Predicate.isTagged(receipt, "ExternalLinkPending") ||
   Predicate.isTagged(receipt, "ExternalLinkSettled") ||
@@ -142,7 +120,7 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
           });
 
         if (Predicate.isTagged(existing.value, "AssetConcluded"))
-          return yield* externalReceipt(existing.value.receipt);
+          return yield* externalStep(existing.value.receipt);
 
         if (Predicate.isTagged(existing.value, "AssetAuthorized"))
           return yield* reconcileExternal(existing.value);
@@ -230,7 +208,6 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
 
       if (
         Option.isSome(proposed) &&
-        Predicate.isTagged(proposed.value, "AssetProposed") &&
         (yield* live(proposed.value.request)) &&
         (yield* current(proposed.value.request))
       ) {
@@ -260,7 +237,7 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
         return yield* Match.valueTags(authorized, {
           SlotOccupied: () => Effect.succeed(new PaymentLinkChecking()),
           AssetAuthorized: reconcileExternal,
-          AssetConcluded: (concluded) => externalReceipt(concluded.receipt),
+          AssetConcluded: (concluded) => externalStep(concluded.receipt),
           AssetProposed: (next) =>
             Effect.succeed(
               new ExternalLinkDraft({ request: next.request, memoRequired }),
@@ -270,15 +247,13 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
 
       const request = yield* chain.draftLinkReceive(prepared);
 
-      const stored =
-        Option.isSome(proposed) &&
-        Predicate.isTagged(proposed.value, "AssetProposed")
-          ? yield* orders.redraft(proposed.value, request, Option.none())
-          : yield* orders.propose(storedOrder, request, Option.none());
+      const stored = Option.isSome(proposed)
+        ? yield* orders.redraft(proposed.value, request, Option.none())
+        : yield* orders.propose(storedOrder, request, Option.none());
 
       return yield* Match.valueTags(stored, {
         AssetAuthorized: reconcileExternal,
-        AssetConcluded: (concluded) => externalReceipt(concluded.receipt),
+        AssetConcluded: (concluded) => externalStep(concluded.receipt),
         AssetProposed: (next) =>
           Effect.succeed(
             new ExternalLinkDraft({ request: next.request, memoRequired }),

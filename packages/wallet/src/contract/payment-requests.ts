@@ -30,8 +30,6 @@ export const PaymentRequestNote = Schema.String.check(
   Schema.isPattern(/^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}]*$/u),
 ).pipe(Schema.brand("PaymentRequestNote"));
 
-export type PaymentRequestNote = typeof PaymentRequestNote.Type;
-
 const requestedFields = {
   id: PaymentRequestId,
   asset: Asset,

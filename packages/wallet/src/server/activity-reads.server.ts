@@ -21,11 +21,10 @@ import {
   type ActivityEntry,
   ActivityPage,
   AssetOrder,
-  Profile,
-  Username,
 } from "../contract";
 import { activityPageSize } from "../policy";
 import { StoreFailure } from "./Directory.server";
+import { profileOf } from "./username-standing.server";
 import {
   type Closers,
   type Profiles,
@@ -40,25 +39,15 @@ import { assetOrders, deposits, transfers, usernames } from "./tables.server";
 const timeKey = (column: AnyColumn) =>
   sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-const cursorParts = /^(.+)_([0-9a-f-]{36})$/;
-
-const partsOf = (cursor: ActivityCursor) => {
-  const match = cursorParts.exec(cursor);
-
-  return match?.[1] !== undefined && match[2] !== undefined
-    ? Option.some({ time: match[1], id: match[2] })
-    : Option.none();
-};
-
 const olderThan = (
   time: AnyColumn,
   id: AnyColumn,
   before: Option.Option<ActivityCursor>,
 ) =>
-  Option.match(Option.flatMap(before, partsOf), {
+  Option.match(before, {
     onNone: () => undefined,
-    onSome: (parts) =>
-      sql`(${time}, ${id}) < (${parts.time}::timestamptz, ${parts.id}::uuid)`,
+    onSome: (cursor) =>
+      sql`(${time}, ${id}) < (${cursor.slice(0, 27)}::timestamptz, ${cursor.slice(28)}::uuid)`,
   });
 
 const cursorOf = (key: string, id: string) =>
@@ -326,15 +315,7 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
 
   const profiles = yield* Effect.try({
     try: (): Profiles =>
-      new Map(
-        named.map((entry) => [
-          entry.address,
-          new Profile({
-            address: Schema.decodeSync(AccountAddress)(entry.address),
-            username: Schema.decodeSync(Username)(entry.username),
-          }),
-        ]),
-      ),
+      new Map(named.map((entry) => [entry.address, profileOf(entry)])),
     catch: (cause) => new StoreFailure({ cause }),
   });
 

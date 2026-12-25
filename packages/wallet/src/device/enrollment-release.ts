@@ -16,8 +16,8 @@ import {
   type EnrollmentDependencies,
   WalletEnrolled,
 } from "./enrollment-records";
-import { type Held, claimOf, sameCandidate } from "./enrollment-state";
-import { PublicDeviceWallet, SealedDeviceWallet } from "./key-store";
+import { type Held, claimOf } from "./enrollment-state";
+import { PublicDeviceWallet, SealedDeviceWallet, sameSeal } from "./key-store";
 import { releaseReceive } from "./link-receive";
 import { localEnvelopeVersion } from "./local-envelope";
 import { reserveSponsorOf } from "./opening-drafts";
@@ -82,19 +82,17 @@ export const enrollmentRelease = (
 
     if (
       Option.isSome(installed.success) &&
-      !sameCandidate(installed.success.value, held.candidate)
+      !sameSeal(installed.success.value, held.candidate.address, held.candidate)
     )
       return yield* refusedBeforeCommit(new WalletOnDevice());
 
-    const reserveSponsor = Option.map(held.review, (review) =>
-      reserveSponsorOf(review.draft),
-    );
+    const reserveSponsor = reserveSponsorOf(held.review.draft);
 
-    if (Option.exists(reserveSponsor, Option.isNone))
+    if (Option.isNone(reserveSponsor))
       return yield* refusedBeforeCommit(new DraftRejected());
 
     const committed = yield* deps.port
-      .enroll(held.enrollment, held.approvals)
+      .enroll(held.enrollment, held.approval)
       .pipe(Effect.result);
 
     if (Result.isFailure(committed)) return committed.failure;
@@ -116,10 +114,7 @@ export const enrollmentRelease = (
           public: new PublicDeviceWallet({
             address: held.candidate.address,
             username: held.candidate.username,
-            backup: "stored",
-            reserveSponsor: Option.flatten(reserveSponsor).pipe(
-              Option.getOrUndefined,
-            ),
+            reserveSponsor: reserveSponsor.value,
           }),
           credential: held.candidate.credential,
           envelope: held.candidate.envelope,

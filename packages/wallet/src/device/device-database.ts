@@ -23,7 +23,6 @@ export function deviceStorageOpens(): Promise<boolean> {
         resolve(true);
       });
       request.addEventListener("error", () => resolve(false));
-      request.addEventListener("blocked", () => resolve(false));
     } catch {
       resolve(false);
     }

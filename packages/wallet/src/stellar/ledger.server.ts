@@ -26,7 +26,6 @@ export type LedgerResult = typeof LedgerResult.Type;
 
 export interface AccountState {
   readonly sequence: string;
-  readonly nativeBalance: bigint;
   readonly balance: Option.Option<Amount>;
   readonly ledger: number;
   readonly accountSponsored: boolean;
@@ -170,7 +169,6 @@ export function accountFromEntries(
 
   return Option.some({
     sequence: account.value.value.seqNum.toString(),
-    nativeBalance: account.value.value.balance,
     balance:
       trust?.value.type === "trustline"
         ? Option.some(

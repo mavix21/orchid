@@ -10,7 +10,6 @@ export class WalletSettings extends Context.Service<
   WalletSettings,
   {
     readonly rpcUrl: string;
-    readonly rpcTimeout?: Duration.Input;
     readonly reserveSponsorSecret: Redacted.Redacted<string>;
     readonly feePayerSecret: Redacted.Redacted<string>;
     readonly passkeyOrigins: ReadonlyArray<string>;

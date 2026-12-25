@@ -39,11 +39,7 @@ import {
   type SendOutcome,
   UnsupportedDevice,
 } from "./outcomes";
-import {
-  type DraftHandler,
-  type ObserveDraft,
-  observeDraft,
-} from "./draft-handlers";
+import type { DraftHandler } from "./draft-handlers";
 import { pollSchedule } from "./polling";
 import {
   draftTiming,
@@ -68,6 +64,7 @@ import {
 import {
   approvalOutstanding,
   matchesIntent,
+  nowSeconds,
   orderJson,
   orderRevision,
   orderedFacts,
@@ -75,10 +72,6 @@ import {
 } from "./transfer-drafts";
 
 const followAfterExpiry = { minutes: 2 };
-
-const nowSeconds = Effect.map(DateTime.now, (now) =>
-  Math.floor(DateTime.toEpochMillis(now) / 1000),
-);
 
 interface SendTurn<D> {
   readonly done: Option.Option<D | SendOutcome>;
@@ -102,12 +95,12 @@ export function sendTransfer<R>(
   port: WalletPort,
   route: TransferRoute<R>,
   store: KeyStore,
-  reviews?: Reviews,
+  reviews: Reviews,
 ) {
-  const records = recordsStore(store, reviews?.device?.store);
+  const records = recordsStore(store, reviews.device?.store);
 
   const advance = <D>(
-    initial: PublicDeviceWallet,
+    wallet: PublicDeviceWallet,
     order: TransferOrder,
     onDraft: DraftHandler<D>,
     released: Option.Option<Approval> = Option.none(),
@@ -117,9 +110,19 @@ export function sendTransfer<R>(
     WalletUnavailable | KeyStoreUnavailable
   > =>
     Effect.gen(function* () {
-      let wallet = initial;
       let approval = released;
       let refreshed = false;
+
+      const finished = (outcome: SendOutcome) =>
+        Effect.succeed<SendTurn<D>>({
+          done: Option.some(outcome),
+          pause: false,
+        });
+
+      const concluded = (receipt: Settled | Failed) =>
+        forgetOrder(records, wallet.address, order, receipt).pipe(
+          Effect.andThen(finished(receipt)),
+        );
 
       const step: Effect.Effect<
         SendTurn<D | R>,
@@ -149,14 +152,10 @@ export function sendTransfer<R>(
         return yield* Match.valueTags(answered.success, {
           TransferDraft: (draft) =>
             onDraft(wallet, order, draft, refreshed).pipe(
-              Effect.map((decision): SendTurn<D> => {
-                if (decision.next) {
-                  wallet = decision.next.wallet;
-                  approval = decision.next.approval;
-                  refreshed = decision.next.refreshed;
-                }
+              Effect.map((done): SendTurn<D> => {
+                refreshed = Option.isNone(done);
 
-                return { done: decision.done, pause: false };
+                return { done, pause: false };
               }),
             ),
           Pending: (pending) =>
@@ -164,44 +163,19 @@ export function sendTransfer<R>(
               done: Option.some(pending),
               pause: !submitted,
             }),
-          Settled: (settled) =>
-            forgetOrder(records, wallet.address, order, settled).pipe(
-              Effect.as<SendTurn<D>>({
-                done: Option.some(settled),
-                pause: false,
-              }),
-            ),
-          Failed: (failed) =>
-            forgetOrder(records, wallet.address, order, failed).pipe(
-              Effect.as<SendTurn<D>>({
-                done: Option.some(failed),
-                pause: false,
-              }),
-            ),
-          NotOpened: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          UnknownRecipient: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          PhoneNotSupported: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          InsufficientBalance: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          SenderBusy: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          InvalidAddress: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          ExternalMemoRequired: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          MemoNotAllowed: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          RecipientCannotReceive: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          UnclaimedFundsLimitReached: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          AssetUnsupported: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
-          AssetBusy: (outcome) =>
-            Effect.succeed({ done: Option.some(outcome), pause: false }),
+          Settled: concluded,
+          Failed: concluded,
+          NotOpened: finished,
+          UnknownRecipient: finished,
+          InsufficientBalance: finished,
+          SenderBusy: finished,
+          InvalidAddress: finished,
+          ExternalMemoRequired: finished,
+          MemoNotAllowed: finished,
+          RecipientCannotReceive: finished,
+          UnclaimedFundsLimitReached: finished,
+          AssetUnsupported: finished,
+          AssetBusy: finished,
         });
       });
 
@@ -226,8 +200,7 @@ export function sendTransfer<R>(
         const fresh = redrafted || refreshed;
         const derived = reviewOf(wallet, order, draft, fresh);
 
-        if (Option.isNone(derived))
-          return { done: Option.some(new DraftRejected()) };
+        if (Option.isNone(derived)) return Option.some(new DraftRejected());
 
         const timing = draftTiming(
           derived.value.facts.maxTime,
@@ -235,32 +208,28 @@ export function sendTransfer<R>(
           DateTime.toEpochMillis(yield* DateTime.now),
         );
 
-        if (timing === "expiring" && !fresh)
-          return {
-            done: Option.none(),
-            next: { wallet, approval: Option.none(), refreshed: true },
-          };
+        if (timing === "expiring" && !fresh) return Option.none();
 
-        if (timing !== "current")
-          return { done: Option.some(new DraftRejected()) };
+        if (timing !== "current") return Option.some(new DraftRejected());
 
-        if (reviews !== undefined)
-          yield* Ref.set(
-            reviews.issued,
-            Option.some(reviewJson(derived.value.review)),
-          );
+        yield* Ref.set(
+          reviews.issued,
+          Option.some(reviewJson(derived.value.review)),
+        );
 
-        return { done: Option.some(derived.value.review) };
+        return Option.some(derived.value.review);
       });
 
-  const observing: ObserveDraft<ApprovalOutstanding | NoTransfer> = (
+  const observing: DraftHandler<ApprovalOutstanding | NoTransfer> = (
     wallet,
     order,
   ) =>
     Effect.map(nowSeconds, (now) =>
-      approvalOutstanding(wallet, now)
-        ? new ApprovalOutstanding({ order })
-        : new NoTransfer(),
+      Option.some(
+        approvalOutstanding(wallet, now)
+          ? new ApprovalOutstanding({ order })
+          : new NoTransfer(),
+      ),
     );
 
   const prepared = <D>(
@@ -380,7 +349,7 @@ export function sendTransfer<R>(
     wallet.transfer?.id === id &&
     wallet.paymentRequest === route.paymentRequest &&
     wallet.approvedUntil !== undefined
-      ? advance(wallet, wallet.transfer, observeDraft(observing))
+      ? advance(wallet, wallet.transfer, observing)
       : Effect.succeed(new NoTransfer());
 
   const recorded = (address: AccountAddress, id: TransferId) =>
@@ -441,13 +410,12 @@ export function sendTransfer<R>(
   });
 
   const redraft = (
-    issued: Ref.Ref<Option.Option<string>>,
     snapshot: string,
     wallet: PublicDeviceWallet,
     order: TransferOrder,
     review: PaymentReview,
   ) =>
-    Ref.modify(issued, (current) =>
+    Ref.modify(reviews.issued, (current) =>
       Option.contains(current, snapshot)
         ? [true, Option.none()]
         : [false, current],
@@ -466,7 +434,7 @@ export function sendTransfer<R>(
     ConfirmOutcome | R | W,
     WalletUnavailable | KeyStoreUnavailable | CorruptDeviceWallet
   > {
-    if (reviews?.device === undefined) return new UnsupportedDevice();
+    if (reviews.device === undefined) return new UnsupportedDevice();
 
     const { device, issued } = reviews;
     const snapshot = yield* Ref.get(issued);
@@ -503,7 +471,7 @@ export function sendTransfer<R>(
     if (Option.isNone(facts)) return new DraftRejected();
 
     if ((yield* standingNow(observed, presented)) === "expiring")
-      return yield* redraft(issued, snapshot.value, observed, order, presented);
+      return yield* redraft(snapshot.value, observed, order, presented);
 
     const approved = yield* approveReviewed<
       SigningRequest,
@@ -515,7 +483,7 @@ export function sendTransfer<R>(
       WalletUnavailable | KeyStoreUnavailable
     >(device, {
       record,
-      requests: [presented.draft.request],
+      request: presented.draft.request,
       operationInput: saving?.input,
       sign: signWithPhrase,
       holds: (wallet) =>
@@ -555,11 +523,11 @@ export function sendTransfer<R>(
               ),
       unreserve: (reservation) =>
         withdrawReservation(device.store, reservation, observed),
-      release: ([approval], reservation) =>
+      release: (approval, reservation) =>
         advance(
           reservation.wallet,
           order,
-          observeDraft(observing),
+          observing,
           Option.some(approval),
           Effect.ignore(
             withdrawReservation(device.store, reservation, observed),
@@ -573,7 +541,7 @@ export function sendTransfer<R>(
       return Option.isSome(latest) &&
         sameOrderSlot(latest.value, observed) &&
         (yield* standingNow(latest.value, presented)) === "expiring"
-        ? yield* redraft(issued, snapshot.value, latest.value, order, presented)
+        ? yield* redraft(snapshot.value, latest.value, order, presented)
         : approved;
     }
 

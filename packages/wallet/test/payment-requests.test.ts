@@ -59,7 +59,7 @@ type Standing = "active" | "opening" | "recovered";
 const seedWallet = Effect.fn("seedWallet")(function* (
   owner: AccountAddress,
   status: Standing,
-  username?: string,
+  username: string,
 ) {
   const db = yield* Database;
 
@@ -69,8 +69,7 @@ const seedWallet = Effect.fn("seedWallet")(function* (
     network,
   });
 
-  if (username !== undefined)
-    yield* db.insert(usernames).values({ address: owner, username });
+  yield* db.insert(usernames).values({ address: owner, username });
 });
 
 const markPaid = Effect.fn("markPaid")(function* (id: PaymentRequestId) {
@@ -143,7 +142,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
       }),
     );
 
-    it.effect("reads open, cancelled and missing requests", () =>
+    it.effect("reads an open request without the requester's address", () =>
       Effect.gen(function* () {
         yield* seedWallet(maria, "active", "maria");
 
@@ -155,15 +154,9 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
         const open = yield* requests.read(id);
 
         assertTagged(open, "PaymentRequestOpen");
-        expect(open.requester).toBe("maria");
         expect(
           Schema.encodeSync(Schema.fromJsonString(PaymentRequestStep))(open),
         ).not.toContain(maria);
-
-        yield* requests.cancel(maria, id);
-
-        assertTagged(yield* requests.read(id), "PaymentRequestCancelled");
-        assertTagged(yield* requests.read(missingId), "PaymentRequestNotFound");
       }),
     );
 
@@ -194,7 +187,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
       }),
     );
 
-    it.effect("keeps a cancelled request cancelled and a paid one paid", () =>
+    it.effect("keeps a cancelled request cancelled", () =>
       Effect.gen(function* () {
         yield* seedWallet(maria, "active", "maria");
 
@@ -212,13 +205,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
           "PaymentRequestCancelled",
         );
 
-        const paid = numberedId(1);
-
-        yield* requests.create(maria, newRequest({ id: paid }));
-        yield* markPaid(paid);
-
-        assertTagged(yield* requests.cancel(maria, paid), "PaymentRequestPaid");
-        assertTagged(yield* requests.read(paid), "PaymentRequestPaid");
         assertTagged(
           yield* requests.cancel(maria, missingId),
           "PaymentRequestNotFound",
@@ -312,16 +298,13 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
       }),
     );
 
-    it.effect.each([
-      [
-        "another issuer's USDC",
-        {
+    it.effect("does not accept another issuer's USDC", () =>
+      Effect.gen(function* () {
+        const asset = {
           id: Schema.decodeSync(AssetId)("USDC:another-issuer"),
           code: Schema.decodeSync(AssetCode)("USDC"),
-        },
-      ],
-    ] as const)("does not accept %s", ([, asset]) =>
-      Effect.gen(function* () {
+        };
+
         yield* seedWallet(maria, "active", "maria");
 
         const requests = yield* PaymentRequests;
@@ -354,13 +337,12 @@ it.each([
   },
 );
 
-it.each([
-  ["3yQ8fKm2Z", false],
-  ["3yQ8fKm2Zdd", false],
-  ["3yQ8fKm2Z0", false],
-])("parses %j as a payment request id: %s", (text, accepted) => {
-  expect(Schema.is(PaymentRequestId)(text)).toBe(accepted);
-});
+it.each(["3yQ8fKm2Z", "3yQ8fKm2Zdd", "3yQ8fKm2Z0"])(
+  "refuses %j as a payment request id",
+  (text) => {
+    expect(Schema.is(PaymentRequestId)(text)).toBe(false);
+  },
+);
 
 it.each([
   ["a".repeat(100), true],

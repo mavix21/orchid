@@ -8,7 +8,7 @@ import type {
   TransferIntent,
   TransferOrder,
 } from "../contract";
-import { PublicDeviceWallet } from "./key-store";
+import { PublicDeviceWallet, clearedLink } from "./key-store";
 import { type RecordsStore, concludedLink } from "./saved-links";
 import { matchesIntent, orderRevision, sameOrderSlot } from "./transfer-drafts";
 
@@ -34,22 +34,13 @@ export const forgetOrder = (
       if (!clears && concludedLinks === links) return Option.none();
 
       return Option.some({
-        wallet: clears
-          ? new PublicDeviceWallet({
-              ...current,
-              transfer: undefined,
-              approvedUntil: undefined,
-              linkReceipt: undefined,
-              paymentRequest: undefined,
-              transferRevision: orderRevision(current) + 1,
-            })
-          : current,
+        wallet: clears ? clearedLink(current) : current,
         links: concludedLinks,
       });
     })
     .pipe(Effect.asVoid);
 
-export interface SlotClaim {
+interface SlotClaim {
   readonly expected: PublicDeviceWallet;
   readonly intent: TransferIntent;
   readonly paymentRequest: PaymentRequestId | undefined;

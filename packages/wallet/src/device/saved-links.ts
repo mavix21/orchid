@@ -51,33 +51,22 @@ export const restoredLinkSlot = (
   ...Option.toArray(previous),
 ];
 
-const fundedLink = (
-  links: SavedLinks,
-  wallet: AccountAddress,
-  address: AccountAddress,
-  unclaimedFunds: UnclaimedFundsId,
-): Option.Option<SavedLinks> =>
-  Option.flatMap(savedLinkFor(links, wallet, address), (saved) =>
-    saved.unclaimedFunds === unclaimedFunds
-      ? Option.none()
-      : Option.some(
-          withSavedLink(
-            links,
-            new SealedLinkCode({ ...saved, unclaimedFunds }),
-          ),
-        ),
-  );
-
 export const recordFunded = (
   links: SavedLinks,
   wallet: AccountAddress,
   address: AccountAddress,
   unclaimedFunds: UnclaimedFundsId,
 ): SavedLinks =>
-  Option.getOrElse(
-    fundedLink(links, wallet, address, unclaimedFunds),
-    () => links,
-  );
+  Option.match(savedLinkFor(links, wallet, address), {
+    onNone: () => links,
+    onSome: (saved) =>
+      saved.unclaimedFunds === unclaimedFunds
+        ? links
+        : withSavedLink(
+            links,
+            new SealedLinkCode({ ...saved, unclaimedFunds }),
+          ),
+  });
 
 const neverFunded = (
   links: SavedLinks,

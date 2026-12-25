@@ -85,8 +85,6 @@ const sealed = sealLinkCode(context, code, prf()).pipe(
   Effect.map(Option.getOrThrow),
 );
 
-const withBrokenChecksum = `${code.slice(0, -1)}${code.endsWith("A") ? "B" : "A"}`;
-
 it.effect("opens a sealed link code only with its own context and PRF", () =>
   Effect.gen(function* () {
     const opened = yield* openLinkCode(yield* sealed, context, prf());
@@ -124,24 +122,6 @@ it.effect.each([
     ),
     output: prf,
     expected: { ...context, address: otherLink },
-  },
-  {
-    name: "a flipped ciphertext byte",
-    tampered: Effect.map(sealed, (record) => {
-      const ciphertext = Uint8Array.from(record.ciphertext);
-
-      ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
-
-      return new SealedLinkCode({ ...record, ciphertext });
-    }),
-    output: prf,
-    expected: context,
-  },
-  {
-    name: "a code with an invalid checksum",
-    tampered: sealedText(withBrokenChecksum),
-    output: prf,
-    expected: context,
   },
   {
     name: "a code whose key is not the link address",

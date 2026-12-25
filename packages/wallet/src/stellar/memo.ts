@@ -26,14 +26,3 @@ export function fromStellarMemo(memo: Memo): PaymentMemo | undefined {
         : value,
   });
 }
-
-export function sameMemo(
-  left: PaymentMemo | undefined,
-  right: PaymentMemo | undefined,
-): boolean {
-  return left === undefined
-    ? right === undefined
-    : right !== undefined &&
-        left.type === right.type &&
-        left.value === right.value;
-}

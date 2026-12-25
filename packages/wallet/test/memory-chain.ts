@@ -18,7 +18,6 @@ import {
   SigningRequest,
   UnclaimedFundsId,
   UnsignedEnvelope,
-  needsTrustline,
   sameAsset,
 } from "../src/contract";
 import { isIssuedBy } from "../src/device-network";
@@ -28,17 +27,24 @@ import {
   Applied,
   ApprovalInvalid,
   Chain,
-  ChainUnreachable,
   DraftPurpose,
   type LinkReceive,
   MemoRule,
   Sealed,
   Undecided,
 } from "../src/server/Chain.server";
+import { destinationChain } from "../src/server/chain-destinations.server";
 import { EventsStart } from "../src/server/chain-deposits.server";
 import type { UnclaimedFundsEntry } from "../src/server/unclaimed-funds.server";
 import { approvalMargin, paymentLifetime } from "../src/policy";
-import { accountState, amount, holdingsReader, world } from "./ledger-world";
+import {
+  accountState,
+  amount,
+  holdingsReader,
+  ledgerDown,
+  world,
+  worldChain,
+} from "./ledger-world";
 import { randomAddress, signedBy } from "./test-keys";
 
 type PreparedReceive = LinkReceive & { readonly createsLinkAccount: boolean };
@@ -142,9 +148,6 @@ const createsAccount = DraftedChange.$match({
   LinkReceived: ({ receive }) => receive.createsLinkAccount,
 });
 
-const ledgerDown = () =>
-  Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
-
 const account = (address: AccountAddress) =>
   Effect.suspend(() =>
     world.ledgerDown
@@ -220,28 +223,9 @@ const sameReceive = (left: PreparedReceive, right: PreparedReceive) =>
 
 const holdings = holdingsReader(account, reserveSponsor);
 
-const receiveBlocker: Chain["Service"]["receiveBlocker"] = (
-  address,
-  asset,
-  value,
-) =>
-  holdings(address, [asset]).pipe(
-    Effect.map((found) => {
-      if (Option.isNone(found)) return Option.some("no_account");
-
-      if (!needsTrustline(asset)) return Option.none();
-
-      const line = found.value.lines.find((candidate) =>
-        sameAsset(candidate.asset, asset),
-      );
-
-      if (!line) return Option.some("no_trustline");
-
-      if (!line.authorized) return Option.some("not_authorized");
-
-      return line.capacity < value ? Option.some("no_capacity") : Option.none();
-    }),
-  );
+const { receiveBlocker } = destinationChain(holdings, () =>
+  Effect.succeed(Option.none()),
+);
 
 const seal: Chain["Service"]["seal"] = (request, approval, holder) =>
   Effect.flatMap(Clock.currentTimeMillis, (now) => {
@@ -290,22 +274,7 @@ export const memoryChain = Layer.succeed(
     validAsset: () => true,
     issuedBy: isIssuedBy,
     holdings,
-    issuer: (asset) =>
-      Effect.succeed(
-        Option.some(world.issuers.get(asset.id) ?? { authRequired: false }),
-      ),
-    unclaimedFunds: (ids) =>
-      Effect.suspend(() =>
-        world.claimablesDown
-          ? ledgerDown()
-          : Effect.succeed(
-              ids.flatMap((id) => {
-                const entry = world.claimables.get(id);
-
-                return entry ? [entry] : [];
-              }),
-            ),
-      ),
+    ...worldChain,
     draftClaimable: (from, to, asset, value) =>
       heldDraft(from, to, asset, value, false),
     draftPaymentLink: (from, to, asset, value) =>
@@ -375,10 +344,6 @@ export const memoryChain = Layer.succeed(
       ),
     draftLinkReceive: (receive) =>
       recordedDraft(receive.link, DraftedChange.LinkReceived({ receive })),
-    cleanUpLink: (link) =>
-      Effect.sync(
-        () => !world.unmergeable.has(link) && !world.accounts.delete(link),
-      ),
     depositFeed: "memory-ledger",
     resumeDeposits: (cursor) =>
       Effect.as(cursor, EventsStart.FromLedger({ ledger: 0 })),
@@ -396,11 +361,6 @@ export const memoryChain = Layer.succeed(
             }),
       ),
     validAddress: addressRules.hasValidChecksum,
-    pastOpeningWindow: (sealed) =>
-      Effect.map(
-        Clock.currentTimeMillis,
-        (now) => DateTime.toEpochMillis(sealed.expiresAt) < now,
-      ),
     draftOpening: (address) =>
       recordedDraft(address, DraftedChange.Opened()).pipe(
         Effect.map((request) => new OpeningDraft({ request })),

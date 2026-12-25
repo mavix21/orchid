@@ -1,10 +1,15 @@
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58 } from "@scure/base";
-import { mnemonicToSeedSync } from "@scure/bip39";
-import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Keypair,
+  MuxedAccount,
+  Operation,
+  Transaction,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import * as Schema from "effect/Schema";
-import { HDKey } from "micro-key-producer/slip10.js";
 import {
   type AccountAddress,
   type Asset,
@@ -12,18 +17,17 @@ import {
   type PaymentMemo,
   type PositiveAmount,
   Profile,
+  UnsignedEnvelope,
   Username,
   baseAsset,
 } from "../src/contract";
-import type { SecretPhrase } from "../src/device/secret-phrase";
 import { type LinkCode, generateLinkCode } from "../src/device/link-code";
 import {
   draftClaimable,
   draftPaymentLink,
 } from "../src/stellar/asset-envelopes";
 import { draftPayment } from "../src/stellar/envelopes";
-import { networkPassphrase } from "../src/stellar/network";
-import { stellarSigningScheme } from "../src/stellar/signing-scheme";
+import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import {
   DeviceWallet,
   knownPhrase,
@@ -51,13 +55,6 @@ export const linkFixture = () => {
   return { code, keypair: linkKeypairOf(code) };
 };
 
-export const stellarSigningKey = (phrase: SecretPhrase) =>
-  Keypair.fromRawEd25519Seed(
-    HDKey.fromMasterSeed(mnemonicToSeedSync(phrase)).derive(
-      stellarSigningScheme.derivationPath,
-    ).privateKey,
-  );
-
 export const seededDeviceWallet = (
   reserveSponsor = addressOf(Keypair.random()),
 ) =>
@@ -66,7 +63,6 @@ export const seededDeviceWallet = (
     address: addressOf(signingKey(knownPhrase)),
     username: Schema.decodeSync(Username)("maria"),
     reserveSponsor,
-    backup: "stored",
   });
 
 export const sendActors = () => {
@@ -94,10 +90,8 @@ export const sendActors = () => {
         new MuxedAccount(new Account(exchange, "0"), id).accountId(),
       ),
     payment: (opts: {
-      readonly source?: AccountAddress;
       readonly to: DestinationAddress;
       readonly amount: PositiveAmount;
-      readonly asset?: Asset;
       readonly memo?: PaymentMemo;
       readonly sequence?: string;
       readonly lifetime?: number;
@@ -106,12 +100,9 @@ export const sendActors = () => {
       const at = opts.at ?? nowSeconds();
 
       return draftPayment({
-        source: new Account(
-          opts.source ?? wallet.address,
-          opts.sequence ?? "100",
-        ),
+        source: new Account(wallet.address, opts.sequence ?? "100"),
         to: opts.to,
-        asset: opts.asset ?? baseAsset,
+        asset: baseAsset,
         amount: opts.amount,
         memo: opts.memo,
         minTime: at,
@@ -136,29 +127,43 @@ export const sendActors = () => {
       });
     },
     paymentLink: (opts: {
-      readonly source?: AccountAddress;
       readonly to: AccountAddress;
       readonly asset?: Asset;
       readonly amount: PositiveAmount;
       readonly reserveSponsor?: AccountAddress;
-      readonly sequence?: string;
-      readonly lifetime?: number;
       readonly at?: number;
     }) => {
       const at = opts.at ?? nowSeconds();
 
       return draftPaymentLink({
-        source: new Account(
-          opts.source ?? wallet.address,
-          opts.sequence ?? "100",
-        ),
+        source: new Account(wallet.address, "100"),
         reserveSponsor: opts.reserveSponsor ?? sponsor,
         to: opts.to,
         asset: opts.asset ?? baseAsset,
         amount: opts.amount,
         minTime: at,
-        maxTime: at + (opts.lifetime ?? 120),
+        maxTime: at + 120,
       });
     },
   };
+};
+
+export const withExtraPayment = (
+  envelope: UnsignedEnvelope,
+  destination: AccountAddress,
+  source?: AccountAddress,
+) => {
+  const drafted = TransactionBuilder.fromXDR(envelope, networkPassphrase);
+
+  if (!(drafted instanceof Transaction))
+    throw new Error("Draft must be a transaction");
+
+  return Schema.decodeSync(UnsignedEnvelope)(
+    TransactionBuilder.cloneFrom(drafted, { fee: baseFee })
+      .addOperation(
+        Operation.payment({ source, destination, asset: usdc, amount: "1" }),
+      )
+      .build()
+      .toXDR(),
+  );
 };

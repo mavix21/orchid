@@ -8,13 +8,9 @@ export const PeruvianMobile = Schema.String.check(
   Schema.isPattern(/^9[0-9]{8}$/u),
 ).pipe(Schema.brand("PeruvianMobile"));
 
-export type PeruvianMobile = typeof PeruvianMobile.Type;
-
 export const ColombianMobile = Schema.String.check(
   Schema.isPattern(/^3[0-9]{9}$/u),
 ).pipe(Schema.brand("ColombianMobile"));
-
-export type ColombianMobile = typeof ColombianMobile.Type;
 
 const email = String.raw`[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}`;
 
@@ -33,38 +29,26 @@ export const PayoutEmail = Schema.String.check(
   Schema.isMaxLength(maxIdentifierLength),
 ).pipe(Schema.brand("PayoutEmail"));
 
-export type PayoutEmail = typeof PayoutEmail.Type;
-
 export const PixKey = Schema.String.check(
   Schema.isPattern(new RegExp(`^(?:${pixKeyPatterns.join("|")})$`, "u")),
   Schema.isMaxLength(maxIdentifierLength),
 ).pipe(Schema.brand("PixKey"));
 
-export type PixKey = typeof PixKey.Type;
-
 export const YapeAccount = Schema.TaggedStruct("YapeAccount", {
   mobile: PeruvianMobile,
 });
-
-export type YapeAccount = typeof YapeAccount.Type;
 
 export const NequiAccount = Schema.TaggedStruct("NequiAccount", {
   mobile: ColombianMobile,
 });
 
-export type NequiAccount = typeof NequiAccount.Type;
-
 export const PixAccount = Schema.TaggedStruct("PixAccount", {
   key: PixKey,
 });
 
-export type PixAccount = typeof PixAccount.Type;
-
 export const MercadoPagoAccount = Schema.TaggedStruct("MercadoPagoAccount", {
   email: PayoutEmail,
 });
-
-export type MercadoPagoAccount = typeof MercadoPagoAccount.Type;
 
 export const PayoutDestination = Schema.Union([
   YapeAccount,

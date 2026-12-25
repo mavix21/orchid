@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
-  type Approvals,
+  type Approval,
   type AccountAddress,
   Offline,
   type OpenStep,
@@ -41,7 +41,6 @@ import {
   memoryKeyStore,
   unusedPort,
 } from "./device-fixtures";
-import { stellarSigningKey } from "./stellar-device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -54,7 +53,7 @@ import {
 } from "../src/device/key-store";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
-import { addressOf } from "./test-keys";
+import { addressOf, signedBy } from "./test-keys";
 import { seededDeviceWallet } from "./stellar-device-fixtures";
 import {
   channel,
@@ -111,12 +110,11 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const enrolled = enrolledDeviceWallet();
-      const key = stellarSigningKey(enrolled.phrase);
       const { auth } = yield* installSealedWallet(enrolled);
       const started = yield* Latch.make();
       let calls = 0;
       let drafted: OpeningDraft | undefined;
-      let submitted: Approvals | undefined;
+      let submitted: Approval | undefined;
 
       const port = unusedPort({
         open: (claim, approvals) =>
@@ -156,13 +154,14 @@ it.effect(
 
       assertTagged(review, "OpeningReview");
       expect(yield* client.confirmOpening(review)).toBeInstanceOf(Opened);
-      expect(submitted).toHaveLength(1);
+      expect(submitted).toBeDefined();
       expect(yield* client.confirmOpening(review)).toEqual(new DraftRejected());
       expect(
         drafted !== undefined &&
-          key.verify(
+          signedBy(
+            enrolled.address,
             signingPayload(drafted.request.envelope),
-            Buffer.from(submitted?.[0]?.signature ?? []),
+            submitted?.signature ?? new Uint8Array(),
           ),
       ).toBe(true);
     }),
@@ -227,7 +226,7 @@ it.effect(
     Effect.gen(function* () {
       const enrolled = enrolledDeviceWallet();
       const { auth } = yield* installSealedWallet(enrolled);
-      const released: Array<Option.Option<Approvals>> = [];
+      const released: Array<Option.Option<Approval>> = [];
       let renamed = false;
 
       const racingStore: SealedKeyStore = {
@@ -307,17 +306,10 @@ const rejectedDrafts: ReadonlyArray<readonly [string, OpenStep]> = [
   [
     "an expired opening draft",
     new OpeningDraft({
-      request: new SigningRequest({
-        envelope: draftOpening({
-          channel: new Account(channel, "100"),
-          reserveSponsor,
-          address: seeded.address,
-          createAccount: false,
-          minTime: 0,
-          maxTime: Math.floor(Date.now() / 1000) + paymentLifetime,
-        }),
-        expiresAt: DateTime.makeUnsafe(Date.now() - 1000),
-      }),
+      request: requestUntil(
+        openingAt(Date.now()).request.envelope,
+        Math.floor(Date.now() / 1000) - 1,
+      ),
     }),
   ],
   [
@@ -384,7 +376,7 @@ const rejectedDrafts: ReadonlyArray<readonly [string, OpenStep]> = [
 
 it.live.each(rejectedDrafts)("refuses %s without approving", ([, step]) =>
   Effect.gen(function* () {
-    const approvals: Array<Option.Option<Approvals>> = [];
+    const approvals: Array<Option.Option<Approval>> = [];
 
     const port = unusedPort({
       open: (_claim, approval) =>
@@ -451,7 +443,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             new SavedWallet({
               username: Schema.decodeSync(Username)("maria"),
               openingApproved: true,
-              backup: "stored",
             }),
           );
           expect(

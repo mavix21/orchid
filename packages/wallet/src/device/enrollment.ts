@@ -19,11 +19,11 @@ import {
   AssertionIntent,
   AssertionRejected,
   verifyPinnedAssertion,
+  zeroed,
 } from "./assertion";
 import { type ReceiveSlot, enrollmentReceive } from "./enrollment-receive";
 import {
   type EnrollWalletOutcome,
-  type EnrollmentClient,
   type EnrollmentDependencies,
   type EnrollmentEffects,
   EnrollmentPending,
@@ -34,6 +34,7 @@ import {
   PendingRelease,
   type ReviewEnrollmentReceiveOutcome,
 } from "./enrollment-records";
+import { sameSeal } from "./key-store";
 import {
   type Awaiting,
   type Created,
@@ -49,10 +50,8 @@ import {
   notice,
   pinCredential,
   saltOf,
-  sameCandidate,
   standingOfReview,
   withReview,
-  zeroed,
 } from "./enrollment-state";
 import {
   CorruptEnvelope,
@@ -124,14 +123,13 @@ export function makeEnrollmentEffects(
       return state;
     }
 
-    const { enrollment, candidate, review, approvals, receive } =
-      restored.value;
+    const { enrollment, candidate, review, approval, receive } = restored.value;
 
     state = PendingState.Held({
       enrollment,
       candidate,
-      review: Option.fromNullishOr(review),
-      approvals,
+      review,
+      approval,
       receive,
     });
 
@@ -156,7 +154,11 @@ export function makeEnrollmentEffects(
 
       if (
         isHeld(current) &&
-        sameCandidate(installed.success.value, current.candidate)
+        sameSeal(
+          installed.success.value,
+          current.candidate.address,
+          current.candidate,
+        )
       )
         return Option.none();
 
@@ -168,29 +170,35 @@ export function makeEnrollmentEffects(
 
   const requestReview = enrollmentReviewRequest(deps.port);
 
-  const refreshReview = Effect.fn("Device.refreshEnrollmentReview")(function* (
+  const renewReview = Effect.fn("Device.renewEnrollmentReview")(function* (
     current: Awaiting,
     redrafted: boolean,
-  ): Effect.fn.Return<EnrollWalletOutcome> {
-    const requested = yield* requestReview(current, redrafted).pipe(
-      Effect.result,
+  ) {
+    const renewed = yield* requestReview(current, redrafted).pipe(
+      Effect.catch((failure) => Effect.succeed(failure)),
     );
 
-    if (Result.isFailure(requested)) return requested.failure;
-
-    if (requested.success instanceof OpeningReview) {
-      const next = withReview(current, Option.some(requested.success));
+    if (renewed instanceof OpeningReview) {
+      const next = withReview(current, Option.some(renewed));
 
       state = next;
 
-      return pendingNotice(next);
+      return Result.succeed(next);
     }
 
-    if (Predicate.isTagged(requested.success, "UsernameTaken"))
-      yield* clearPending;
+    if (Predicate.isTagged(renewed, "UsernameTaken")) yield* clearPending;
 
-    return requested.success;
+    return Result.fail(renewed);
   });
+
+  const refreshReview = (current: Awaiting, redrafted: boolean) =>
+    Effect.map(
+      renewReview(current, redrafted),
+      (renewed): EnrollWalletOutcome =>
+        Result.isSuccess(renewed)
+          ? pendingNotice(renewed.success)
+          : renewed.failure,
+    );
 
   const resign = Effect.fn("Device.resignEnrollment")(function* (held: Held) {
     const refreshed = yield* refreshReview(
@@ -333,26 +341,23 @@ export function makeEnrollmentEffects(
     if ((yield* standingOfReview(sealed, review)) !== "current")
       return yield* refreshReview(sealed, true);
 
-    if (receive !== undefined) {
-      if (!opensLink(receive.code, receive.review.link))
-        return new LinkCodeMismatch();
+    if (
+      receive !== undefined &&
+      (yield* receiveStanding(sealed, receive.review)) !== "current"
+    )
+      return yield* refreshReceive(sealed, receive.review);
 
-      if ((yield* receiveStanding(sealed, receive.review)) !== "current")
-        return yield* refreshReceive(sealed, receive.review);
-    }
-
-    const approvals = approveWithPhrase(verified.phrase, [
-      review.draft.request,
-    ]);
+    const approval = approveWithPhrase(verified.phrase, review.draft.request);
 
     const heldReceive =
       receive === undefined
         ? undefined
         : new HeldReceive({
             order: receive.review.order,
-            approval: approveWithLinkCode(receive.code, [
+            approval: approveWithLinkCode(
+              receive.code,
               receive.review.draft.request,
-            ])[0],
+            ),
           });
 
     const written = yield* storage
@@ -361,7 +366,7 @@ export function makeEnrollmentEffects(
           enrollment: verified.enrollment,
           candidate: verified.candidate,
           review,
-          approvals,
+          approval,
           receive: heldReceive,
         }),
       )
@@ -373,8 +378,8 @@ export function makeEnrollmentEffects(
     const held = PendingState.Held({
       enrollment: verified.enrollment,
       candidate: verified.candidate,
-      review: Option.some(review),
-      approvals,
+      review,
+      approval,
       receive: heldReceive,
     });
 
@@ -395,7 +400,6 @@ export function makeEnrollmentEffects(
         deps.relyingParty,
         credentialOf(current),
         AssertionIntent.Operation({
-          purpose: "approval",
           prf: {
             first: yield* localPhrasePrfInput({
               network,
@@ -594,23 +598,11 @@ export function makeEnrollmentEffects(
     if (Option.isSome(current.review) && (yield* hasLiveReview(current)))
       return yield* reviewOpenLink(current, code);
 
-    const requested = yield* requestReview(current, false).pipe(Effect.result);
+    const renewed = yield* renewReview(current, false);
 
-    if (Result.isFailure(requested)) return requested.failure;
-
-    if (Predicate.isTagged(requested.success, "UsernameTaken")) {
-      yield* clearPending;
-
-      return requested.success;
-    }
-
-    if (!(requested.success instanceof OpeningReview)) return requested.success;
-
-    const reviewed = withReview(current, Option.some(requested.success));
-
-    state = reviewed;
-
-    return yield* reviewOpenLink(reviewed, code);
+    return Result.isSuccess(renewed)
+      ? yield* reviewOpenLink(renewed.success, code)
+      : renewed.failure;
   });
 
   return {
@@ -620,26 +612,5 @@ export function makeEnrollmentEffects(
       lock.withPermit(advance(shown, receive, committing)),
     reviewReceive: (code) => lock.withPermit(reviewReceive(code)),
     discard: () => lock.withPermit(discard()),
-  };
-}
-
-export function makeEnrollmentClient(
-  deps: EnrollmentDependencies,
-): EnrollmentClient {
-  const effects = makeEnrollmentEffects(deps);
-
-  return {
-    pending: () => Effect.runPromise(effects.pending()),
-    start: (usernameText) => Effect.runPromise(effects.start(usernameText)),
-    advance: (shown, receive, onCommitting) =>
-      Effect.runPromise(
-        effects.advance(
-          shown,
-          receive,
-          onCommitting === undefined ? Effect.void : Effect.sync(onCommitting),
-        ),
-      ),
-    reviewReceive: (code) => Effect.runPromise(effects.reviewReceive(code)),
-    discard: () => Effect.runPromise(effects.discard()),
   };
 }

@@ -1,4 +1,3 @@
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -19,6 +18,7 @@ import {
   AssertionRejected,
   OperationVerified,
   verifyPinnedAssertion,
+  zeroed,
 } from "./assertion";
 import {
   type CorruptDeviceWallet,
@@ -67,13 +67,8 @@ import {
 import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
 import { recordFunded, recordsStore, savedLinkFor } from "./saved-links";
 import { type LinkSaving, type Reviews, sendTransfer } from "./sending";
+import { approvalOutstanding, nowSeconds } from "./transfer-drafts";
 import { directRoute } from "./transfer-route";
-
-const clockAllowance = 60;
-
-const nowSeconds = Effect.map(DateTime.now, (now) =>
-  Math.floor(DateTime.toEpochMillis(now) / 1000),
-);
 
 export interface HeldLink {
   readonly address: AccountAddress;
@@ -314,8 +309,7 @@ export function devicePaymentLinks(
         if (
           !concluded &&
           wallet.transfer !== undefined &&
-          wallet.approvedUntil !== undefined &&
-          wallet.approvedUntil + clockAllowance >= now
+          approvalOutstanding(wallet, now)
         )
           return new ApprovalOutstanding({ order: wallet.transfer });
 
@@ -367,7 +361,6 @@ export function devicePaymentLinks(
       device.relyingParty(),
       credential,
       AssertionIntent.Operation({
-        purpose: "disclosure",
         prf: {
           first: yield* linkPrfInput(context),
           second: Option.none(),
@@ -384,13 +377,7 @@ export function devicePaymentLinks(
       saved.value,
       context,
       verified.prf.first,
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          Redacted.value(verified.prf.first).fill(0);
-        }),
-      ),
-    );
+    ).pipe(Effect.ensuring(zeroed(verified.prf.first)));
 
     if (!(opened instanceof LinkCodeOpened)) return opened;
 

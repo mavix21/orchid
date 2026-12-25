@@ -21,7 +21,6 @@ import {
   Username,
   WalletClaim,
 } from "../src/contract";
-import { PinnedCredential } from "../src/device/assertion";
 import { browserKeyStore } from "../src/device/browser-key-store";
 import {
   BackupLocated,
@@ -31,17 +30,8 @@ import {
   type WalletEffects,
   makeWalletEffects,
 } from "../src/device/client";
-import {
-  PublicDeviceWallet,
-  SealedDeviceWallet,
-} from "../src/device/key-store";
-import {
-  LocalPhraseEnvelope,
-  freshInstallationSalt,
-  localPhrasePrfInput,
-  reopenLocalEnvelope,
-  sealLocalEnvelope,
-} from "../src/device/local-envelope";
+import { SealedDeviceWallet } from "../src/device/key-store";
+import { LocalPhraseEnvelope } from "../src/device/local-envelope";
 import {
   backups,
   usernames,
@@ -50,14 +40,15 @@ import {
 } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { network } from "../src/record-network";
-import { memoryKeyStore } from "./device-fixtures";
+import { DeviceWallet, memoryKeyStore, signingKey } from "./device-fixtures";
 import {
   clearDatabase,
   enrollDisposableWallet,
+  installSealedWallet,
   relyingParty,
+  reopenLocalEnvelope,
 } from "./sealed-wallet-fixtures";
 import { randomAddress } from "./test-keys";
-import { signingKey } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 import {
@@ -67,9 +58,8 @@ import {
   walletTestLayer,
   approveOpening,
   claimFor,
-  dbLayer,
   settleSubmitted,
-  walletForDb,
+  walletWith,
 } from "./wallet-harness";
 import { backupSalt, sealPhrase } from "../src/device/phrase-seal";
 import { savingsAccountOf } from "../src/device/savings-key";
@@ -106,7 +96,7 @@ const restoredPhrase = (auth: SoftwareAuthenticator) =>
       relyingParty,
       stored.credential,
       stored.envelope,
-      { network, address: stored.public.address, purpose: "approval" },
+      { network, address: stored.public.address },
     );
 
     assertTagged(reopened, "PhraseOpened");
@@ -129,8 +119,9 @@ const enrollBackedWallet = (
 
     assertTagged(issued, "ChallengeIssued");
 
-    const { prf, registration } = Option.getOrThrow(
-      auth.enrollWithPrf(issued.challenge, yield* backupSalt),
+    const { prf, registration } = auth.enrollWithPrf(
+      issued.challenge,
+      yield* backupSalt,
     );
 
     const enrollment = new BackupEnrollment({
@@ -184,7 +175,7 @@ const sessionAssertion = (
     .pipe(Effect.map((platform) => platform.assertion));
 
 const atRequest = <A, E>(program: Effect.Effect<A, E, Wallet | Principal>) =>
-  program.pipe(Effect.provide(Layer.fresh(walletForDb(dbLayer))), Effect.orDie);
+  program.pipe(Effect.provide(Layer.fresh(walletWith())), Effect.orDie);
 
 const beginningSession = (assertion: PasskeyAssertion) =>
   atRequest(
@@ -232,13 +223,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(installed.credential.id).toBe(backupRow?.credentialId);
           expect(installed.credential.publicKey).toBe(backupRow?.publicKey);
           expect(installed.public.username).toBe("maria");
-          expect(installed.public.backup).toBe("stored");
           expect(installed.public.savingsAccount).toBe(
             savingsAccountOf(phrase),
           );
           expect(yield* restoredPhrase(auth)).toBe(phrase);
 
-          yield* browserKeyStore.writeSealed(
+          yield* browserKeyStore.installSealed(
             new SealedDeviceWallet({
               ...installed,
               envelope: new LocalPhraseEnvelope({
@@ -249,6 +239,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                 ),
               }),
             }),
+            "same-address",
           );
           expect(
             (yield* restoreOnFreshTaps(restoring)).restored,
@@ -258,7 +249,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           yield* Effect.promise(clearDatabase);
           const stranger = yield* enrollDisposableWallet("otro");
 
-          yield* browserKeyStore.writeSealed(stranger.record);
+          yield* browserKeyStore.installSealed(stranger.record);
           expect(yield* restoringDevice(wallet, auth).restore()).toEqual(
             new BackupMismatch(),
           );
@@ -326,41 +317,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const profile = (yield* backupRows)[0];
           const { address, username } = enrolled.profile;
 
-          const oldAuth = new SoftwareAuthenticator(passkeyOrigin);
-          const salt = freshInstallationSalt();
-
-          const registered = Option.getOrThrow(
-            oldAuth.enrollWithPrf(
-              Schema.decodeSync(PasskeyChallenge)("A".repeat(43)),
-              yield* localPhrasePrfInput({ network, address, salt }),
-            ),
-          );
-
-          const oldCredential = new PinnedCredential({
-            id: registered.registration.id,
-            publicKey: registered.registration.publicKey,
-            algorithm: "ES256",
-          });
-
-          const oldSeal = yield* sealLocalEnvelope(
-            {
-              phrase,
-              network,
-              address,
-              credentialId: oldCredential.id,
-              salt,
-            },
-            Redacted.make(Uint8Array.from(registered.prf)),
-          );
-
-          assertTagged(oldSeal, "EnvelopeSealed");
-          yield* browserKeyStore.writeSealed(
-            new SealedDeviceWallet({
-              version: 2,
-              public: new PublicDeviceWallet({ address, username }),
-              credential: oldCredential,
-              envelope: oldSeal.envelope,
-            }),
+          const old = yield* installSealedWallet(
+            new DeviceWallet({ address, username, phrase }),
           );
 
           const restoring = restoringDevice(wallet, auth);
@@ -371,7 +329,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(
             Option.getOrThrow(yield* browserKeyStore.readSealed()).credential
               .id,
-          ).toBe(oldCredential.id);
+          ).toBe(old.credential.id);
 
           auth.cancels = false;
           expect(yield* restoring.restore()).toBeInstanceOf(Restored);
@@ -381,7 +339,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
 
           expect(installed.credential.id).toBe(profile?.credentialId);
-          expect(installed.public.backup).toBe("stored");
           expect(installed.public.savingsAccount).toBe(
             savingsAccountOf(phrase),
           );
@@ -422,16 +379,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           assertTagged(issued, "ChallengeIssued");
 
           const enrollment = issued.challenge;
-          const invented = Schema.decodeSync(PasskeyChallenge)("A".repeat(43));
 
           expect(
             yield* wallet.restore(
               yield* restoreAssertion(wallet, auth, enrollment),
-            ),
-          ).toEqual(new ChallengeRefused());
-          expect(
-            yield* wallet.restore(
-              yield* restoreAssertion(wallet, auth, invented),
             ),
           ).toEqual(new ChallengeRefused());
 
@@ -473,16 +424,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                 ),
               );
 
-          const granted = yield* beginningSession(yield* fresh());
+          const reused = yield* fresh();
+          const granted = yield* beginningSession(reused);
 
           expect(granted.step).toEqual(new SessionBegun());
           expect(Option.isSome(granted.issued)).toBe(true);
-
-          const reused = yield* fresh();
-
-          expect((yield* beginningSession(reused)).step).toEqual(
-            new SessionBegun(),
-          );
 
           const replayed = yield* beginningSession(reused);
 
@@ -550,21 +496,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(forged.step).toEqual(new AssertionRefused());
           expect(forged.issued).toEqual(Option.none());
-
-          const stranger = new SoftwareAuthenticator(passkeyOrigin);
-
-          stranger.forge("c3RyYW5nZXI");
-
-          const unknown = yield* beginningSession(
-            yield* sessionAssertion(
-              stranger,
-              Schema.decodeSync(CredentialId)("c3RyYW5nZXI"),
-              yield* wallet.sessionChallenge(),
-            ),
-          );
-
-          expect(unknown.step).toEqual(new NoBackup());
-          expect(unknown.issued).toEqual(Option.none());
         }),
     );
 

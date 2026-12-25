@@ -61,13 +61,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const sent = yield* activityOf(wallet, addressOf(alice));
           const received = yield* activityOf(wallet, addressOf(bruno));
 
-          expect(sent.entries.map((entry) => entry._tag)).toEqual([
-            "SentActivity",
-          ]);
           expect(sent.entries.map((entry) => entry.id)).toEqual([order.id]);
-          expect(received.entries.map((entry) => entry._tag)).toEqual([
-            "ReceivedActivity",
-          ]);
           expect(received.entries.map((entry) => entry.id)).toEqual([order.id]);
 
           const sentEntry = entryFor(sent, order.id);

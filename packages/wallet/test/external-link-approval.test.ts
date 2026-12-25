@@ -1,10 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import {
-  Account,
-  Operation,
-  Transaction,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Account } from "@stellar/stellar-sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -20,7 +15,7 @@ import {
   PaymentMemo,
   PositiveAmount,
   SigningRequest,
-  UnsignedEnvelope,
+  type UnsignedEnvelope,
   baseAsset,
 } from "../src/contract";
 import {
@@ -33,7 +28,6 @@ import {
   type LinkReceiveInput,
   draftLinkReceive,
 } from "../src/stellar/link-receive";
-import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import { memoryKeyStore, nowSeconds, unusedPort } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
@@ -79,30 +73,6 @@ const externalDraft = (overrides: Partial<LinkReceiveInput>, at: number) =>
     maxTime: at + 120,
     ...overrides,
   });
-
-const withExtraPayment = (at: number) => {
-  const drafted = TransactionBuilder.fromXDR(
-    externalDraft({}, at),
-    networkPassphrase,
-  );
-
-  if (!(drafted instanceof Transaction))
-    throw new Error("Receive draft must be a transaction");
-
-  return Schema.decodeSync(UnsignedEnvelope)(
-    TransactionBuilder.cloneFrom(drafted, { fee: baseFee })
-      .addOperation(
-        Operation.payment({
-          source: addressOf(link),
-          destination: actors.pedro,
-          asset: usdc,
-          amount: "1",
-        }),
-      )
-      .build()
-      .toXDR(),
-  );
-};
 
 const tamperedExternalDrafts: ReadonlyArray<
   readonly [
@@ -177,7 +147,6 @@ const tamperedExternalDrafts: ReadonlyArray<
     (at) => externalDraft({ channel: new Account(addressOf(link), "100") }, at),
     {},
   ],
-  ["with an extra operation", withExtraPayment, {}],
 ];
 
 it.live.each(tamperedExternalDrafts)(

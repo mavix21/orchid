@@ -23,10 +23,10 @@ import {
 import {
   Applied,
   Chain,
-  ChainUnreachable,
   type Sealed,
   Undecided,
 } from "../src/server/Chain.server";
+import type { ChainUnreachable } from "../src/server/chain-errors.server";
 import { accountChain } from "../src/server/chain-accounts.server";
 import { destinationChain } from "../src/server/chain-destinations.server";
 import { draftChain } from "../src/server/chain-drafts.server";
@@ -44,19 +44,18 @@ import {
   signingPayload,
 } from "../src/stellar/envelopes";
 import {
-  type KnownExchangeMemo,
+  KnownExchangeMemo,
   exchangeMemoFor,
 } from "../src/stellar/exchange-memos.server";
 import {
   type ClaimableBalance,
   unclaimedFundsEntry,
 } from "../src/stellar/ledger-assets.server";
-import type { AccountState } from "../src/stellar/ledger.server";
-import { networkPassphrase } from "../src/stellar/network";
+import type { LedgerAccount } from "./ledger-world";
+import { network, networkPassphrase } from "../src/stellar/network";
 import { activityFlows } from "./activity-fixtures";
 import {
   DeviceWallet,
-  type MemoryKeyStore,
   enrolledDeviceWallet,
   memoryKeyStore,
   signingKey,
@@ -75,6 +74,8 @@ import {
   amount,
   dbLayer,
   holdingsReader,
+  ledgerDown,
+  worldChain,
   payoutCompletesAfter,
   resetWorld,
   walletScenarios,
@@ -85,7 +86,20 @@ export * from "./wallet-scenarios";
 
 export { channel, feePayer, reserveSponsor };
 
-export const exchangeMemos = new Array<KnownExchangeMemo>();
+const exchangeMemos = new Array<KnownExchangeMemo>();
+
+export const registerExchange = (address: AccountAddress) => {
+  const entry = new KnownExchangeMemo({
+    network,
+    address,
+    exchange: "Synthetic exchange fixture",
+    source: "https://example.com/fixtures/stellar-testnet-memo-required",
+  });
+
+  exchangeMemos.push(entry);
+
+  return entry;
+};
 
 export const recordClaimableBalance = (balance: ClaimableBalance) =>
   world.claimables.set(balance.unclaimedFunds, unclaimedFundsEntry(balance));
@@ -103,14 +117,11 @@ const fakeChain = Layer.effect(
   Effect.gen(function* () {
     const real = yield* Chain;
 
-    const rpcDown = () =>
-      Effect.fail(new ChainUnreachable({ cause: new Error("RPC down") }));
-
     const account = (
       addr: AccountAddress,
-    ): Effect.Effect<Option.Option<AccountState>, ChainUnreachable> =>
+    ): Effect.Effect<Option.Option<LedgerAccount>, ChainUnreachable> =>
       world.ledgerDown
-        ? rpcDown()
+        ? ledgerDown()
         : Effect.succeed(Option.fromNullishOr(world.accounts.get(addr)));
 
     const sourceOf = (addr: AccountAddress) =>
@@ -121,10 +132,9 @@ const fakeChain = Layer.effect(
         readonly minTime: number;
         readonly maxTime: number;
       }) => SigningRequest["envelope"],
-      offset = 0,
     ) =>
       Effect.map(Clock.currentTimeMillis, (ms) => {
-        const minTime = Math.floor(ms / 1000) + offset;
+        const minTime = Math.floor(ms / 1000);
         const maxTime = minTime + 120;
 
         return new SigningRequest({
@@ -148,26 +158,13 @@ const fakeChain = Layer.effect(
       ...accountChain(account),
       ...destinationChain(holdings, (addr) =>
         world.ledgerDown
-          ? rpcDown()
+          ? ledgerDown()
           : Effect.succeed(exchangeMemoFor(addr, exchangeMemos)),
       ),
       ...draftChain(account),
       ...links,
       holdings,
-      unclaimedFunds: (ids) =>
-        world.claimablesDown
-          ? rpcDown()
-          : Effect.succeed(
-              ids.flatMap((id) => {
-                const entry = world.claimables.get(id);
-
-                return entry ? [entry] : [];
-              }),
-            ),
-      issuer: (asset) =>
-        Effect.succeed(
-          Option.some(world.issuers.get(asset.id) ?? { authRequired: false }),
-        ),
+      ...worldChain,
       draftAsset: (addr, plan) =>
         draftWith((w) =>
           draftPlan(plan, { source: sourceOf(addr), reserveSponsor, ...w }),
@@ -194,15 +191,6 @@ const fakeChain = Layer.effect(
             ...w,
           }),
         ),
-      cleanUpLink: (link) =>
-        Effect.sync(
-          () => !world.unmergeable.has(link) && !world.accounts.delete(link),
-        ),
-      pastOpeningWindow: (s) =>
-        Effect.map(
-          Clock.currentTimeMillis,
-          (now) => DateTime.toEpochMillis(s.expiresAt) < now,
-        ),
       draftOpening: (addr) =>
         draftWith((w) =>
           draftOpening({
@@ -226,7 +214,7 @@ const fakeChain = Layer.effect(
         ),
       submit: (sealed) =>
         Effect.gen(function* () {
-          if (world.failSubmit) return yield* rpcDown();
+          if (world.failSubmit) return yield* ledgerDown();
 
           world.submitted.push(sealed);
 
@@ -309,7 +297,7 @@ const scenarios = walletScenarios({
 });
 
 export const {
-  walletForDb,
+  walletWith,
   walletTestLayer,
   walletWithChain,
   approve,
@@ -329,20 +317,18 @@ export const { payUsername, receiveInto, claimExternally } =
 
 const links = linkFlows(scenarios);
 
-export const openSender = Effect.fn(function* (
-  store: MemoryKeyStore,
-  name = "maria",
-) {
+export const openSender = Effect.fn(function* (name = "maria") {
   const sender = new DeviceWallet({
     ...enrolledDeviceWallet(name),
     reserveSponsor,
   });
 
   yield* create(signingKey(sender.phrase), name);
-  yield* store.seed(sender);
+  const store = memoryKeyStore(Option.some(sender));
+
   world.accounts.set(sender.address, accountState());
 
-  return { wallet: yield* Wallet, sender };
+  return { wallet: yield* Wallet, sender, store };
 });
 
 export const fundLinkFrom = (wallet: WalletPort, sender: DeviceWallet) =>
@@ -356,7 +342,7 @@ export const fundLinkFrom = (wallet: WalletPort, sender: DeviceWallet) =>
 
 export const fundLink = (username: string) =>
   Effect.gen(function* () {
-    const { wallet, sender } = yield* openSender(memoryKeyStore(), username);
+    const { wallet, sender } = yield* openSender(username);
 
     return { wallet, sender, ...(yield* fundLinkFrom(wallet, sender)) };
   });

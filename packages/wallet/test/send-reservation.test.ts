@@ -47,31 +47,6 @@ import {
   toExchange,
 } from "./send-fixtures";
 
-const deviceWith = (...args: Parameters<typeof memoryDrafting>) => {
-  const drafting = memoryDrafting(...args);
-
-  return {
-    ...drafting,
-    client: makeWalletEffects(drafting.port, drafting.store, passkeys),
-  };
-};
-
-const sealedWith = Effect.fn(function* (
-  ...args: Parameters<typeof sealedDrafting>
-) {
-  const drafting = yield* sealedDrafting(...args);
-
-  return {
-    ...drafting,
-    client: makeWalletEffects(
-      drafting.port,
-      sealedKeyStore,
-      passkeys,
-      drafting.device,
-    ),
-  };
-});
-
 it.live(
   "keeps a signed order whose signature expired while the server reports it pending",
   () =>
@@ -88,7 +63,7 @@ it.live(
         expiresAt: DateTime.makeUnsafe(Date.now()),
       });
 
-      const { approvals, client, store } = deviceWith(() => payment(), {
+      const { approvals, parts, store } = memoryDrafting(() => payment(), {
         answer: () => Option.some(inFlight),
         initial: new DeviceWallet({
           ...actors.wallet,
@@ -96,6 +71,8 @@ it.live(
           approvedUntil: nowSeconds() - 3600,
         }),
       });
+
+      const client = makeWalletEffects(...parts);
 
       expect(
         (yield* client.review(
@@ -121,7 +98,7 @@ it.live("releases an expired signed order the server never authorized", () =>
       source: "https://example.com",
     });
 
-    const { client, orderIds, store } = deviceWith(() => payment(), {
+    const { parts, orderIds, store } = memoryDrafting(() => payment(), {
       answer: () => Option.some(refusal),
       initial: new DeviceWallet({
         ...actors.wallet,
@@ -129,6 +106,8 @@ it.live("releases an expired signed order the server never authorized", () =>
         approvedUntil: nowSeconds() - 3600,
       }),
     });
+
+    const client = makeWalletEffects(...parts);
 
     yield* client.review(
       new TransferIntent({ ...toExchange, amount: otherAmount }),
@@ -146,8 +125,8 @@ it.effect(
     Effect.gen(function* () {
       const writing = yield* Latch.make();
 
-      const { approvals, client } = yield* sealedWith(
-        (at) => payment(actors.sender, 21, at),
+      const { approvals, parts } = yield* sealedDrafting(
+        (at) => payment(21, at),
         {
           lifetime: 21,
           beforeReservation: writing.open.pipe(
@@ -155,6 +134,8 @@ it.effect(
           ),
         },
       );
+
+      const client = makeWalletEffects(...parts);
 
       const review = yield* reviewed(client, toExchange);
       const confirming = yield* Effect.forkChild(client.confirm(review));
@@ -247,33 +228,14 @@ const linkIntent = new PaymentLinkIntent({
   saveOnDevice: false,
 });
 
-it.live.each([
-  {
-    name: "a transfer",
-    confirmation: (client: WalletEffects) =>
-      reviewed(client, toExchange).pipe(Effect.flatMap(client.confirm)),
-  },
-  {
-    name: "a payment link",
-    confirmation: (client: WalletEffects) =>
-      client
-        .reviewPaymentLink(linkIntent)
-        .pipe(
-          Effect.flatMap((review) =>
-            Predicate.isTagged(review, "PaymentReview")
-              ? client.confirmPaymentLink(review)
-              : Effect.succeed(review),
-          ),
-        ),
-  },
-])(
-  "an interrupt arriving while the reservation for $name commits releases nothing and withdraws it",
-  ({ confirmation }) =>
+it.live(
+  "an interrupt arriving while the reservation for a payment link commits releases nothing and withdraws it",
+  () =>
     Effect.gen(function* () {
       const committing = yield* Latch.make();
       const proceed = yield* Latch.make();
 
-      const { approvals, client } = yield* sealedWith(
+      const { approvals, parts } = yield* sealedDrafting(
         (at, order) =>
           Predicate.isTagged(order.to, "PaymentLink")
             ? actors.paymentLink({ to: order.to.value, amount, at })
@@ -285,7 +247,15 @@ it.live.each([
         },
       );
 
-      const confirming = yield* Effect.forkChild(confirmation(client));
+      const client = makeWalletEffects(...parts);
+
+      const review = yield* client.reviewPaymentLink(linkIntent);
+
+      assertTagged(review, "PaymentReview");
+
+      const confirming = yield* Effect.forkChild(
+        client.confirmPaymentLink(review),
+      );
 
       yield* committing.await;
 

@@ -17,6 +17,7 @@ import { NoWallet, UnsupportedDevice } from "./outcomes";
 import { pollSchedule } from "./polling";
 import { loadFromServer } from "./reaching";
 import type { ApprovalWithheld } from "./reviewed-approval";
+import { settle } from "./settle";
 
 export type SavingsActivationOutcome =
   | SavingsActivationStep
@@ -27,9 +28,7 @@ export type SavingsActivationOutcome =
 export type ActivateSavingsOutcome =
   | ActivateSavingsStep
   | SavingsActivationOutcome
-  | ApprovalWithheld
-  | UnsupportedDevice
-  | WalletUnavailable;
+  | ApprovalWithheld;
 
 export interface SavingsEffects {
   activation(): Effect.Effect<SavingsActivationOutcome>;
@@ -63,12 +62,7 @@ export function makeSavingsEffects(
   });
 
   const readActivation = (): Effect.Effect<SavingsActivationOutcome> =>
-    activation().pipe(
-      Effect.catchTag("KeyStoreUnavailable", () =>
-        Effect.succeed(new UnsupportedDevice()),
-      ),
-      Effect.catch((failure) => Effect.succeed(failure)),
-    );
+    settle(activation());
 
   const confirmed = readActivation().pipe(
     Effect.repeat({
@@ -82,12 +76,7 @@ export function makeSavingsEffects(
   return {
     activation: readActivation,
     activate: () =>
-      activate().pipe(
-        Effect.catchTags({
-          KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
-          CorruptDeviceWallet: (damaged) => Effect.succeed(damaged),
-        }),
-        Effect.catch((failure) => Effect.succeed(failure)),
+      settle(activate()).pipe(
         Effect.flatMap((outcome): Effect.Effect<ActivateSavingsOutcome> =>
           outcome instanceof SavingsActivationPending
             ? confirmed

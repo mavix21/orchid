@@ -12,7 +12,6 @@ import {
   OpenPaymentLink,
   OpenPaymentLinks,
   PaymentLinkRecipient,
-  PositiveAmount,
   TransferOrder,
   type WalletPort,
   baseAsset,
@@ -31,7 +30,6 @@ import { SealedLinkCode, linkPrfInput } from "../src/device/link-seal";
 import { holdingsFromEntries } from "../src/stellar/ledger-assets.server";
 import { transfers } from "../src/server/tables.server";
 import { network, usdc } from "../src/stellar/network";
-import { memoryKeyStore } from "./device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -58,9 +56,8 @@ import {
   useDisposableDatabase,
   walletTestLayer,
   world,
+  linkAmount,
 } from "./stellar-harness";
-
-const linkAmount = Schema.decodeSync(PositiveAmount)("10000000");
 
 interface ReleasedState {
   readonly wallet: PublicDeviceWallet;
@@ -83,10 +80,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const released: Array<ReleasedState> = [];
           let listed: ReadonlyArray<OpenPaymentLink> = [];
 
-          const { wallet, sender } = yield* openSender(
-            memoryKeyStore(),
-            "secrettest",
-          );
+          const { wallet, sender } = yield* openSender("secrettest");
 
           const { auth } = yield* installSealedWallet(sender);
           const settlingTransfer = settleOnSubmit(wallet, sender.address);
@@ -298,10 +292,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         Effect.gen(function* () {
           const released: Array<Approval> = [];
 
-          const { wallet, sender } = yield* openSender(
-            memoryKeyStore(),
-            "onetimelink",
-          );
+          const { wallet, sender } = yield* openSender("onetimelink");
 
           const { auth } = yield* installSealedWallet(sender);
           const settlingTransfer = settleOnSubmit(wallet, sender.address);

@@ -1,4 +1,3 @@
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -21,12 +20,9 @@ import { restoredLinkSlot, savedLinkFor, withSavedLink } from "./saved-links";
 import {
   approvalOutstanding,
   nextLinkReceipt,
+  nowSeconds,
   sameOrderSlot,
 } from "./transfer-drafts";
-
-const nowSeconds = Effect.map(DateTime.now, (now) =>
-  Math.floor(DateTime.toEpochMillis(now) / 1000),
-);
 
 export interface LinkSlot {
   readonly address: AccountAddress;

@@ -79,6 +79,20 @@ export const testnetAddress = (secret: string) =>
 export const isOpenOnTestnet = async (address: string) =>
   (await visibleAccount(address)) !== undefined;
 
+export const fundWithUsdcTrustline = async (keypair: Keypair) => {
+  const trustline = new TransactionBuilder(
+    await fundWithFriendbot(keypair.publicKey()),
+    { fee: "10000", networkPassphrase },
+  )
+    .addOperation(Operation.changeTrust({ asset: usdc }))
+    .setTimeout(60)
+    .build();
+
+  trustline.sign(keypair);
+
+  return horizon.submitTransaction(trustline);
+};
+
 export const fundWithUsdc = async (address: string, amount: string) => {
   const funder = Keypair.random();
 

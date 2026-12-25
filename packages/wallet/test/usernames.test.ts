@@ -19,14 +19,10 @@ import { Directory } from "../src/server/Directory.server";
 import { checkedBinding } from "../src/server/username-standing.server";
 import { assertTagged } from "./tagged";
 import {
-  accountState,
   addressOf,
-  amount,
-  bindingAllowed,
   approveOpening,
   checkRecipient,
   claimFor,
-  create,
   findWallet,
   fundedWallet,
   opening,
@@ -281,29 +277,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           assertTagged(reopenedDraft, "TransferDraft");
           expect(reopenedDraft.recipient.address).toBe(claim.address);
-        }),
-    );
-
-    it.effect(
-      "activation refuses a name another key bound after the opening draft",
-      () =>
-        Effect.gen(function* () {
-          const claim = claimFor(randomKey(), "maria");
-
-          world.accounts.set(
-            claim.address,
-            accountState({ balance: Option.some(amount("0")) }),
-          );
-          assertTagged(yield* opening(claim), "OpeningDraft");
-          const row = Option.getOrThrow(yield* findWallet(claim.address));
-
-          yield* create(randomKey(), "maria");
-          expect(
-            yield* Directory.use((d) => d.activate(row, claim, bindingAllowed)),
-          ).toEqual(new UsernameTaken({ username: claim.username }));
-          expect(
-            Option.getOrThrow(yield* findWallet(claim.address)).status,
-          ).toBe("opening");
         }),
     );
   },

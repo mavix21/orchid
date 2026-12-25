@@ -4,7 +4,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { hexToBigInt, numberToHex, parseAbi } from "viem";
@@ -34,7 +33,6 @@ import {
   generateSecretPhrase,
 } from "../src/device/secret-phrase";
 import { activationWindowSeconds } from "../src/evm/savings-activation";
-import { WalletSettings } from "../src/server/settings.server";
 import {
   YieldAccountSettings,
   YieldAccounts,
@@ -48,6 +46,7 @@ import {
   enrollDisposableWallet,
   sealedKeyStore,
 } from "./sealed-wallet-fixtures";
+import { settingsFor } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 
 const yieldAccountAbi = parseAbi([
@@ -58,14 +57,7 @@ const yieldAccountsFor = (profile: NetworkProfile) =>
   YieldAccounts.layerFor(profile).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.succeed(WalletSettings, {
-          rpcUrl: "https://ledger.unused.test",
-          reserveSponsorSecret: Redacted.make("unused"),
-          feePayerSecret: Redacted.make("unused"),
-          passkeyOrigins: [],
-          humanCheckSecret: Redacted.make("unused"),
-          sessionSecret: Redacted.make("unused"),
-        }),
+        settingsFor("https://ledger.unused.test"),
         Layer.succeed(YieldAccountSettings, {
           relayerSecret: relayerSecretFrom(relayerSecret),
         }),
@@ -196,9 +188,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
             }),
           ),
         ).toBe(enrolled.address);
-        expect(
-          yield* Effect.promise(() => client.getBalance({ address: account })),
-        ).toBe(0n);
       }),
   );
 

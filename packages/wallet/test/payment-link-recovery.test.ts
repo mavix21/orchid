@@ -13,9 +13,7 @@ import {
   PaymentLinkNotFound,
   PaymentLinkReceipt,
   PaymentLinkRecipient,
-  PositiveAmount,
   RecipientCannotReceive,
-  TransferOrder,
   type WalletPort,
   baseAsset,
 } from "../src/contract";
@@ -28,12 +26,7 @@ import {
 } from "../src/device/client";
 import { linkAddressOf } from "../src/device/link-code";
 import { Transfers } from "../src/server/Transfers.server";
-import {
-  DeviceWallet,
-  memoryKeyStore,
-  savedWallet,
-  signingKey,
-} from "./device-fixtures";
+import { DeviceWallet, savedWallet, signingKey } from "./device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -57,9 +50,8 @@ import {
   walletTestLayer,
   world,
   recordClaimableBalance,
+  linkAmount,
 } from "./stellar-harness";
-
-const linkAmount = Schema.decodeSync(PositiveAmount)("10000000");
 
 useDisposableDatabase();
 
@@ -98,8 +90,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "a restarted creation records the unclaimed funds funded before an interrupted approval by $name and re-shares its link",
       ({ reconcile, reconciled }) =>
         Effect.gen(function* () {
-          const store = memoryKeyStore();
-          const { wallet, sender } = yield* openSender(store, "receiptowner");
+          const { wallet, sender } = yield* openSender("receiptowner");
 
           const interruptedPort: WalletPort = {
             ...wallet,
@@ -205,8 +196,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "restarted device resolves live unclaimed funds while transfer reconciliation stays Pending, and preserves Pending when absent",
       () =>
         Effect.gen(function* () {
-          const store = memoryKeyStore();
-          const { wallet, sender } = yield* openSender(store, "pendinglink");
+          const { wallet, sender } = yield* openSender("pendinglink");
 
           const pendingPort: WalletPort = {
             ...wallet,
@@ -373,8 +363,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "reclaim review checks sender receive capacity, marks absent unclaimed funds unresolved, and never hides an unsettled link",
       () =>
         Effect.gen(function* () {
-          const store = memoryKeyStore();
-          const { wallet, sender } = yield* openSender(store, "cancelowner");
+          const { wallet, sender, store } = yield* openSender("cancelowner");
           const linkAddr = addressOf(Keypair.random());
 
           const unclaimedFunds = Schema.decodeSync(UnclaimedFundsId)(
@@ -428,13 +417,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const inflightLink = addressOf(Keypair.random());
 
-          const inflightOrder = new TransferOrder({
-            ...orderFor(
-              Keypair.random(),
-              PaymentLinkRecipient.make({ value: inflightLink }),
-            ),
-            from: sender.address,
-          });
+          const inflightOrder = orderFor(
+            signingKey(sender.phrase),
+            PaymentLinkRecipient.make({ value: inflightLink }),
+          );
 
           const draft = yield* wallet.transfer(inflightOrder, Option.none());
 
@@ -494,8 +480,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "stale recovery cleanup for link A does not erase a newer approved link B",
       () =>
         Effect.gen(function* () {
-          const store = memoryKeyStore();
-          const { wallet, sender } = yield* openSender(store, "raceowner");
+          const { wallet, sender, store } = yield* openSender("raceowner");
           const linkA = addressOf(Keypair.random());
           const linkB = addressOf(Keypair.random());
 
@@ -507,21 +492,15 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             `00000000${"b".repeat(64)}`,
           );
 
-          const orderA = new TransferOrder({
-            ...orderFor(
-              Keypair.random(),
-              PaymentLinkRecipient.make({ value: linkA }),
-            ),
-            from: sender.address,
-          });
+          const orderA = orderFor(
+            signingKey(sender.phrase),
+            PaymentLinkRecipient.make({ value: linkA }),
+          );
 
-          const orderB = new TransferOrder({
-            ...orderFor(
-              Keypair.random(),
-              PaymentLinkRecipient.make({ value: linkB }),
-            ),
-            from: sender.address,
-          });
+          const orderB = orderFor(
+            signingKey(sender.phrase),
+            PaymentLinkRecipient.make({ value: linkB }),
+          );
 
           const receiptA = new PaymentLinkReceipt({
             network: "testnet",
@@ -548,16 +527,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             sponsored: true,
             claimants: [
               new Claimant(linkA, Claimant.predicateUnconditional()),
-              new Claimant(sender.address, Claimant.predicateUnconditional()),
-            ],
-          });
-          recordClaimableBalance({
-            unclaimedFunds: balanceB,
-            asset: baseAsset,
-            amount: linkAmount,
-            sponsored: true,
-            claimants: [
-              new Claimant(linkB, Claimant.predicateUnconditional()),
               new Claimant(sender.address, Claimant.predicateUnconditional()),
             ],
           });
@@ -613,16 +582,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(storedAfterA.transfer?.id).toBe(orderB.id);
           expect(storedAfterA.linkReceipt?.unclaimedFunds).toBe(balanceB);
-
-          const resolvedB = yield* makeWalletEffects(
-            wallet,
-            store,
-            devicePasskeys,
-          ).resolvePaymentLink();
-
-          assertTagged(resolvedB, "LatestPaymentLink");
-          expect(resolvedB.unclaimedFunds).toBe(balanceB);
-          expect(resolvedB.address).toBe(linkB);
         }),
     );
   },

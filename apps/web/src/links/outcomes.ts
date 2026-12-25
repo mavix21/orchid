@@ -25,7 +25,7 @@ import * as Predicate from "effect/Predicate";
 import { formattingLocale, formattingTimeZone } from "@/locale/format";
 import { amountLabel } from "@/send/money";
 import type { DeviceFailure } from "@/send/use-wallet-task";
-import { unavailableMessage } from "@/wallet/unavailable";
+import { unavailableMessage, whenUnavailable } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
 export type CreateAction =
@@ -109,6 +109,16 @@ const busyCreating = () =>
 
 const busyRecovering = () =>
   new LinkScreen(m.common_wait_title(), m.link_busy_recovering(), "check");
+
+const unreadableKey = () =>
+  new LinkScreen(m.opening_corrupt_title(), m.device_cannot_read_key(), "home");
+
+const invalidStoredKey = () =>
+  new LinkScreen(
+    m.opening_corrupt_title(),
+    m.common_stored_key_invalid(),
+    "home",
+  );
 
 const unconfirmed = () =>
   new LinkScreen(m.link_unconfirmed_title(), m.link_check_first(), "check");
@@ -209,25 +219,13 @@ export const createLinkResult = (
       ),
     InvalidAddress: notCreated,
     UnknownRecipient: notCreated,
-    PhoneNotSupported: notCreated,
     ExternalMemoRequired: notCreated,
     MemoNotAllowed: notCreated,
     RecipientCannotReceive: notCreated,
     NoWallet: () =>
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
-    UnsupportedDevice: () =>
-      new LinkScreen(
-        m.opening_corrupt_title(),
-        m.device_cannot_read_key(),
-        "home",
-      ),
-    Offline: (failure) => unavailable(failure, m.link_check_first()),
-    ServerUnreachable: (failure) => unavailable(failure, m.link_check_first()),
-    LedgerUnreachable: (failure) => unavailable(failure, m.link_check_first()),
-    ServiceFailed: (failure) => unavailable(failure, m.link_check_first()),
-    SessionRequired: (failure) => unavailable(failure, m.link_check_first()),
-    RateLimited: (failure) => unavailable(failure, m.link_check_first()),
-    InvalidResponse: (failure) => unavailable(failure, m.link_check_first()),
+    UnsupportedDevice: unreadableKey,
+    ...whenUnavailable((failure) => unavailable(failure, m.link_check_first())),
   });
 
 const unprepared = () =>
@@ -252,13 +250,7 @@ export const preparedLinkResult = (
     Match.tags({
       DeviceFailure: unprepared,
       DraftRejected: unprepared,
-      Offline: interrupted,
-      ServerUnreachable: interrupted,
-      LedgerUnreachable: interrupted,
-      ServiceFailed: interrupted,
-      SessionRequired: interrupted,
-      RateLimited: interrupted,
-      InvalidResponse: interrupted,
+      ...whenUnavailable(interrupted),
     }),
     Match.orElse((refusal) => createLinkResult(refusal, asset)),
   );
@@ -286,27 +278,11 @@ export const resolveLinkResult = (
         m.link_receipt_invalid(),
         "links",
       ),
-    InvalidAddress: () =>
-      new LinkScreen(
-        m.opening_corrupt_title(),
-        m.common_stored_key_invalid(),
-        "home",
-      ),
+    InvalidAddress: invalidStoredKey,
     NoWallet: () =>
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
-    UnsupportedDevice: () =>
-      new LinkScreen(
-        m.opening_corrupt_title(),
-        m.device_cannot_read_key(),
-        "home",
-      ),
-    Offline: (failure) => unavailable(failure, m.link_check_first()),
-    ServerUnreachable: (failure) => unavailable(failure, m.link_check_first()),
-    LedgerUnreachable: (failure) => unavailable(failure, m.link_check_first()),
-    ServiceFailed: (failure) => unavailable(failure, m.link_check_first()),
-    SessionRequired: (failure) => unavailable(failure, m.link_check_first()),
-    RateLimited: (failure) => unavailable(failure, m.link_check_first()),
-    InvalidResponse: (failure) => unavailable(failure, m.link_check_first()),
+    UnsupportedDevice: unreadableKey,
+    ...whenUnavailable((failure) => unavailable(failure, m.link_check_first())),
   });
 
 const cannotRecover = (reason: string) =>
@@ -378,15 +354,6 @@ export const reclaimResult = (
             new LinkScreen(
               m.link_claimed_title(),
               m.link_claimed({ amount }),
-              "done",
-            ),
-        ),
-        Match.when(
-          "clawed_back",
-          () =>
-            new LinkScreen(
-              m.link_clawed_back_title(),
-              m.link_clawed_back({ asset: code, amount }),
               "done",
             ),
         ),
@@ -466,31 +433,13 @@ export const reclaimResult = (
         m.common_account_activating(),
         "home",
       ),
-    InvalidAddress: () =>
-      new LinkScreen(
-        m.opening_corrupt_title(),
-        m.common_stored_key_invalid(),
-        "home",
-      ),
+    InvalidAddress: invalidStoredKey,
     NoWallet: () =>
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
-    UnsupportedDevice: () =>
-      new LinkScreen(
-        m.opening_corrupt_title(),
-        m.device_cannot_read_key(),
-        "home",
-      ),
-    Offline: (failure) => unavailable(failure, m.link_recheck_recovery()),
-    ServerUnreachable: (failure) =>
+    UnsupportedDevice: unreadableKey,
+    ...whenUnavailable((failure) =>
       unavailable(failure, m.link_recheck_recovery()),
-    LedgerUnreachable: (failure) =>
-      unavailable(failure, m.link_recheck_recovery()),
-    ServiceFailed: (failure) => unavailable(failure, m.link_recheck_recovery()),
-    SessionRequired: (failure) =>
-      unavailable(failure, m.link_recheck_recovery()),
-    RateLimited: (failure) => unavailable(failure, m.link_recheck_recovery()),
-    InvalidResponse: (failure) =>
-      unavailable(failure, m.link_recheck_recovery()),
+    ),
   });
 };
 
@@ -529,11 +478,5 @@ export const revealResult = (
     NoWallet: () => cannotOpen(m.session_no_wallet()),
     UnsupportedDevice: () => cannotOpen(m.link_open_unsupported()),
     DeviceFailure: () => retryOpen(m.link_device_failed()),
-    Offline: (failure) => retryOpen(unavailableMessage(failure)),
-    ServerUnreachable: (failure) => retryOpen(unavailableMessage(failure)),
-    LedgerUnreachable: (failure) => retryOpen(unavailableMessage(failure)),
-    ServiceFailed: (failure) => retryOpen(unavailableMessage(failure)),
-    SessionRequired: (failure) => retryOpen(unavailableMessage(failure)),
-    RateLimited: (failure) => retryOpen(unavailableMessage(failure)),
-    InvalidResponse: (failure) => retryOpen(unavailableMessage(failure)),
+    ...whenUnavailable((failure) => retryOpen(unavailableMessage(failure))),
   });

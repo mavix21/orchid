@@ -106,7 +106,6 @@ export const receiveReviewOf = (
 export const linkReceiveKind: ClaimKind<LinkReceiveTarget, LinkReceiveReview> =
   {
     reviewOf: receiveReviewOf,
-    targetOf: (shown) => shown,
     json: receiveReviewJson,
     fromJson: receiveReviewFromJson,
     concluded: () => Effect.void,
@@ -209,8 +208,8 @@ export function deviceLinkReceive(
   > {
     if (!opensLink(code, shown.link)) return new LinkCodeMismatch();
 
-    return yield* claims.confirm(shown, (requests) =>
-      approveWithLinkCode(code, requests),
+    return yield* claims.confirm(shown, (request) =>
+      approveWithLinkCode(code, request),
     );
   });
 

@@ -3,7 +3,6 @@ import { type SQL, and, eq, or } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -22,7 +21,7 @@ import { markRecovered, noAttempt } from "./recovered-wallets.server";
 import type { SealedOpening } from "./opening-attempt.server";
 import { stuckOpenings } from "./opening-sweep.server";
 import { walletLock } from "./slot.server";
-import { StoreFailure } from "./store-failure.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import { usernames, wallets } from "./tables.server";
 import {
   bind,
@@ -85,9 +84,7 @@ export class Directory extends Context.Service<
     ): Effect.Effect<WalletRow | Unavailable, StoreFailure>;
     activate(
       row: WalletRow,
-      claim: WalletClaim,
-      binding: Binding,
-    ): Effect.Effect<Option.Option<Profile> | Unavailable, StoreFailure>;
+    ): Effect.Effect<Option.Option<Profile>, StoreFailure>;
 
     recover(row: WalletRow): Effect.Effect<void, StoreFailure>;
     discardAttempt(row: WalletRow): Effect.Effect<void, StoreFailure>;
@@ -239,20 +236,11 @@ export class Directory extends Context.Service<
           }),
         );
 
-        if (
-          Predicate.isTagged(outcome, "UsernameTaken") ||
-          Predicate.isTagged(outcome, "AddressBound") ||
-          outcome instanceof HumanCheckRefused
-        )
-          return outcome;
-
         return outcome ?? (yield* current(row));
       });
 
       const activate = Effect.fn("Directory.activate")(function* (
         row: WalletRow,
-        claim: WalletClaim,
-        binding: Binding,
       ) {
         const activatable = and(
           scope,
@@ -261,21 +249,13 @@ export class Directory extends Context.Service<
           eq(wallets.version, row.version),
         );
 
-        const prepared = yield* prepareBind(db, claim, binding);
-
-        if (prepared instanceof HumanCheckRefused) return prepared;
+        const bound = yield* profile(row);
 
         return yield* db.transaction((tx) =>
           Effect.gen(function* () {
             const locked = yield* lockRow(tx, activatable);
 
             if (!locked[0]) return Option.none<Profile>();
-
-            const bound = yield* bind(tx, claim, prepared, binding.alongside);
-
-            const refused = unavailability(bound);
-
-            if (Option.isSome(refused)) return refused.value;
 
             const written = yield* tx
               .update(wallets)
@@ -289,7 +269,7 @@ export class Directory extends Context.Service<
               .where(activatable)
               .returning();
 
-            return written[0] ? Option.some(new Profile(claim)) : Option.none();
+            return written[0] ? Option.some(bound) : Option.none();
           }),
         );
       });
@@ -345,21 +325,18 @@ export class Directory extends Context.Service<
           Effect.succeed(new HumanCheckRefused()),
         );
 
-      const wrap = <A, E>(program: Effect.Effect<A, E>) =>
-        program.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
-
       return Directory.of({
-        byAddress: (address) => wrap(find(address)),
-        byUsername: (username) => wrap(byUsername(username)),
-        profile: (row) => wrap(profile(row)),
+        byAddress: (address) => stored(find(address)),
+        byUsername: (username) => stored(byUsername(username)),
+        profile: (row) => stored(profile(row)),
         available: (claim) =>
-          wrap(
+          stored(
             boundNames(db, nameOrAddress(claim)).pipe(
               Effect.map((found) => availability(claim, found)),
             ),
           ),
         bound: (claim) =>
-          wrap(
+          stored(
             boundNames(
               db,
               and(
@@ -368,23 +345,22 @@ export class Directory extends Context.Service<
               ),
             ).pipe(Effect.map((found) => found.length > 0)),
           ),
-        unopened: (row) => wrap(unopened(row)),
-        start: (address, initial) => wrap(start(address, initial)),
-        draft: (row, request) => wrap(draft(row, request)),
+        unopened: (row) => stored(unopened(row)),
+        start: (address, initial) => stored(start(address, initial)),
+        draft: (row, request) => stored(draft(row, request)),
         seal: (row, sealed, claim, binding) =>
-          wrap(proven(seal(row, sealed, claim, binding))),
-        activate: (row, claim, binding) =>
-          wrap(proven(activate(row, claim, binding))),
+          stored(proven(seal(row, sealed, claim, binding))),
+        activate: (row) => stored(activate(row)),
         recover: (row) =>
-          wrap(markRecovered(row).pipe(Effect.provideService(Database, db))),
-        discardAttempt: (row) => wrap(discardAttempt(row)),
+          stored(markRecovered(row).pipe(Effect.provideService(Database, db))),
+        discardAttempt: (row) => stored(discardAttempt(row)),
         stuckOpenings: (runStartedAt) =>
-          wrap(
+          stored(
             stuckOpenings(runStartedAt).pipe(
               Effect.provideService(Database, db),
             ),
           ),
-        pruneAbandonedOpenings: wrap(
+        pruneAbandonedOpenings: stored(
           pruneAbandonedOpenings().pipe(Effect.provideService(Database, db)),
         ),
       });

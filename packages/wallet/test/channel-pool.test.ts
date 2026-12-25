@@ -7,9 +7,6 @@ import { dbLayer, useDisposableDatabase } from "./stellar-harness";
 
 useDisposableDatabase();
 
-const channelAt = (address: string, sequence: string) =>
-  new Account(address, sequence);
-
 const leasedAddress = (leased: Option.Option<Account>) =>
   Option.map(leased, (channel) => channel.accountId());
 
@@ -20,8 +17,8 @@ layer(dbLayer, { excludeTestServices: true, concurrent: false })((it) => {
     "hands each channel to one draft at a time until the pool is exhausted",
     () =>
       Effect.gen(function* () {
-        const pool = [Keypair.random(), Keypair.random()].map((key) =>
-          channelAt(key.publicKey(), "100"),
+        const pool = [Keypair.random(), Keypair.random()].map(
+          (key) => new Account(key.publicKey(), "100"),
         );
 
         const leased = yield* Effect.all(
@@ -29,9 +26,6 @@ layer(dbLayer, { excludeTestServices: true, concurrent: false })((it) => {
           { concurrency: "unbounded" },
         );
 
-        expect(
-          leased.flatMap((channel) => Option.toArray(leasedAddress(channel))),
-        ).toHaveLength(2);
         expect(
           new Set(leased.map(leasedAddress).map(Option.getOrNull)),
         ).toEqual(
@@ -57,10 +51,10 @@ layer(dbLayer, { excludeTestServices: true, concurrent: false })((it) => {
       Effect.gen(function* () {
         const address = Keypair.random().publicKey();
 
-        yield* leaseChannel([channelAt(address, "100")], leasedUntil);
+        yield* leaseChannel([new Account(address, "100")], leasedUntil);
 
         const next = yield* leaseChannel(
-          [channelAt(address, sequenceAfter)],
+          [new Account(address, sequenceAfter)],
           inTwoMinutes(),
         );
 

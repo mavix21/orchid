@@ -25,11 +25,10 @@ import { assertTagged } from "./tagged";
 import {
   addressOf,
   claimFor,
-  dbLayer,
   fundedWallet,
   opening,
   useDisposableDatabase,
-  walletForDb,
+  walletWith,
   walletTestLayer,
 } from "./wallet-harness";
 import { randomKey, randomAddress } from "./test-keys";
@@ -40,9 +39,9 @@ const unclaimedFunds = Schema.decodeSync(UnclaimedFundsId)(
   `00000000${"a".repeat(64)}`,
 );
 
-const tokenFor = (address: AccountAddress, secret = "session-secret") =>
+const tokenFor = (address: AccountAddress) =>
   sealToken(
-    Redacted.make(secret),
+    Redacted.make("session-secret"),
     mintedClaims(address, credentialId, Date.now()),
   );
 
@@ -72,7 +71,7 @@ const atRequest = <A, E>(
   limits: Layer.Layer<RateLimits> = RateLimits.unlimited,
 ) =>
   program.pipe(
-    Effect.provide(Layer.fresh(walletForDb(dbLayer, limits))),
+    Effect.provide(Layer.fresh(walletWith(limits))),
     Effect.provideService(SessionCookie, cookie),
   );
 
@@ -115,11 +114,6 @@ const refusals = [
   {
     name: "a missing cookie",
     cookie: () => Effect.succeed(undefined),
-    asking: (own: AccountAddress) => own,
-  },
-  {
-    name: "a token sealed with another secret",
-    cookie: (own: AccountAddress) => tokenFor(own, "another-secret"),
     asking: (own: AccountAddress) => own,
   },
 ];

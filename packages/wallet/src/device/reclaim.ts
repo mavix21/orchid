@@ -38,7 +38,6 @@ export function deviceReclaim(
 
   const kind: ClaimKind<PaymentLinkTarget, ReclaimReview> = {
     reviewOf,
-    targetOf: (shown) => shown,
     json: reviewJson,
     fromJson: reviewFromJson,
     concluded: (order, outcome) => {

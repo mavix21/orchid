@@ -1,10 +1,10 @@
 import {
   Account,
-  Keypair,
   Transaction,
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -27,7 +27,6 @@ import {
   PositiveAmount,
   SigningRequest,
 } from "../contract";
-import { isMuxedAddress } from "../stellar/address-rules";
 import { baseAccountOf } from "../stellar/destination";
 import { draftOpening, draftPayment, readEnvelope } from "../stellar/envelopes";
 import { approvalMargin, paymentLifetime } from "../policy";
@@ -45,6 +44,7 @@ import { type DepositChain, depositChain } from "./chain-deposits.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
 import { signingKeys } from "../stellar/signing-keys.server";
+import { accountKey, lineKey } from "../stellar/ledger-assets.server";
 
 export { ChainUnreachable } from "./chain-errors.server";
 
@@ -57,8 +57,12 @@ export { DraftPurpose } from "./chain-drafts.server";
 export type { LinkReceive } from "./chain-links.server";
 
 import { memoRequirementFor } from "../stellar/exchange-memos.server";
-import { validateRpcTimeout, validateRpcUrl } from "./rpc-settings.server";
-import { WalletSettings, rpcReadConcurrency } from "./settings.server";
+import { validateRpcUrl } from "./rpc-settings.server";
+import {
+  WalletSettings,
+  defaultRpcTimeout,
+  rpcReadConcurrency,
+} from "./settings.server";
 import type { StoreFailure } from "./store-failure.server";
 
 import {
@@ -67,7 +71,6 @@ import {
   type Settlement,
   resolveSettlement,
   resultCode,
-  transactionLookup,
 } from "./chain-settlement.server";
 
 export {
@@ -77,14 +80,9 @@ export {
   Sealed,
   Undecided,
   resolveSettlement,
-  settlementFromResponse,
 } from "./chain-settlement.server";
 
-export type {
-  Settlement,
-  SettlementReader,
-  TransactionLookup,
-} from "./chain-settlement.server";
+export type { Settlement, SettlementReader } from "./chain-settlement.server";
 
 export class ApprovalInvalid extends Schema.TaggedError<ApprovalInvalid>()(
   "ApprovalInvalid",
@@ -146,8 +144,12 @@ export class Chain extends Context.Service<
     Effect.gen(function* () {
       const settings = yield* WalletSettings;
       const rpcUrl = yield* validateRpcUrl(settings.rpcUrl);
-      const rpcTimeout = yield* validateRpcTimeout(settings.rpcTimeout);
-      const rpc = stellarRpc(yield* HttpClient.HttpClient, rpcUrl, rpcTimeout);
+
+      const rpc = stellarRpc(
+        yield* HttpClient.HttpClient,
+        rpcUrl,
+        defaultRpcTimeout,
+      );
 
       const { sponsor, feePayer, channels: channelKeys } = yield* signingKeys;
 
@@ -158,21 +160,10 @@ export class Chain extends Context.Service<
       const account = Effect.fn("Chain.account")(function* (
         address: AccountAddress,
       ) {
-        const keys = [
-          xdr.LedgerKey.account(
-            new xdr.LedgerKeyAccount({
-              accountId: Keypair.fromPublicKey(address).xdrPublicKey(),
-            }),
-          ),
-          xdr.LedgerKey.trustline(
-            new xdr.LedgerKeyTrustLine({
-              accountId: Keypair.fromPublicKey(address).xdrAccountId(),
-              asset: usdc.toTrustLineXdrObject(),
-            }),
-          ),
-        ];
-
-        const response = yield* rpc.entries(keys);
+        const response = yield* rpc.entries([
+          accountKey(address),
+          lineKey(address, usdc),
+        ]);
 
         return accountFromEntries(
           response.entries ?? [],
@@ -274,16 +265,13 @@ export class Chain extends Context.Service<
                   ClaimableFacts: (f) =>
                     f.from === holder && f.reserveSponsor === sponsorAddress,
                   PaymentLinkFacts: (f) =>
-                    f.from === holder &&
-                    f.to !== holder &&
-                    f.reserveSponsor === sponsorAddress,
+                    f.from === holder && f.reserveSponsor === sponsorAddress,
                   ClaimFacts: (f) =>
                     f.address === holder &&
                     (!f.reserveSponsor || f.reserveSponsor === sponsorAddress),
                   LinkReceiveFacts: (f) =>
                     f.link === holder &&
                     baseAccountOf(f.destination) !== holder &&
-                    (!isMuxedAddress(f.destination) || f.memo === undefined) &&
                     Option.isSome(channels.signer(f.channel)) &&
                     f.reserveSponsor === sponsorAddress,
                 });
@@ -342,9 +330,7 @@ export class Chain extends Context.Service<
 
                 return new Sealed({
                   envelope: outer.toXDR(),
-                  hash: Array.from(outer.hash(), (byte) =>
-                    byte.toString(16).padStart(2, "0"),
-                  ).join(""),
+                  hash: bytesToHex(outer.hash()),
                   expiresAt: signingRequest.expiresAt,
                 });
               },
@@ -353,50 +339,49 @@ export class Chain extends Context.Service<
           ),
         );
 
+      const send = (envelope: string) =>
+        rpc.call(
+          "sendTransaction",
+          { transaction: envelope },
+          RawSendTransaction,
+        );
+
       const submit = (sealed: Sealed) =>
-        rpc
-          .call(
-            "sendTransaction",
-            { transaction: sealed.envelope },
-            RawSendTransaction,
-          )
-          .pipe(
-            Effect.flatMap((reply) =>
-              Match.value(reply).pipe(
-                Match.when({ status: "PENDING" }, () => Effect.void),
-                Match.when({ status: "DUPLICATE" }, () => Effect.void),
-                Match.when({ status: "TRY_AGAIN_LATER" }, () =>
-                  Effect.fail(
-                    new ChainUnreachable({
-                      cause: new Error(
-                        "Stellar RPC sendTransaction returned TRY_AGAIN_LATER",
-                      ),
-                    }),
-                  ),
+        send(sealed.envelope).pipe(
+          Effect.flatMap((reply) =>
+            Match.value(reply).pipe(
+              Match.when({ status: "PENDING" }, () => Effect.void),
+              Match.when({ status: "DUPLICATE" }, () => Effect.void),
+              Match.when({ status: "TRY_AGAIN_LATER" }, () =>
+                Effect.fail(
+                  new ChainUnreachable({
+                    cause: new Error(
+                      "Stellar RPC sendTransaction returned TRY_AGAIN_LATER",
+                    ),
+                  }),
                 ),
-                Match.when({ status: "ERROR" }, ({ errorResultXdr }) =>
-                  Effect.fail(
-                    errorResultXdr === undefined
-                      ? new SubmissionRejected({})
-                      : new SubmissionRejected({
-                          code: resultCode(
-                            xdr.TransactionResult.fromXDR(
-                              errorResultXdr,
-                              "base64",
-                            ),
-                          ),
-                        }),
-                  ),
-                ),
-                Match.exhaustive,
               ),
+              Match.when({ status: "ERROR" }, ({ errorResultXdr }) =>
+                Effect.fail(
+                  errorResultXdr === undefined
+                    ? new SubmissionRejected({})
+                    : new SubmissionRejected({
+                        code: resultCode(
+                          xdr.TransactionResult.fromXDR(
+                            errorResultXdr,
+                            "base64",
+                          ),
+                        ),
+                      }),
+                ),
+              ),
+              Match.exhaustive,
             ),
-          );
+          ),
+        );
 
       const transaction = (hash: string) =>
-        rpc
-          .call("getTransaction", { hash }, RawTransactionLookup)
-          .pipe(Effect.map(transactionLookup));
+        rpc.call("getTransaction", { hash }, RawTransactionLookup);
 
       const settlement = (sealed: Sealed) =>
         resolveSettlement(sealed, { transaction, account });
@@ -422,14 +407,7 @@ export class Chain extends Context.Service<
         feePayer,
         account,
         channels.lease,
-        (envelope) =>
-          rpc
-            .call(
-              "sendTransaction",
-              { transaction: envelope },
-              RawSendTransaction,
-            )
-            .pipe(Effect.ignore),
+        (envelope) => send(envelope).pipe(Effect.ignore),
       );
 
       return Chain.of({

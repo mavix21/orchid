@@ -3,17 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import type { RecordActions } from "./wallet-sweep.server";
 import { workSettlementGrace } from "../policy";
 import type { AccountAddress, AssetOrderId, TransferId } from "../contract";
-import {
-  type AssetAuthorized,
-  type AssetConcluded,
-  AssetOrders,
-} from "./AssetOrders.server";
-import type { ChainUnreachable } from "./Chain.server";
-import { Directory, type StoreFailure } from "./Directory.server";
-import { type SealedOpening, sealedOpening } from "./opening-attempt.server";
-import { type Authorized, Transfers } from "./Transfers.server";
+import { AssetOrders } from "./AssetOrders.server";
+import { Directory } from "./Directory.server";
+import { sealedOpening } from "./opening-attempt.server";
+import { Transfers } from "./Transfers.server";
 import {
   type PendingWork,
   WorkFinished,
@@ -21,20 +17,7 @@ import {
   retryDelaySeconds,
 } from "./work-queue.server";
 
-export const workFlow = (actions: {
-  readonly reconcileTransfer: (
-    entry: Authorized,
-  ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-  readonly reconcileOpening: (
-    opening: SealedOpening,
-  ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-  readonly reconcileAsset: (
-    entry: AssetAuthorized,
-  ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-  readonly cleanUpReceivedLink: (
-    concluded: AssetConcluded,
-  ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-}) =>
+export const workFlow = (actions: RecordActions) =>
   Effect.gen(function* () {
     const transfers = yield* Transfers;
     const orders = yield* AssetOrders;

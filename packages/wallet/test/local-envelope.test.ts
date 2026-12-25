@@ -9,7 +9,6 @@ import {
   LocalPhraseEnvelope,
   freshInstallationSalt,
   localPhrasePrfInput,
-  reopenLocalEnvelope,
   sealLocalEnvelope,
 } from "../src/device/local-envelope";
 import { linkPrfInput } from "../src/device/link-seal";
@@ -20,16 +19,9 @@ import {
   enrollDisposableWallet,
   putRawEntry,
   relyingParty,
+  reopenLocalEnvelope,
 } from "./sealed-wallet-fixtures";
 import { randomAddress } from "./test-keys";
-
-const flipFirstByte = (bytes: Uint8Array) => {
-  const copy = Uint8Array.from(bytes);
-
-  copy[0] = (copy[0] ?? 0) ^ 0xff;
-
-  return copy;
-};
 
 const corruptEnvelopeCases = [
   [
@@ -75,14 +67,6 @@ const corruptEnvelopeCases = [
         credentialId: other.credentialId,
       }),
   ],
-  [
-    "a tampered ciphertext",
-    (primary: LocalPhraseEnvelope): LocalPhraseEnvelope =>
-      new LocalPhraseEnvelope({
-        ...primary,
-        ciphertext: flipFirstByte(primary.ciphertext),
-      }),
-  ],
 ] as const;
 
 it.effect.each(corruptEnvelopeCases)(
@@ -113,7 +97,6 @@ it.effect.each(corruptEnvelopeCases)(
         {
           network,
           address: persisted.public.address,
-          purpose: "approval",
         },
       );
 

@@ -3,6 +3,7 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -66,31 +67,20 @@ export const RawTransactionLookup = Schema.Union([
   Schema.Struct({ status: Schema.Literal("NOT_FOUND"), ...lookupWindow }),
 ]);
 
-type LookupWindow = {
-  readonly latestLedger: number;
-  readonly latestLedgerCloseTime: number;
-  readonly oldestLedgerCloseTime: number;
+export type TransactionLookup = typeof RawTransactionLookup.Type;
+
+const innerTransactionOf = (sealed: Sealed) => {
+  const envelope = TransactionBuilder.fromXDR(
+    sealed.envelope,
+    networkPassphrase,
+  );
+
+  return envelope instanceof FeeBumpTransaction
+    ? envelope.innerTransaction
+    : envelope;
 };
 
-export type TransactionLookup =
-  | (LookupWindow & { readonly status: "SUCCESS"; readonly createdAt: number })
-  | (LookupWindow & {
-      readonly status: "FAILED";
-      readonly resultXdr: xdr.TransactionResult;
-    })
-  | (LookupWindow & { readonly status: "NOT_FOUND" });
-
-export const transactionLookup = (
-  raw: typeof RawTransactionLookup.Type,
-): TransactionLookup =>
-  raw.status === "FAILED"
-    ? {
-        ...raw,
-        resultXdr: xdr.TransactionResult.fromXDR(raw.resultXdr, "base64"),
-      }
-    : raw;
-
-export function settlementFromResponse(
+function settlementFromResponse(
   response: TransactionLookup,
   sealed: Sealed,
   sender: Option.Option<AccountState>,
@@ -99,20 +89,14 @@ export function settlementFromResponse(
     return new Applied({ at: DateTime.makeUnsafe(response.createdAt * 1000) });
 
   if (response.status === "FAILED") {
-    const code = resultCode(response.resultXdr);
+    const code = resultCode(
+      xdr.TransactionResult.fromXDR(response.resultXdr, "base64"),
+    );
 
     if (code === "txFailed") return new Rejected({ code });
   }
 
-  const envelope = TransactionBuilder.fromXDR(
-    sealed.envelope,
-    networkPassphrase,
-  );
-
-  const inner =
-    envelope instanceof FeeBumpTransaction
-      ? envelope.innerTransaction
-      : envelope;
+  const inner = innerTransactionOf(sealed);
 
   const minTime = Number(inner.timeBounds?.minTime);
 
@@ -147,19 +131,9 @@ export interface SettlementReader {
 
 export const resolveSettlement = Effect.fn("Chain.resolveSettlement")(
   function* (sealed: Sealed, reader: SettlementReader) {
-    const envelope = TransactionBuilder.fromXDR(
-      sealed.envelope,
-      networkPassphrase,
-    );
+    const inner = innerTransactionOf(sealed);
 
-    const inner =
-      envelope instanceof FeeBumpTransaction
-        ? envelope.innerTransaction
-        : envelope;
-
-    const innerHash = Array.from(inner.hash(), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
+    const innerHash = bytesToHex(inner.hash());
 
     const outerResponse = yield* reader.transaction(sealed.hash);
     const outer = settlementFromResponse(outerResponse, sealed, Option.none());

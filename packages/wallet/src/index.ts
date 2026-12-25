@@ -39,10 +39,7 @@ export { type WalletPorts, freshReads } from "./device/fresh-reads";
 
 export { watchAccount } from "./account-watch";
 
-export {
-  currentUntil,
-  currentUntil as receiveCurrentUntil,
-} from "./device/review-expiry";
+export { currentUntil } from "./device/review-expiry";
 
 export { LinkCode, type ReadLinkCode, readLinkCode } from "./device/link-code";
 

@@ -5,3 +5,5 @@ export const bounds = {
   minTime: Schema.Number,
   maxTime: Schema.Number,
 };
+
+export type Bounds = Schema.Struct.Type<typeof bounds>;

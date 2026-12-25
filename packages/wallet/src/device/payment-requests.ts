@@ -22,7 +22,7 @@ import {
   paymentRequestIdAlphabet,
   paymentRequestIdLength,
 } from "../contract";
-import type { KeyStore, KeyStoreUnavailable, SealedDevice } from "./key-store";
+import type { KeyStore, SealedDevice } from "./key-store";
 import {
   type ActivityOutcome,
   type ConfirmRequestPaymentOutcome,
@@ -33,6 +33,7 @@ import {
   UnsupportedDevice,
 } from "./outcomes";
 import { loadFromServer } from "./reaching";
+import { settle } from "./settle";
 
 const byteValues = 256;
 
@@ -84,16 +85,6 @@ export interface PaymentRequestEffects {
   ): Effect.Effect<ActivityOutcome>;
 }
 
-const settled = <A>(
-  program: Effect.Effect<A, KeyStoreUnavailable | WalletUnavailable>,
-) =>
-  program.pipe(
-    Effect.catchTag("KeyStoreUnavailable", () =>
-      Effect.succeed(new UnsupportedDevice()),
-    ),
-    Effect.catch((failure) => Effect.succeed(failure)),
-  );
-
 export function makePaymentRequestEffects(
   port: PaymentRequestPort & Pick<RequestPaymentsPort, "activity">,
   keyStore: KeyStore,
@@ -101,7 +92,7 @@ export function makePaymentRequestEffects(
   const asRequester = <A>(
     ask: (address: AccountAddress) => Effect.Effect<A, WalletUnavailable>,
   ) =>
-    settled(
+    settle(
       Effect.gen(function* () {
         const saved = yield* keyStore.readPublic();
 
@@ -156,7 +147,7 @@ export function makeRequestPaymentEffects(
 
   return {
     review: (request) =>
-      settled(
+      settle(
         Effect.flatMap(paying(request.id), ({ review }) =>
           review(
             new TransferIntent({
@@ -168,7 +159,7 @@ export function makeRequestPaymentEffects(
         ),
       ),
     confirm: (id, shown) =>
-      settled(
+      settle(
         Effect.flatMap(paying(id), ({ confirm }) => confirm(shown)).pipe(
           Effect.catchTag("CorruptDeviceWallet", (damaged) =>
             Effect.succeed(damaged),
@@ -176,6 +167,6 @@ export function makeRequestPaymentEffects(
         ),
       ),
     resume: (id, transfer) =>
-      settled(Effect.flatMap(paying(id), ({ resume }) => resume(transfer))),
+      settle(Effect.flatMap(paying(id), ({ resume }) => resume(transfer))),
   };
 }

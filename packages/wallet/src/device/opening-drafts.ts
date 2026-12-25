@@ -3,14 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type { AccountAddress, OpeningDraft, SigningRequest } from "../contract";
-import { approvalMargin, paymentLifetime } from "../policy";
+import type { AccountAddress, OpeningDraft } from "../contract";
 import type { PublicDeviceWallet } from "./key-store";
 import { readDraft } from "../device-network";
 import { OpeningReview } from "./outcomes";
-import { clockAllowance } from "./transfer-drafts";
-
-export type OpeningStanding = "current" | "expiring" | "stale";
+import { type DraftTiming, draftTiming } from "./payment-reviews";
 
 export const reviewJson = Schema.encodeSync(
   Schema.fromJsonString(OpeningReview),
@@ -20,27 +17,11 @@ export const reviewFromJson = Schema.decodeSync(
   Schema.fromJsonString(OpeningReview),
 );
 
-const timing = (
-  maxTime: number,
-  request: SigningRequest,
-  nowMillis: number,
-): OpeningStanding => {
-  if (
-    DateTime.toEpochMillis(request.expiresAt) !== maxTime * 1000 ||
-    maxTime > Math.floor(nowMillis / 1000) + paymentLifetime + clockAllowance
-  )
-    return "stale";
-
-  return maxTime * 1000 - nowMillis >= approvalMargin * 1000
-    ? "current"
-    : "expiring";
-};
-
 export const standingOf = (
   wallet: PublicDeviceWallet,
   shown: OpeningReview,
   nowMillis: number,
-): OpeningStanding => {
+): DraftTiming => {
   if (wallet.address !== shown.address || wallet.username !== shown.username)
     return "stale";
 
@@ -49,8 +30,10 @@ export const standingOf = (
   return Option.isSome(opening) &&
     Predicate.isTagged(opening.value, "OpeningFacts") &&
     opening.value.address === wallet.address &&
-    opening.value.channel !== wallet.address
-    ? timing(opening.value.maxTime, shown.draft.request, nowMillis)
+    opening.value.channel !== wallet.address &&
+    DateTime.toEpochMillis(shown.draft.request.expiresAt) ===
+      opening.value.maxTime * 1000
+    ? draftTiming(opening.value.maxTime, shown.draft.request, nowMillis)
     : "stale";
 };
 

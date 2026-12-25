@@ -8,12 +8,12 @@ import {
 } from "@workspace/wallet";
 import * as Match from "effect/Match";
 
-import { amountLabel, shortAddress } from "./money";
+import { amountLabel, cannotReceive, shortAddress } from "./money";
 import { FieldProblem } from "./intent";
 
 import { m } from "@/paraglide/messages";
 
-export type NextAction = "done" | "home" | "retry" | "wait" | "check";
+type NextAction = "done" | "home" | "retry" | "check";
 
 export class SendScreen {
   constructor(
@@ -24,7 +24,7 @@ export class SendScreen {
   ) {}
 }
 
-export type SendResult = FieldProblem | SendScreen;
+type SendResult = FieldProblem | SendScreen;
 
 const recipientName = (recipient: ResolvedRecipient) =>
   recipient instanceof Profile
@@ -39,6 +39,9 @@ const thenMaybeMoving = (sentence: string) =>
 
 export const deviceFailure = () =>
   new SendScreen(m.common_device_failed_title(), m.send_maybe_moving(), "home");
+
+const busy = () =>
+  new SendScreen(m.common_wait_title(), m.common_other_operation(), "retry");
 
 export const sendResult = (
   outcome: ResumeOutcome | Receipt,
@@ -98,22 +101,7 @@ export const sendResult = (
           : m.send_memo_not_allowed_orchid(),
       ),
     RecipientCannotReceive: ({ reason }) =>
-      new FieldProblem(
-        "recipient",
-        Match.value(reason).pipe(
-          Match.when("no_account", () => m.common_account_cannot_receive()),
-          Match.when("no_trustline", () =>
-            m.common_recipient_no_trustline({ asset: asset.code }),
-          ),
-          Match.when("not_authorized", () =>
-            m.common_recipient_not_authorized({ asset: asset.code }),
-          ),
-          Match.when("no_capacity", () =>
-            m.common_recipient_no_capacity({ asset: asset.code }),
-          ),
-          Match.exhaustive,
-        ),
-      ),
+      new FieldProblem("recipient", cannotReceive(reason, asset)),
     InsufficientBalance: ({ available }) =>
       new FieldProblem(
         "amount",
@@ -127,11 +115,8 @@ export const sendResult = (
       ),
     AssetUnsupported: () =>
       new SendScreen(m.activity_not_sent(), m.send_untouched(), "home"),
-    SenderBusy: () =>
-      new SendScreen(m.common_wait_title(), m.common_other_operation(), "wait"),
-    AssetBusy: () =>
-      new SendScreen(m.common_wait_title(), m.common_other_operation(), "wait"),
-    PhoneNotSupported: () => new FieldProblem("recipient", m.send_phone_soon()),
+    SenderBusy: busy,
+    AssetBusy: busy,
     ApprovalOutstanding: ({ order }) =>
       new SendScreen(
         m.send_payment_in_progress_title(),
@@ -202,6 +187,5 @@ export const outstandingLabel = (order: TransferOrder) =>
       Username: ({ value }) => `@${value}`,
       Address: ({ value }) => shortAddress(value),
       PaymentLink: ({ value }) => shortAddress(value),
-      Phone: ({ value }) => value,
     }),
   });

@@ -1,6 +1,6 @@
 import type { Username } from "../contract";
 
-export const reservedUsernames: ReadonlySet<string> = new Set([
+const reservedUsernames: ReadonlySet<string> = new Set([
   "support",
   "help",
   "helpdesk",

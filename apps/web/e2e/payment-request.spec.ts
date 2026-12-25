@@ -13,24 +13,12 @@ import {
   countPasskeyPrompts,
   freshUsername,
   openWallet,
+  recordShares,
   storedWalletAddress,
   submitButton,
   usernameInput,
   walletActive,
 } from "./device";
-
-const recordShares = async (page: Page) => {
-  const shared: Array<string> = [];
-
-  await page.exposeFunction("recordShare", (text: string) => {
-    shared.push(text);
-  });
-  await page.addInitScript({
-    content: `Object.defineProperty(navigator, "share", { configurable: true, value: (data) => window.recordShare(data.text) });`,
-  });
-
-  return shared;
-};
 
 const requestLink = async (
   page: Page,

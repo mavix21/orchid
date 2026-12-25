@@ -18,20 +18,16 @@ const linkCode = Schema.decodeSync(LinkCode)("Bcru1zp9FViPqN8CJTvQuS2zg");
 it.each([
   {
     name: "a secret phrase",
-    approve: () => approveWithPhrase(knownPhrase, [request]),
+    approve: () => approveWithPhrase(knownPhrase, request),
     signature:
       "jdbYHMdba7EktVlcob9bf86HFfJe7TExWJndHzLXjzMevxJDN22bbM6kYgy4tXgbqfjvql169I+NPu7vGGqJBw==",
   },
   {
     name: "a link key",
-    approve: () => approveWithLinkCode(linkCode, [request]),
+    approve: () => approveWithLinkCode(linkCode, request),
     signature:
       "FXQhK6jUsvLpd2Wk34fPA87j5jmA1K3UeIUY4OjmGVH7J6jV5L3ACNj1Gsx5/QoH1ptBCEFLuhKo1CHAuwZuDg==",
   },
 ])("approves a draft with $name byte for byte", ({ approve, signature }) => {
-  expect(
-    approve().map((approval) =>
-      Buffer.from(approval.signature).toString("base64"),
-    ),
-  ).toEqual([signature]);
+  expect(Buffer.from(approve().signature).toString("base64")).toBe(signature);
 });

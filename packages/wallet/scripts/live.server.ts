@@ -23,14 +23,12 @@ import { Transfers } from "../src/server/Transfers.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { WalletSettings } from "../src/server/settings.server";
 import { WorkQueue } from "../src/server/work-queue.server";
+import { databaseUrl } from "./test-database";
 
 if (networkProfile.setting !== "testnet")
   throw new Error("The live wallet scripts fund accounts on testnet only");
 
 export const rpcUrl = networkProfile.stellar.rpcUrl;
-
-const databaseUrl = (name: string) =>
-  `postgres://orchid:orchid-local@127.0.0.1:55433/${name}`;
 
 const liveDatabase = "wallet_live";
 

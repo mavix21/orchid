@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -11,6 +12,7 @@ import {
   PaymentMemo,
   PositiveAmount,
   type ResolvedRecipient,
+  Settled,
   TransferIntent,
   TransferOrder,
   type TransferStep,
@@ -28,7 +30,11 @@ import {
   transferDraftOf,
   unusedPort,
 } from "./device-fixtures";
-import { approvingDevice, installSealedWallet } from "./sealed-wallet-fixtures";
+import {
+  approvingDevice,
+  installSealedWallet,
+  sealedKeyStore,
+} from "./sealed-wallet-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 import { sendActors } from "./stellar-device-fixtures";
@@ -70,15 +76,33 @@ export const toPedro = new TransferIntent({
   amount,
 });
 
-export const payment = (
-  source = actors.sender,
-  lifetime = 120,
-  at = nowSeconds(),
-) =>
-  actors.payment({ source, to: actors.exchange, amount, memo, lifetime, at });
+export const payment = (lifetime = 120, at = nowSeconds()) =>
+  actors.payment({ to: actors.exchange, amount, memo, lifetime, at });
 
 export const claimable = (to = actors.pedro, reserveSponsor = actors.sponsor) =>
   actors.claimable({ to, amount, reserveSponsor });
+
+export const exchangeDraft = () =>
+  transferDraftOf(
+    payment(),
+    new ExternalRecipient({ address: actors.exchange }),
+  );
+
+export const pedroDraft = () =>
+  transferDraftOf(
+    actors.payment({ to: actors.pedro, amount }),
+    actors.pedroProfile,
+  );
+
+export const settledFor = (order: TransferOrder) =>
+  new Settled({
+    id: order.id,
+    to: order.to,
+    recipient: actors.pedroProfile,
+    asset: order.asset,
+    amount: order.amount,
+    settledAt: DateTime.makeUnsafe(Date.now()),
+  });
 
 const recipientOf = (order: TransferOrder) =>
   Match.valueTags(order.to, {
@@ -86,7 +110,6 @@ const recipientOf = (order: TransferOrder) =>
     Address: ({ value }) => new ExternalRecipient({ address: value }),
     PaymentLink: ({ value }) =>
       new LinkRecipient({ kind: "paymentLink", address: value }),
-    Phone: () => new ExternalRecipient({ address: actors.exchange }),
   });
 
 interface Drafting {
@@ -137,22 +160,19 @@ export const memoryDrafting = (
   return {
     approvals,
     orderIds,
-    port,
     store,
+    parts: [port, store, passkeys] as const,
   };
 };
 
 export const sealedDrafting = Effect.fn(function* (
   envelope: (at: number, order: TransferOrder) => UnsignedEnvelope,
   options: Drafting & {
-    readonly initial?: DeviceWallet;
     readonly beforeReservation?: Effect.Effect<void>;
   } = {},
 ) {
-  const { approvals, orderIds, port } = draftingPort(envelope, options);
-  const { auth } = yield* installSealedWallet(options.initial ?? actors.wallet);
-
-  let reservations = 0;
+  const { approvals, port } = draftingPort(envelope, options);
+  const { auth } = yield* installSealedWallet(actors.wallet);
 
   const reserves = (
     update: (current: DeviceRecords) => Option.Option<DeviceRecords>,
@@ -176,20 +196,19 @@ export const sealedDrafting = Effect.fn(function* (
     updateRecords: (update) =>
       reserves(update).pipe(
         Effect.flatMap((reserving) =>
-          reserving && reservations++ === 0
-            ? (options.beforeReservation ?? Effect.void)
-            : Effect.void,
+          reserving ? (options.beforeReservation ?? Effect.void) : Effect.void,
         ),
         Effect.andThen(browserKeyStore.updateRecords(update)),
       ),
   };
 
+  const device = approvingDevice(auth, store);
+
   return {
     approvals,
-    orderIds,
-    auth,
     port,
-    device: approvingDevice(auth, store),
+    device,
+    parts: [port, sealedKeyStore, passkeys, device] as const,
   };
 });
 

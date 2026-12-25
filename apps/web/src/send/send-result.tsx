@@ -52,7 +52,6 @@ export function SendResultScreen({
           Match.when("done", () => home(m.common_done())),
           Match.when("home", () => home(m.common_back_home())),
           Match.when("retry", () => again(m.common_retry())),
-          Match.when("wait", () => again(m.common_retry())),
           Match.when("check", () => again(m.send_see_status())),
           Match.exhaustive,
         )}

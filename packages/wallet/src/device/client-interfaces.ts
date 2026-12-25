@@ -12,13 +12,10 @@ import type {
 } from "../contract";
 import type { LinkCode } from "./link-code";
 import type {
-  BackUpOutcome,
-  ConfirmExternalLinkOutcome,
   ConfirmLinkReceiveOutcome,
   ConfirmOpeningOutcome,
   ConfirmOutcome,
   ConfirmPaymentLinkOutcome,
-  ConfirmPayoutOutcome,
   ConfirmReclaimOutcome,
   ConfirmSessionOutcome,
   DeviceOverview,
@@ -51,62 +48,6 @@ import type {
   SessionChallengeOutcome,
 } from "./outcomes";
 
-export interface WalletClient {
-  overview(): Promise<DeviceOverview>;
-  adoptOverview(
-    address: AccountAddress,
-    prefetched: Overview,
-  ): Promise<DeviceOverview>;
-  saved(): Promise<SavedOutcome>;
-  sessionChallenge(): Promise<SessionChallengeOutcome>;
-  confirmSession(challenge: PasskeyChallenge): Promise<ConfirmSessionOutcome>;
-  reviewOpening(usernameText: string): Promise<ReviewOpeningOutcome>;
-  confirmOpening(review: OpeningReview): Promise<ConfirmOpeningOutcome>;
-  backUp(): Promise<BackUpOutcome>;
-  restore(): Promise<RestoreOutcome>;
-  cancelRestore(): Promise<void>;
-  review(intent: TransferIntent): Promise<ReviewOutcome>;
-  confirm(review: PaymentReview): Promise<ConfirmOutcome>;
-  resume(id: TransferId): Promise<ResumeOutcome>;
-  reviewPaymentLink(
-    intent: PaymentLinkIntent,
-  ): Promise<ReviewPaymentLinkOutcome>;
-  confirmPaymentLink(review: PaymentReview): Promise<ConfirmPaymentLinkOutcome>;
-  paymentLinks(): Promise<PaymentLinksOutcome>;
-  resolvePaymentLink(): Promise<ResolvePaymentLinkOutcome>;
-  revealPaymentLink(target: SavedLinkTarget): Promise<RevealPaymentLinkOutcome>;
-  reviewReclaim(target: PaymentLinkTarget): Promise<ReviewReclaimOutcome>;
-  confirmReclaim(review: ReclaimReview): Promise<ConfirmReclaimOutcome>;
-  paymentLink(code: LinkCode): Promise<PaymentLinkOutcome>;
-  reviewLinkReceive(code: LinkCode): Promise<ReviewLinkReceiveOutcome>;
-  confirmLinkReceive(
-    review: LinkReceiveReview,
-    code: LinkCode,
-  ): Promise<ConfirmLinkReceiveOutcome>;
-  reviewExternalLinkClaim(
-    code: LinkCode,
-    intent: ExternalLinkIntent,
-  ): Promise<ReviewExternalLinkOutcome>;
-  confirmExternalLinkClaim(
-    review: ExternalLinkReview,
-    code: LinkCode,
-  ): Promise<ConfirmExternalLinkOutcome>;
-  quotePayout(
-    code: LinkCode,
-    currency: LocalCurrency,
-  ): Promise<QuotePayoutOutcome>;
-  reviewPayout(
-    code: LinkCode,
-    destination: PayoutDestination,
-    quote: PayoutQuote,
-  ): Promise<ReviewPayoutOutcome>;
-  confirmPayout(
-    review: PayoutReview,
-    code: LinkCode,
-  ): Promise<ConfirmPayoutOutcome>;
-  followPayout(id: AssetOrderId): Promise<FollowPayoutOutcome>;
-}
-
 export interface WalletEffects {
   overview(): Effect.Effect<DeviceOverview>;
   adoptOverview(
@@ -120,7 +61,6 @@ export interface WalletEffects {
   ): Effect.Effect<ConfirmSessionOutcome>;
   reviewOpening(usernameText: string): Effect.Effect<ReviewOpeningOutcome>;
   confirmOpening(review: OpeningReview): Effect.Effect<ConfirmOpeningOutcome>;
-  backUp(): Effect.Effect<BackUpOutcome>;
   restore(): Effect.Effect<RestoreOutcome>;
   cancelRestore(): Effect.Effect<void>;
   review(intent: TransferIntent): Effect.Effect<ReviewOutcome>;
@@ -152,7 +92,7 @@ export interface WalletEffects {
   confirmExternalLinkClaim(
     review: ExternalLinkReview,
     code: LinkCode,
-  ): Effect.Effect<ConfirmExternalLinkOutcome>;
+  ): Effect.Effect<ReviewExternalLinkOutcome>;
   quotePayout(
     code: LinkCode,
     currency: LocalCurrency,
@@ -165,6 +105,12 @@ export interface WalletEffects {
   confirmPayout(
     review: PayoutReview,
     code: LinkCode,
-  ): Effect.Effect<ConfirmPayoutOutcome>;
+  ): Effect.Effect<ReviewPayoutOutcome>;
   followPayout(id: AssetOrderId): Effect.Effect<FollowPayoutOutcome>;
 }
+
+export type WalletClient = {
+  readonly [K in keyof WalletEffects]: (
+    ...input: Parameters<WalletEffects[K]>
+  ) => Promise<Effect.Success<ReturnType<WalletEffects[K]>>>;
+};

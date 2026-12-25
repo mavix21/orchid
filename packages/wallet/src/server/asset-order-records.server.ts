@@ -20,8 +20,21 @@ import {
   PayoutTerms,
   SigningRequest,
 } from "../contract";
-import { Sealed } from "./Chain.server";
+import {
+  type Applied,
+  type Expired,
+  type Rejected,
+  Sealed,
+} from "./Chain.server";
 import type { assetOrders } from "./tables.server";
+
+export type ReconciledStep =
+  | AssetPending
+  | AssetSettled
+  | AssetFailed
+  | ExternalLinkPending
+  | ExternalLinkSettled
+  | ExternalLinkFailed;
 
 export const ReceiveLinkExternal = Schema.TaggedStruct("ReceiveLinkExternal", {
   link: AccountAddress,
@@ -100,7 +113,28 @@ export interface ConclusionColumns {
   readonly failure: "expired" | "rejected" | null;
 }
 
-export const AssetOrderJson = Schema.fromJsonString(AssetOrder);
+export const conclusionColumns = (
+  settlement: Applied | Rejected | Expired,
+  now: DateTime.Utc,
+): ConclusionColumns =>
+  Match.valueTags(settlement, {
+    Applied: ({ at }): ConclusionColumns => ({
+      status: "settled",
+      concludedAt: DateTime.toDateUtc(at),
+      failure: null,
+    }),
+    Rejected: (): ConclusionColumns => ({
+      status: "failed",
+      concludedAt: DateTime.toDateUtc(now),
+      failure: "rejected",
+    }),
+    Expired: (): ConclusionColumns => ({
+      status: "failed",
+      concludedAt: DateTime.toDateUtc(now),
+      failure: "expired",
+    }),
+  });
+
 export const StoredOrderJson = Schema.fromJsonString(StoredOrder);
 export const OpensJson = Schema.fromJsonString(Asset);
 
@@ -114,13 +148,6 @@ export function assetPending(
   });
 }
 
-export function externalPending(order: AssetAuthorized): ExternalLinkPending {
-  return new ExternalLinkPending({
-    id: order.order.id,
-    expiresAt: order.sealed.expiresAt,
-  });
-}
-
 export function orderPending(
   order: AssetAuthorized,
 ): AssetPending | ExternalLinkPending {
@@ -130,7 +157,10 @@ export function orderPending(
         action: order.order.action,
         expiresAt: order.sealed.expiresAt,
       })
-    : externalPending(order);
+    : new ExternalLinkPending({
+        id: order.order.id,
+        expiresAt: order.sealed.expiresAt,
+      });
 }
 
 export function readRow(row: AssetOrderRow): StoredAssetOrder {

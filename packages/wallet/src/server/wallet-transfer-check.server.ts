@@ -11,7 +11,6 @@ import {
   type AssessmentStep,
   AssetUnsupported,
   type CheckedRecipient,
-  type DestinationAddress,
   ExternalRecipient,
   InsufficientBalance,
   InvalidAddress,
@@ -20,7 +19,6 @@ import {
   PaymentLinkAssessment,
   type PaymentLinkAssessmentStep,
   type PaymentLinkFunding,
-  PhoneNotSupported,
   type Profile,
   type Receipt,
   RecipientCheck,
@@ -84,36 +82,23 @@ export const transferCheckFlow = Effect.gen(function* () {
 
   const malformed = (
     terms: TransferTerms,
-  ): Option.Option<InvalidAddress | AssetUnsupported | PhoneNotSupported> => {
+  ): Option.Option<InvalidAddress | AssetUnsupported> => {
     if (!chain.validAddress(terms.from))
       return Option.some(new InvalidAddress({ address: terms.from }));
 
     if (!chain.validAsset(terms.asset))
       return Option.some(new AssetUnsupported({ reason: "issuer_missing" }));
 
-    const invalidRecipient = Match.valueTags(terms.to, {
+    return Match.valueTags(terms.to, {
       Address: ({ value }) =>
         chain.validAddress(value)
-          ? Option.none<DestinationAddress>()
-          : Option.some(value),
+          ? Option.none()
+          : Option.some(new InvalidAddress({ address: value })),
       PaymentLink: ({ value }) =>
         chain.validAddress(value) && value !== terms.from
-          ? Option.none<DestinationAddress>()
-          : Option.some(value),
-      Username: () => Option.none<DestinationAddress>(),
-      Phone: () => Option.none<DestinationAddress>(),
-    });
-
-    if (Option.isSome(invalidRecipient))
-      return Option.some(
-        new InvalidAddress({ address: invalidRecipient.value }),
-      );
-
-    return Match.valueTags(terms.to, {
-      Phone: () => Option.some(new PhoneNotSupported()),
+          ? Option.none()
+          : Option.some(new InvalidAddress({ address: value })),
       Username: () => Option.none(),
-      Address: () => Option.none(),
-      PaymentLink: () => Option.none(),
     });
   };
 
@@ -179,7 +164,6 @@ export const transferCheckFlow = Effect.gen(function* () {
         Effect.succeed<ResolvedRecipient>(
           new LinkRecipient({ kind: "paymentLink", address: value }),
         ),
-      Phone: () => Effect.die("Phone was rejected before recipient resolution"),
     });
 
   const activeSender = Effect.fn("Wallet.activeSender")(function* (
@@ -332,8 +316,6 @@ export const transferCheckFlow = Effect.gen(function* () {
   const checkRecipient = Effect.fn("Wallet.checkRecipient")(function* (
     to: CheckedRecipient,
   ): Effect.fn.Return<RecipientStep, StoreFailure | ChainUnreachable> {
-    if (Predicate.isTagged(to, "Phone")) return new PhoneNotSupported();
-
     if (Predicate.isTagged(to, "Address") && !chain.validAddress(to.value))
       return new InvalidAddress({ address: to.value });
 

@@ -16,7 +16,7 @@ import {
 import { Wallet } from "../src/server/Wallet.server";
 import { depositCursors, deposits } from "../src/server/tables.server";
 import { depositContract, network, usdc } from "../src/stellar/network";
-import { memoryKeyStore, signingKey } from "./device-fixtures";
+import { signingKey } from "./device-fixtures";
 import {
   claimEvent,
   ledgers,
@@ -295,10 +295,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "closes the unclaimed funds of a claim made outside Orchid whoever received it and lists no deposit for the claim",
       () =>
         Effect.gen(function* () {
-          const { wallet, sender } = yield* openSender(
-            memoryKeyStore(),
-            "linkowner",
-          );
+          const { wallet, sender } = yield* openSender("linkowner");
 
           const toOutsider = yield* fundLinkFrom(wallet, sender);
           const toWallet = yield* fundLinkFrom(wallet, sender);

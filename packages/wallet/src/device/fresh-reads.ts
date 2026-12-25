@@ -53,8 +53,6 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
     const fresh: WalletPorts = {
       wallet: {
         overview: (address) => watched(Cache.get(overviews, address)),
-        activity: (address, before, movedLedger) =>
-          watched(wallet.activity(address, before, movedLedger)),
         paymentLinks: (address) => watched(wallet.paymentLinks(address)),
         paymentLink: (link) => watched(wallet.paymentLink(link)),
         quotePayout: (link, currency) =>
@@ -64,8 +62,8 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
         enrollmentChallenge: (claim, humanCheck) =>
           watched(wallet.enrollmentChallenge(claim, humanCheck)),
         sessionChallenge: () => watched(wallet.sessionChallenge()),
-        open: (claim, approvals, humanCheck) =>
-          changing(wallet.open(claim, approvals, humanCheck)),
+        open: (claim, approval, humanCheck) =>
+          changing(wallet.open(claim, approval, humanCheck)),
         transfer: (order, approval) =>
           changing(wallet.transfer(order, approval)),
         manage: (order, approval) => changing(wallet.manage(order, approval)),
@@ -75,8 +73,8 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
           changing(wallet.resolvePaymentLink(sender, receipt)),
         requestPayout: (order, approval) =>
           changing(wallet.requestPayout(order, approval)),
-        enroll: (enrollment, approvals) =>
-          changing(wallet.enroll(enrollment, approvals)),
+        enroll: (enrollment, approval) =>
+          changing(wallet.enroll(enrollment, approval)),
         restore: (assertion) => changing(wallet.restore(assertion)),
         beginSession: (assertion) => changing(wallet.beginSession(assertion)),
       },

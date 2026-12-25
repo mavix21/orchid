@@ -8,6 +8,7 @@ import {
   Asset,
   Balance,
   type CheckedRecipient,
+  type DestinationAddress,
   ExternalMemoRequired,
   ExternalRecipient,
   Holding,
@@ -17,7 +18,6 @@ import {
   LinkRecipient,
   OpenPaymentLink,
   OpenPaymentLinks,
-  PhoneNotSupported,
   Profile,
   ReceivedActivity,
   RecipientCheck,
@@ -40,6 +40,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 export interface Exchange {
@@ -145,6 +146,9 @@ export const everydayLedger: Ledger = {
   activity: [paidTo(ana, "3")],
 };
 
+const exchangeAt = (ledger: Ledger, address: DestinationAddress) =>
+  ledger.exchanges.find((candidate) => candidate.address === address);
+
 const recipientCheckOf = (
   ledger: Ledger,
   to: CheckedRecipient,
@@ -165,11 +169,8 @@ const recipientCheckOf = (
               exchange: Option.none(),
             });
       },
-      Phone: () => new PhoneNotSupported(),
       Address: ({ value }) => {
-        const exchange = ledger.exchanges.find(
-          (candidate) => candidate.address === value,
-        );
+        const exchange = exchangeAt(ledger, value);
 
         return new RecipientCheck({
           recipient: new ExternalRecipient({ address: value }),
@@ -206,50 +207,31 @@ const assessmentOf = (
 
   if (Option.isSome(shortfall)) return shortfall.value;
 
-  return Match.value(intent.to).pipe(
-    Match.withReturnType<AssessmentStep>(),
-    Match.tagsExhaustive({
-      Username: ({ value }) => {
-        const profile = ledger.directory.find(
-          (candidate) => candidate.username === value,
-        );
+  if (Predicate.isTagged(intent.to, "PaymentLink"))
+    return new TransferAssessment({
+      recipient: new LinkRecipient({
+        kind: "paymentLink",
+        address: intent.to.value,
+      }),
+      memoRequired: false,
+      exchange: Option.none(),
+    });
 
-        return profile === undefined
-          ? new UnknownRecipient({ username: value })
-          : new TransferAssessment({
-              recipient: profile,
-              memoRequired: false,
-              exchange: Option.none(),
-            });
-      },
-      Phone: () => new PhoneNotSupported(),
-      PaymentLink: ({ value }) =>
-        new TransferAssessment({
-          recipient: new LinkRecipient({ kind: "paymentLink", address: value }),
-          memoRequired: false,
-          exchange: Option.none(),
-        }),
-      Address: ({ value }) => {
-        const exchange = ledger.exchanges.find(
-          (candidate) => candidate.address === value,
-        );
+  const check = recipientCheckOf(ledger, intent.to);
 
-        if (exchange !== undefined && intent.memo === undefined)
-          return new ExternalMemoRequired({
-            address: exchange.address,
-            exchange: exchange.name,
-            source: "https://example.com/deposits",
-          });
+  if (!Predicate.isTagged(check, "RecipientCheck")) return check;
 
-        return new TransferAssessment({
-          recipient: new ExternalRecipient({ address: value }),
-          memoRequired: exchange !== undefined,
-          exchange:
-            exchange === undefined ? Option.none() : Option.some(exchange.name),
-        });
-      },
-    }),
-  );
+  const { recipient, memoRequired, exchange } = check;
+  const payee = exchangeAt(ledger, recipient.address);
+
+  if (payee !== undefined && intent.memo === undefined)
+    return new ExternalMemoRequired({
+      address: payee.address,
+      exchange: payee.name,
+      source: "https://example.com/deposits",
+    });
+
+  return new TransferAssessment({ recipient, memoRequired, exchange });
 };
 
 export const ledgerWallet = (ledger: Ledger): AgentWallet => ({

@@ -6,7 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
-  type Approvals,
+  type Approval,
   BackupEnrollment,
   BackupFound,
   ChallengeIssued,
@@ -139,7 +139,7 @@ export const backupFlow = Effect.gen(function* () {
 
   const enroll = Effect.fn("Wallet.enroll")(function* (
     enrollment: BackupEnrollment,
-    approvals: Approvals,
+    approval: Approval,
   ): Effect.fn.Return<EnrollStep, StoreFailure | ChainUnreachable> {
     const { registration } = enrollment;
     const parsedChallenge = clientChallenge(registration.clientDataJSON);
@@ -192,7 +192,7 @@ export const backupFlow = Effect.gen(function* () {
           .pipe(Effect.tap(() => Ref.set(consumedHere, true))),
     };
 
-    const step = yield* openWith(claim, Option.some(approvals), binding);
+    const step = yield* openWith(claim, Option.some(approval), binding);
 
     const committed = Effect.fn("Wallet.enrollmentCommitted")(function* (
       opened: OpeningPending | Opened,

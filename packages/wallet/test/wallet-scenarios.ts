@@ -12,7 +12,6 @@ import {
   AddressRecipient,
   type ActivityPage,
   Approval,
-  type Approvals,
   AssetOrder,
   AssetOrderId,
   type CheckedRecipient,
@@ -60,30 +59,26 @@ import { dbLayer, useMigratedDatabase } from "./test-database";
 export { addressOf, dbLayer, passkeyOrigin };
 
 export {
-  type LedgerAccount,
   accountState,
   advanceSequence,
   amount,
-  fakeHumanCheck,
   holdingsFor,
   holdingsReader,
-  recordingQueue,
+  ledgerDown,
   resetWorld,
   world,
+  worldChain,
 } from "./ledger-world";
 
 export { euro, euroLine } from "./euro-fixtures";
 
-const storesFor = <E>(db: Layer.Layer<Database, E>) =>
-  Layer.mergeAll(
-    Directory.layer,
-    Transfers.layer,
-    AssetOrders.layer,
-    Backups.layer,
-    Deposits.layer,
-  ).pipe(Layer.provide(db), Layer.provide(recordingQueue));
-
-export const stores = storesFor(dbLayer);
+export const stores = Layer.mergeAll(
+  Directory.layer,
+  Transfers.layer,
+  AssetOrders.layer,
+  Backups.layer,
+  Deposits.layer,
+).pipe(Layer.provide(dbLayer), Layer.provide(recordingQueue));
 
 export const bindingAllowed = checkedBinding(
   Effect.succeed(Option.none<HumanCheckRefused>()),
@@ -101,8 +96,8 @@ export const claimFor = (key: TestKey, name: string) =>
 
 export const opening = (
   claim: WalletClaim,
-  approvals: Option.Option<Approvals> = Option.none(),
-) => Wallet.use((w) => w.open(claim, approvals));
+  approval: Option.Option<Approval> = Option.none(),
+) => Wallet.use((w) => w.open(claim, approval));
 
 export const overviewOf = (addr: AccountAddress) =>
   Wallet.use((w) => w.overview(addr));
@@ -234,7 +229,7 @@ export const assetOrder = (key: TestKey, action: AssetOrder["action"]) =>
 export const username = (name: string) => Schema.decodeSync(Username)(name);
 
 export const activityOf = Effect.fn(function* (
-  wallet: WalletPort,
+  wallet: Pick<Wallet["Service"], "activity">,
   address: AccountAddress,
   movedLedger?: number,
 ) {
@@ -275,15 +270,15 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
 ) => {
   const { settleHash } = network;
 
-  const walletForDb = <E>(
-    db: Layer.Layer<Database, E>,
+  const walletWith = (
     limits: Layer.Layer<RateLimits> = RateLimits.unlimited,
+    chain: Layer.Layer<Chain, ChainFailure> = network.chain,
   ) =>
     Wallet.serviceLayer.pipe(
-      Layer.provide(storesFor(db)),
+      Layer.provide(stores),
       Layer.provide(recordingQueue),
       Layer.provide(limits),
-      Layer.provide(network.chain),
+      Layer.provide(chain),
       Layer.provide(fakeHumanCheck),
       Layer.provide(network.payoutPartner),
       Layer.provide(network.settings),
@@ -294,25 +289,18 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
     Layer.provide(dbLayer),
   );
 
-  const walletTestLayer = Layer.mergeAll(walletForDb(dbLayer), stores, dbLayer);
+  const walletTestLayer = Layer.mergeAll(walletWith(), stores, dbLayer);
 
   const walletWithChain = (
     override: (a: Chain["Service"]) => Partial<Chain["Service"]>,
   ) =>
     Layer.fresh(
-      Wallet.serviceLayer.pipe(
-        Layer.provide(stores),
-        Layer.provide(recordingQueue),
-        Layer.provide(RateLimits.unlimited),
-        Layer.provide(
-          Layer.effect(
-            Chain,
-            Effect.map(Chain, (a) => Chain.of({ ...a, ...override(a) })),
-          ).pipe(Layer.provide(network.chain)),
-        ),
-        Layer.provide(fakeHumanCheck),
-        Layer.provide(network.payoutPartner),
-        Layer.provide(network.settings),
+      walletWith(
+        RateLimits.unlimited,
+        Layer.effect(
+          Chain,
+          Effect.map(Chain, (a) => Chain.of({ ...a, ...override(a) })),
+        ).pipe(Layer.provide(network.chain)),
       ),
     );
 
@@ -324,10 +312,8 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
   const approve = (request: SigningRequest, key: TestKey) =>
     Option.some(signatureOf(request, key));
 
-  const approveOpening = (
-    key: TestKey,
-    draft: OpeningDraft,
-  ): Option.Option<Approvals> => Option.some([signatureOf(draft.request, key)]);
+  const approveOpening = (key: TestKey, draft: OpeningDraft) =>
+    approve(draft.request, key);
 
   const sealLostOpening = Effect.fn(function* (
     key: TestKey,
@@ -434,7 +420,7 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
 
   return {
     randomKey: network.randomKey,
-    walletForDb,
+    walletWith,
     walletTestLayer,
     passkeyConsentLayer,
     walletWithChain,

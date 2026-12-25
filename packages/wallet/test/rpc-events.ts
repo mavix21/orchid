@@ -22,7 +22,7 @@ interface EmulatedEvent {
   readonly value: string;
 }
 
-export const ledgers = {
+const pristine = () => ({
   oldestLedger: 100,
   latestLedger: 200,
   events: new Array<EmulatedEvent>(),
@@ -30,16 +30,12 @@ export const ledgers = {
   failingRequest: 0,
   eventRequests: 0,
   down: false,
-};
+});
+
+export const ledgers = pristine();
 
 export const resetLedgers = () => {
-  ledgers.oldestLedger = 100;
-  ledgers.latestLedger = 200;
-  ledgers.events.length = 0;
-  ledgers.maxEventsPerResponse = Number.POSITIVE_INFINITY;
-  ledgers.failingRequest = 0;
-  ledgers.eventRequests = 0;
-  ledgers.down = false;
+  Object.assign(ledgers, pristine());
 };
 
 const encoded = (value: xdr.ScVal) => value.toXDR("base64");

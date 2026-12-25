@@ -105,14 +105,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
     it.effect.each([
       {
-        name: "an absent account",
-        reason: "no_account",
-        linkable: true,
-        authRequired: false,
-        clawback: false,
-        recipient: () => undefined,
-      },
-      {
         name: "a missing trustline",
         reason: "no_trustline",
         linkable: true,

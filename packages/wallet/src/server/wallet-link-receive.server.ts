@@ -14,9 +14,6 @@ import {
   type AssetStep,
   UnclaimedFundsGone,
   type UnclaimedFundsGoneStatus,
-  type ExternalLinkFailed,
-  type ExternalLinkPending,
-  type ExternalLinkSettled,
   InvalidAddress,
   LinkUnclaimable,
   NotClaimable,
@@ -39,7 +36,6 @@ import {
   type AssetAuthorized,
   type AssetConcluded,
   AssetOrders,
-  type ConcludedReceipt,
   type StoredAssetOrder,
 } from "./AssetOrders.server";
 import {
@@ -48,19 +44,12 @@ import {
   DraftPurpose,
   type LinkReceive,
 } from "./Chain.server";
+import type { ReconciledStep } from "./asset-order-records.server";
 import { StoreFailure } from "./Directory.server";
 import { recoverablePaymentLinks } from "./unclaimed-funds.server";
 import { type FundedLink, Transfers } from "./Transfers.server";
 import { externalLinkClaimFlow } from "./wallet-link-external.server";
 import { live } from "./wallet-reads.server";
-
-type ReconciledStep =
-  | AssetPending
-  | AssetSettled
-  | AssetFailed
-  | ExternalLinkPending
-  | ExternalLinkSettled
-  | ExternalLinkFailed;
 
 type Reconcile = (
   stored: AssetAuthorized,
@@ -75,19 +64,7 @@ const settledHere = (stored: StoredAssetOrder) =>
   (Predicate.isTagged(stored.receipt, "AssetSettled") ||
     Predicate.isTagged(stored.receipt, "ExternalLinkSettled"));
 
-const walletReceipt = (
-  receipt: ConcludedReceipt,
-): Effect.Effect<AssetSettled | AssetFailed, StoreFailure> =>
-  Predicate.isTagged(receipt, "AssetSettled") ||
-  Predicate.isTagged(receipt, "AssetFailed")
-    ? Effect.succeed(receipt)
-    : Effect.fail(
-        new StoreFailure({
-          cause: new Error("Wallet link receive produced an external receipt"),
-        }),
-      );
-
-const walletStep = (
+export const walletStep = (
   step: ReconciledStep,
 ): Effect.Effect<AssetPending | AssetSettled | AssetFailed, StoreFailure> =>
   Predicate.isTagged(step, "AssetPending") ||
@@ -347,7 +324,6 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
 
       if (
         Option.isSome(proposed) &&
-        Predicate.isTagged(proposed.value, "AssetProposed") &&
         (yield* live(proposed.value.request)) &&
         (yield* current(proposed.value.request))
       ) {
@@ -371,7 +347,7 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
           WalletInactive: () => Effect.succeed(new NotOpened()),
           AssetAuthorized: (entry) =>
             settled(entry).pipe(Effect.flatMap(walletStep)),
-          AssetConcluded: (concluded) => walletReceipt(concluded.receipt),
+          AssetConcluded: (concluded) => walletStep(concluded.receipt),
           AssetProposed: (next) =>
             Effect.succeed(new AssetDraft({ request: next.request })),
         });
@@ -379,16 +355,14 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
 
       const request = yield* chain.draftLinkReceive(prepared);
 
-      const stored =
-        Option.isSome(proposed) &&
-        Predicate.isTagged(proposed.value, "AssetProposed")
-          ? yield* orders.redraft(proposed.value, request, Option.none())
-          : yield* orders.propose(order, request, Option.none());
+      const stored = Option.isSome(proposed)
+        ? yield* orders.redraft(proposed.value, request, Option.none())
+        : yield* orders.propose(order, request, Option.none());
 
       return yield* Match.valueTags(stored, {
         AssetAuthorized: (entry) =>
           settled(entry).pipe(Effect.flatMap(walletStep)),
-        AssetConcluded: (concluded) => walletReceipt(concluded.receipt),
+        AssetConcluded: (concluded) => walletStep(concluded.receipt),
         AssetProposed: (next) =>
           Effect.succeed(new AssetDraft({ request: next.request })),
       });

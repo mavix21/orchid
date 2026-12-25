@@ -28,8 +28,6 @@ export const matchesEnvelopeContext = (
   envelope: LocalPhraseEnvelope,
   expected: LocalEnvelopeContext,
 ): boolean =>
-  expected.network.length > 0 &&
-  envelope.version === localEnvelopeVersion &&
   envelope.network === expected.network &&
   envelope.address === expected.address &&
   envelope.credentialId === expected.credentialId &&

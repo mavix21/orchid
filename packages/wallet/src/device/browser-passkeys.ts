@@ -72,9 +72,6 @@ const prfResults = (credential: PublicKeyCredential) => {
   };
 };
 
-const prfOutput = (credential: PublicKeyCredential) =>
-  prfResults(credential).first;
-
 const prfEvaluation = (inputs: PrfInputs) => ({
   prf: {
     eval: Option.match(inputs.second, {
@@ -83,9 +80,6 @@ const prfEvaluation = (inputs: PrfInputs) => ({
     }),
   },
 });
-
-const prfRequest = (salt: Uint8Array<ArrayBuffer>) =>
-  prfEvaluation({ first: salt, second: Option.none() });
 
 const webAuthnAvailable = () =>
   "PublicKeyCredential" in globalThis && "credentials" in navigator;
@@ -161,13 +155,13 @@ const authenticate = Effect.fn("Device.authenticatePasskey")(function* (
         challenge: base64UrlBytes(challenge),
         rpId: location.hostname,
         userVerification: "required",
-        extensions: prfRequest(salt),
+        extensions: prfEvaluation({ first: salt, second: Option.none() }),
       },
     }),
   );
 
   const response = asserted.response;
-  const prf = prfOutput(asserted);
+  const prf = prfResults(asserted).first;
 
   if (
     !(response instanceof AuthenticatorAssertionResponse) ||

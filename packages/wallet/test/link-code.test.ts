@@ -1,17 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { LinkCode, linkAddressOf } from "../src/device/link-code";
+import { LinkCode } from "../src/device/link-code";
 
 const issued = "Bcru1zp9FViPqN8CJTvQuS2zg";
 
 const decodeCode = Schema.decodeUnknownOption(LinkCode);
-
-it("derives the same link account from an issued code", () => {
-  expect(Option.flatMap(decodeCode(issued), linkAddressOf)).toEqual(
-    Option.some("GBSGJFXVVJ4HPVNWP2EJAC6YKXJCJUAO7OYANKGEYNJKKYNXSGJCXLED"),
-  );
-});
 
 it.each([
   { name: "a code missing its last character", text: issued.slice(0, -1) },

@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
-  AccountAddress,
   AssetOrder,
   AssetOrderId,
   AwaitingAcceptanceActivity,
@@ -24,10 +23,10 @@ import {
   type Settled,
   TakenBackActivity,
   TransferId,
-  Username,
 } from "../contract";
 import { assetFromColumns } from "../record-network";
 import { StoreFailure } from "./Directory.server";
+import { profileOf } from "./username-standing.server";
 import type { deposits } from "./tables.server";
 import type { StoredOrder } from "./asset-order-records.server";
 import {
@@ -153,10 +152,7 @@ export const receivedEntry = (
       const fields = {
         id: order.id,
         createdAt: DateTime.makeUnsafe(row.createdAt),
-        from: new Profile({
-          address: Schema.decodeSync(AccountAddress)(row.sender),
-          username: Schema.decodeSync(Username)(username),
-        }),
+        from: profileOf({ address: row.sender, username }),
         asset: order.asset,
         amount: order.amount,
       };
@@ -186,10 +182,7 @@ export const linkClaimEntry = (claim: LinkClaimRow) =>
       return new ClaimedLinkActivity({
         id: Schema.decodeSync(AssetOrderId)(claim.id),
         createdAt: DateTime.makeUnsafe(claim.concludedAt),
-        from: new Profile({
-          address: Schema.decodeSync(AccountAddress)(claim.sender),
-          username: Schema.decodeSync(Username)(claim.username),
-        }),
+        from: profileOf({ address: claim.sender, username: claim.username }),
         asset: link.asset,
         amount: link.amount,
       });

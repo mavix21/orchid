@@ -15,7 +15,7 @@ import { sweepTimeBudget } from "../policy";
 import { rpcReadConcurrency } from "./settings.server";
 import { type Authorized, Transfers } from "./Transfers.server";
 
-export const sweepFlow = (actions: {
+export interface RecordActions {
   readonly reconcileTransfer: (
     entry: Authorized,
   ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
@@ -25,13 +25,18 @@ export const sweepFlow = (actions: {
   readonly reconcileAsset: (
     entry: AssetAuthorized,
   ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-  readonly closeGoneUnclaimedFunds: (
-    id: UnclaimedFundsId,
-  ) => Effect.Effect<void, StoreFailure | ChainUnreachable>;
   readonly cleanUpReceivedLink: (
     concluded: AssetConcluded,
   ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
-}) =>
+}
+
+export const sweepFlow = (
+  actions: RecordActions & {
+    readonly closeGoneUnclaimedFunds: (
+      id: UnclaimedFundsId,
+    ) => Effect.Effect<void, StoreFailure | ChainUnreachable>;
+  },
+) =>
   Effect.gen(function* () {
     const chain = yield* Chain;
     const directory = yield* Directory;
@@ -56,18 +61,10 @@ export const sweepFlow = (actions: {
 
         const records = yield* Effect.forEach(
           [
-            ...assetOrders.map((entry) =>
-              actions.reconcileAsset(entry).pipe(Effect.asVoid),
-            ),
-            ...inFlight.map((entry) =>
-              actions.reconcileTransfer(entry).pipe(Effect.asVoid),
-            ),
-            ...openings.map((opening) =>
-              actions.reconcileOpening(opening).pipe(Effect.asVoid),
-            ),
-            ...receivedLinks.map((entry) =>
-              actions.cleanUpReceivedLink(entry).pipe(Effect.asVoid),
-            ),
+            ...assetOrders.map((entry) => actions.reconcileAsset(entry)),
+            ...inFlight.map((entry) => actions.reconcileTransfer(entry)),
+            ...openings.map((opening) => actions.reconcileOpening(opening)),
+            ...receivedLinks.map((entry) => actions.cleanUpReceivedLink(entry)),
           ],
           (program) => program.pipe(Effect.exit),
           { concurrency: rpcReadConcurrency },

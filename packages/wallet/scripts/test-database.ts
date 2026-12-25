@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/effect-postgres/migrator";
 import * as Effect from "effect/Effect";
 
-const databaseUrl = (name: string) =>
+export const databaseUrl = (name: string) =>
   `postgres://orchid:orchid-local@127.0.0.1:55433/${name}`;
 
 const checkout = createHash("sha256")

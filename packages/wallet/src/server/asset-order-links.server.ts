@@ -1,5 +1,6 @@
 import { Database } from "@workspace/db";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -19,9 +20,9 @@ import {
   type StoredOrder,
   StoredExternalOrder,
 } from "./asset-order-records.server";
+import type { Transaction } from "./transaction.server";
 import { SlotOccupied, walletLock } from "./slot.server";
 import { assetOrders, transfers, usernames, wallets } from "./tables.server";
-import type { Transaction } from "./transaction.server";
 
 type Decode = (
   row: typeof assetOrders.$inferSelect,
@@ -58,6 +59,55 @@ export const linkCleaned = Effect.fn("AssetOrders.linkCleaned")(function* (
     );
 });
 
+export const commitAuthorization = (
+  tx: Transaction,
+  proposed: AssetProposed,
+  sealed: Sealed,
+  decode: Decode,
+) =>
+  Effect.gen(function* () {
+    const { id } = proposed.order;
+
+    const commitAt = yield* Clock.currentTimeMillis;
+
+    const written = yield* tx
+      .update(assetOrders)
+      .set({
+        status: "authorized",
+        envelope: sealed.envelope,
+        hash: sealed.hash,
+      })
+      .where(
+        and(
+          inNetwork,
+          eq(assetOrders.id, id),
+          eq(assetOrders.status, "proposed"),
+          eq(assetOrders.envelope, proposed.request.envelope),
+          gt(
+            assetOrders.expiresAt,
+            DateTime.toDateUtc(
+              DateTime.makeUnsafe(commitAt + approvalMargin * 1000),
+            ),
+          ),
+        ),
+      )
+      .returning();
+
+    if (written[0]) return yield* decode(written[0]);
+
+    const fresh = yield* tx
+      .select()
+      .from(assetOrders)
+      .where(and(inNetwork, eq(assetOrders.id, id)));
+
+    if (!fresh[0])
+      return yield* new StoreFailure({
+        cause: new Error("Asset order disappeared"),
+      });
+
+    return yield* decode(fresh[0]);
+  });
+
 export const authorizeExternalOrder = (
   proposed: AssetProposed,
   sealed: Sealed,
@@ -90,44 +140,7 @@ export const authorizeExternalOrder = (
 
         if (held.some((row) => row.id !== id)) return new SlotOccupied();
 
-        const commitAt = yield* Clock.currentTimeMillis;
-
-        const written = yield* tx
-          .update(assetOrders)
-          .set({
-            status: "authorized",
-            envelope: sealed.envelope,
-            hash: sealed.hash,
-          })
-          .where(
-            and(
-              inNetwork,
-              eq(assetOrders.id, id),
-              eq(assetOrders.status, "proposed"),
-              eq(assetOrders.envelope, proposed.request.envelope),
-              gt(
-                assetOrders.expiresAt,
-                DateTime.toDateUtc(
-                  DateTime.makeUnsafe(commitAt + approvalMargin * 1000),
-                ),
-              ),
-            ),
-          )
-          .returning();
-
-        if (written[0]) return yield* decode(written[0]);
-
-        const fresh = yield* tx
-          .select()
-          .from(assetOrders)
-          .where(and(inNetwork, eq(assetOrders.id, id)));
-
-        if (!fresh[0])
-          return yield* new StoreFailure({
-            cause: new Error("Asset order disappeared"),
-          });
-
-        return yield* decode(fresh[0]);
+        return yield* commitAuthorization(tx, proposed, sealed, decode);
       }),
     );
   });
@@ -146,15 +159,16 @@ export const openedWallet = (order: StoredOrder) =>
     : false;
 
 export const closeUnclaimedFunds = (
-  tx: Transaction,
+  db: Pick<EffectPgDatabase, "update">,
   unclaimedFunds: UnclaimedFundsId,
   now: DateTime.Utc,
 ) =>
-  tx
+  db
     .update(transfers)
     .set({ balanceClosedAt: DateTime.toDateUtc(now) })
     .where(
       and(
+        eq(transfers.network, network),
         eq(transfers.balanceId, unclaimedFunds),
         isNull(transfers.balanceClosedAt),
       ),

@@ -1,3 +1,5 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -6,18 +8,27 @@ import {
   type DestinationAddress,
   LinkRecipient,
   PaymentLinkReceipt,
-  type PaymentMemo,
   type PaymentRequestId,
   Profile,
   type TransferDraft,
   TransferOrder,
   sameAsset,
+  sameMemo,
   type TransferIntent,
 } from "../contract";
 import { type PublicDeviceWallet, receiptJson } from "./key-store";
-import { type PaymentLinkFacts, network, readDraft } from "../device-network";
+import {
+  type ClaimableFacts,
+  type PaymentLinkFacts,
+  network,
+  readDraft,
+} from "../device-network";
 
 export const clockAllowance = 60;
+
+export const nowSeconds = Effect.map(DateTime.now, (now) =>
+  Math.floor(DateTime.toEpochMillis(now) / 1000),
+);
 
 export const orderRevision = (wallet: PublicDeviceWallet) =>
   wallet.transferRevision ?? 0;
@@ -37,11 +48,6 @@ export const orderJson = Schema.encodeSync(
   Schema.fromJsonString(TransferOrder),
 );
 
-export const sameMemo = (
-  drafted: PaymentMemo | undefined,
-  ordered: PaymentMemo | undefined,
-) => drafted?.type === ordered?.type && drafted?.value === ordered?.value;
-
 const destination = (order: TransferOrder, draft: TransferDraft) =>
   Match.valueTags(order.to, {
     Address: ({ value }) => Option.some(value),
@@ -54,7 +60,6 @@ const destination = (order: TransferOrder, draft: TransferDraft) =>
       draft.recipient.address === value
         ? Option.some<DestinationAddress>(value)
         : Option.none<DestinationAddress>(),
-    Phone: () => Option.none<DestinationAddress>(),
   });
 
 export const approvalOutstanding = (wallet: PublicDeviceWallet, now: number) =>
@@ -131,27 +136,23 @@ export const orderedFacts = (
     sameAsset(drafted.asset, order.asset) &&
     drafted.amount === order.amount;
 
-  const matches = Predicate.isTagged(drafted, "PaymentLinkFacts")
-    ? moves &&
-      Predicate.isTagged(order.to, "PaymentLink") &&
-      order.memo === undefined &&
-      draft.recipient instanceof LinkRecipient &&
-      draft.recipient.address === drafted.to &&
-      wallet.reserveSponsor !== undefined &&
-      drafted.reserveSponsor === wallet.reserveSponsor &&
-      (draft.unclaimedFunds === undefined ||
-        draft.unclaimedFunds === drafted.unclaimedFunds)
-    : Predicate.isTagged(order.to, "PaymentLink")
-      ? false
-      : Predicate.isTagged(drafted, "PaymentFacts")
-        ? moves && sameMemo(drafted.memo, order.memo)
-        : moves &&
-          order.memo === undefined &&
-          draft.recipient instanceof Profile &&
-          wallet.reserveSponsor !== undefined &&
-          drafted.reserveSponsor === wallet.reserveSponsor &&
-          (draft.unclaimedFunds === undefined ||
-            draft.unclaimedFunds === drafted.unclaimedFunds);
+  const fundsHeld = (held: ClaimableFacts | PaymentLinkFacts) =>
+    order.memo === undefined &&
+    wallet.reserveSponsor !== undefined &&
+    held.reserveSponsor === wallet.reserveSponsor &&
+    (draft.unclaimedFunds === undefined ||
+      draft.unclaimedFunds === held.unclaimedFunds);
+
+  const toLink = Predicate.isTagged(order.to, "PaymentLink");
+
+  const matches =
+    moves &&
+    Match.valueTags(drafted, {
+      PaymentLinkFacts: (held) => toLink && fundsHeld(held),
+      PaymentFacts: ({ memo }) => !toLink && sameMemo(memo, order.memo),
+      ClaimableFacts: (held) =>
+        !toLink && draft.recipient instanceof Profile && fundsHeld(held),
+    });
 
   return matches ? Option.some(drafted) : Option.none();
 };

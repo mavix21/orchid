@@ -1,14 +1,5 @@
 import { Database } from "@workspace/db";
-import {
-  and,
-  count,
-  desc,
-  eq,
-  getTableColumns,
-  inArray,
-  isNotNull,
-  isNull,
-} from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -56,7 +47,7 @@ import { network } from "../record-network";
 import { Directory } from "./Directory.server";
 import { Principal } from "./Principal.server";
 import { walletLock } from "./slot.server";
-import { StoreFailure } from "./store-failure.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import { paymentRequests, usernames } from "./tables.server";
 
 type PaymentRequestRow = typeof paymentRequests.$inferSelect;
@@ -88,9 +79,6 @@ const stepOf = (row: PaymentRequestRow) => {
       return new PaymentRequestCancelled(request);
   }
 };
-
-const stored = <A, E>(query: Effect.Effect<A, E>) =>
-  query.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
 
 const sameRequest = (
   row: PaymentRequestRow,
@@ -405,7 +393,7 @@ export class PaymentRequests extends Context.Service<
 
         const rows = yield* stored(
           db
-            .select(getTableColumns(paymentRequests))
+            .select()
             .from(paymentRequests)
             .where(
               and(

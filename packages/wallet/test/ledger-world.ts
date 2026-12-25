@@ -1,3 +1,5 @@
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -11,7 +13,8 @@ import {
   baseAsset,
   sameAsset,
 } from "../src/contract";
-import type { Sealed, Settlement } from "../src/server/Chain.server";
+import type { Chain, Sealed, Settlement } from "../src/server/Chain.server";
+import { ChainUnreachable } from "../src/server/chain-errors.server";
 import type { Holdings } from "../src/server/holdings.server";
 import { HumanCheck } from "../src/server/HumanCheck.server";
 import type { UnclaimedFundsEntry } from "../src/server/unclaimed-funds.server";
@@ -20,6 +23,7 @@ import {
   QueueUnavailable,
   WorkQueue,
 } from "../src/server/work-queue.server";
+import { euroLine } from "./euro-fixtures";
 
 export const passkeyOrigin = "http://localhost:3000";
 
@@ -140,7 +144,6 @@ export const holdingsReader =
           Effect.map(
             Option.map((state) =>
               holdingsFor(address, {
-                nativeTotal: amount(state.nativeBalance.toString()),
                 reserveSponsor: state.accountSponsored
                   ? Option.some(reserveSponsor)
                   : Option.none(),
@@ -148,20 +151,44 @@ export const holdingsReader =
                 trustlineSlotsUsed: 1,
                 lines: assets.flatMap((asset) =>
                   sameAsset(asset, baseAsset) && Option.isSome(state.balance)
-                    ? [
-                        {
-                          asset,
-                          balance: state.balance.value,
-                          spendable: state.balance.value,
-                          capacity: amount("9223372036854775807"),
-                          authorized: true,
-                          clawbackEnabled: false,
-                          sponsored: true,
-                        },
-                      ]
+                    ? [{ ...euroLine(state.balance.value.toString()), asset }]
                     : [],
                 ),
               }),
             ),
           ),
         );
+
+export const ledgerDown = () =>
+  Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
+
+export const worldChain: Pick<
+  Chain["Service"],
+  "issuer" | "unclaimedFunds" | "cleanUpLink" | "pastOpeningWindow"
+> = {
+  issuer: (asset) =>
+    Effect.succeed(
+      Option.some(world.issuers.get(asset.id) ?? { authRequired: false }),
+    ),
+  unclaimedFunds: (ids) =>
+    Effect.suspend(() =>
+      world.claimablesDown
+        ? ledgerDown()
+        : Effect.succeed(
+            ids.flatMap((id) => {
+              const entry = world.claimables.get(id);
+
+              return entry ? [entry] : [];
+            }),
+          ),
+    ),
+  cleanUpLink: (link) =>
+    Effect.sync(
+      () => !world.unmergeable.has(link) && !world.accounts.delete(link),
+    ),
+  pastOpeningWindow: (sealed) =>
+    Effect.map(
+      Clock.currentTimeMillis,
+      (now) => DateTime.toEpochMillis(sealed.expiresAt) < now,
+    ),
+};

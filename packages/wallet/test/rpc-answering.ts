@@ -1,15 +1,13 @@
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { Chain } from "../src/server/Chain.server";
-import { WalletSettings } from "../src/server/settings.server";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
+import { settingsFor } from "./stellar-settings";
 import { dbLayer } from "./test-database";
 
 export { bodyText, httpClientAnswering, jsonResponse };
@@ -72,6 +70,7 @@ export const accountEntryXdr = (
   key: Keypair,
   seqNum: bigint,
   numSubEntries = 0,
+  overrides: Partial<ConstructorParameters<typeof xdr.AccountEntry>[0]> = {},
 ) =>
   xdr.LedgerEntryData.account(
     new xdr.AccountEntry({
@@ -85,44 +84,16 @@ export const accountEntryXdr = (
       thresholds: new Uint8Array([1, 0, 0, 0]),
       signers: [],
       ext: xdr.AccountEntryExt.v0(),
+      ...overrides,
     }),
   ).toXDR("base64");
 
-export const chainWithHttp = (
-  http: Layer.Layer<HttpClient.HttpClient>,
-  options: {
-    readonly rpcUrl?: string;
-    readonly rpcTimeout?: Duration.Input;
-    readonly sponsor?: Keypair;
-    readonly feePayer?: Keypair;
-  } = {},
-) => {
-  const sponsor = options.sponsor ?? Keypair.random();
-  const feePayer = options.feePayer ?? Keypair.random();
-  const passkeyOrigins: ReadonlyArray<string> = [];
-
-  const base = {
-    rpcUrl: options.rpcUrl ?? testRpcUrl,
-    reserveSponsorSecret: Redacted.make(sponsor.secret()),
-    feePayerSecret: Redacted.make(feePayer.secret()),
-    passkeyOrigins,
-    humanCheckSecret: Redacted.make("human-check-secret"),
-    sessionSecret: Redacted.make("session-secret"),
-  };
-
-  const cfg = Layer.succeed(
-    WalletSettings,
-    options.rpcTimeout !== undefined
-      ? { ...base, rpcTimeout: options.rpcTimeout }
-      : base,
-  );
-
-  return Chain.layer.pipe(
-    Layer.provide(cfg),
+export const chainWithHttp = (http: Layer.Layer<HttpClient.HttpClient>) =>
+  Chain.layer.pipe(
+    Layer.provide(settingsFor(testRpcUrl)),
     Layer.provide(http),
     Layer.provide(dbLayer),
   );
-};
 
 export const testnetReply = (method: string) =>
   Match.value(method).pipe(

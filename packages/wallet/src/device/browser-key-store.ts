@@ -13,21 +13,12 @@ import {
   SealedDeviceWallet,
   type SealedKeyStore,
 } from "./key-store";
-import {
-  SealedLinkCode,
-  localEnvelopeVersion,
-  matchesEnvelopeContext,
-} from "./sealed-records";
+import { SealedLinkCode, matchesEnvelopeContext } from "./sealed-records";
 
 const entries = "entries";
 const walletEntry = "wallet";
 const linksEntry = "payment-links";
 
-const StoredVersion = Schema.Struct({
-  version: Schema.Literal(localEnvelopeVersion),
-});
-
-const isCurrentVersion = Schema.is(StoredVersion);
 const decodeStoredWallet = Schema.decodeUnknownOption(SealedDeviceWallet);
 
 const decodeStoredEntries = Schema.decodeUnknownOption(
@@ -48,8 +39,7 @@ function openDatabase(): Promise<IDBDatabase> {
   const request = indexedDB.open(deviceDatabaseName, 1);
 
   request.addEventListener("upgradeneeded", () => {
-    if (!request.result.objectStoreNames.contains(entries))
-      request.result.createObjectStore(entries);
+    request.result.createObjectStore(entries);
   });
 
   return settle(request);
@@ -63,7 +53,7 @@ async function readSealedWallet(): Promise<Option.Option<SealedDeviceWallet>> {
       database.transaction(entries).objectStore(entries).get(walletEntry),
     );
 
-    if (!isCurrentVersion(raw)) return Option.none();
+    if (raw === undefined) return Option.none();
 
     const decoded = decodeStoredWallet(raw);
 
@@ -77,36 +67,6 @@ async function readSealedWallet(): Promise<Option.Option<SealedDeviceWallet>> {
 
 async function readPublicWallet(): Promise<Option.Option<PublicDeviceWallet>> {
   return Option.map(await readSealedWallet(), (stored) => stored.public);
-}
-
-async function writeSealedWallet(wallet: SealedDeviceWallet): Promise<void> {
-  if (
-    !matchesEnvelopeContext(wallet.envelope, {
-      network,
-      address: wallet.public.address,
-      credentialId: wallet.credential.id,
-    })
-  )
-    throw new Error("Sealed wallet envelope does not match wallet context");
-
-  const encoded = Schema.encodeSync(SealedDeviceWallet)(wallet);
-  const database = await openDatabase();
-
-  try {
-    const transaction = database.transaction(entries, "readwrite");
-    const objectStore = transaction.objectStore(entries);
-
-    objectStore.clear();
-    objectStore.put(encoded, walletEntry);
-
-    await new Promise<void>((resolve, reject) => {
-      transaction.addEventListener("complete", () => resolve());
-      transaction.addEventListener("error", () => reject(transaction.error));
-      transaction.addEventListener("abort", () => reject(transaction.error));
-    });
-  } finally {
-    database.close();
-  }
 }
 
 function resealed(
@@ -130,7 +90,6 @@ function resealed(
       version: candidate.version,
       public: new PublicDeviceWallet({
         ...existing.public,
-        backup: "stored",
         savingsAccount: candidate.public.savingsAccount,
       }),
       credential: candidate.credential,
@@ -166,7 +125,7 @@ async function installSealedWallet(
       request.addEventListener("error", () => reject(request.error));
       request.addEventListener("success", () => {
         try {
-          if (isCurrentVersion(request.result)) {
+          if (request.result !== undefined) {
             const existing = decodeStoredWallet(request.result);
 
             if (Option.isNone(existing)) throw new CorruptDeviceWallet();
@@ -255,7 +214,7 @@ async function updateDeviceRecords(
         );
         linksRequest.addEventListener("success", () => {
           try {
-            if (!isCurrentVersion(walletRequest.result)) return;
+            if (walletRequest.result === undefined) return;
 
             const stored = decodeStoredWallet(walletRequest.result);
 
@@ -349,11 +308,6 @@ export const browserKeyStore: SealedKeyStore = {
     Effect.tryPromise({
       try: readSealedWallet,
       catch: failure,
-    }),
-  writeSealed: (wallet) =>
-    Effect.tryPromise({
-      try: () => writeSealedWallet(wallet),
-      catch: (cause) => new KeyStoreUnavailable({ cause }),
     }),
   installSealed: (wallet, replacing) =>
     Effect.tryPromise({
