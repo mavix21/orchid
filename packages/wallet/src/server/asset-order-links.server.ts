@@ -1,5 +1,5 @@
 import { Database } from "@workspace/db";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -37,7 +37,13 @@ export const ordersOnUnclaimedFunds = Effect.fn("AssetOrders.onUnclaimedFunds")(
     const rows = yield* db
       .select()
       .from(assetOrders)
-      .where(and(inNetwork, eq(assetOrders.balanceId, unclaimedFunds)))
+      .where(
+        and(
+          inNetwork,
+          eq(assetOrders.balanceId, unclaimedFunds),
+          inArray(assetOrders.status, ["authorized", "settled"]),
+        ),
+      )
       .orderBy(desc(assetOrders.createdAt))
       .limit(sweepBatchSize * 4);
 
@@ -170,6 +176,7 @@ export const closeUnclaimedFunds = (
       and(
         eq(transfers.network, network),
         eq(transfers.balanceId, unclaimedFunds),
+        inArray(transfers.status, ["authorized", "settled"]),
         isNull(transfers.balanceClosedAt),
       ),
     )

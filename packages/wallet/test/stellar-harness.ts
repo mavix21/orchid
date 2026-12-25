@@ -307,6 +307,7 @@ export const {
   authorizeTransfer,
   signedTransfer,
   settleOnSubmit,
+  settleSubmitted,
   useDisposableDatabase,
 } = scenarios;
 
@@ -316,6 +317,8 @@ export const { payUsername, receiveInto, claimExternally } =
   activityFlows(scenarios);
 
 const links = linkFlows(scenarios);
+
+export const { settleFunding } = links;
 
 export const openSender = Effect.fn(function* (name = "maria") {
   const sender = new DeviceWallet({

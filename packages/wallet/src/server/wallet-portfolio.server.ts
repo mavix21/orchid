@@ -27,7 +27,9 @@ export const portfolioFlow = Effect.gen(function* () {
     permits: Semaphore.Semaphore,
   ) =>
     Effect.gen(function* () {
-      const tracked = yield* assets.tracked(address);
+      const tracked = (yield* assets.tracked(address)).filter(
+        (asset) => !sameAsset(asset, baseAsset),
+      );
 
       const state = yield* permits.withPermit(
         chain.holdings(address, [baseAsset, ...tracked]),

@@ -9,7 +9,8 @@ import {
   type WalletPort,
 } from "../contract";
 import type { KeyStore } from "./key-store";
-import { type Reviews, sendTransfer } from "./sending";
+import { sendTransfer } from "./sending";
+import type { Reviews } from "./transfer-reviews";
 import type { TransferRoute } from "./transfer-route";
 
 const isRefusal = Schema.is(PayPaymentRequestRefusal);

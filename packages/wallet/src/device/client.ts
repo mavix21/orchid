@@ -21,6 +21,7 @@ import type { ClaimIssue } from "./claim-turns";
 import type { RestoreProgress } from "./restore";
 import { deviceSession } from "./session";
 import { networkOnly, settle } from "./settle";
+import { freshReviews } from "./transfer-reviews";
 import { directRoute } from "./transfer-route";
 import type { WalletEffects } from "./client-interfaces";
 
@@ -48,7 +49,8 @@ export function makeWalletEffects(
     lock: Semaphore.makeUnsafe(1),
   };
 
-  const issuedReview = Ref.makeUnsafe(Option.none<string>());
+  const reviews = freshReviews(device);
+
   const heldLink = Ref.makeUnsafe(Option.none<HeldLink>());
   const issuedOpening = Ref.makeUnsafe(Option.none<string>());
 
@@ -60,21 +62,13 @@ export function makeWalletEffects(
 
   const sending = loadFromServer(() => import("./sending")).pipe(
     Effect.map(({ sendTransfer }) =>
-      sendTransfer(port, directRoute(port), store, {
-        issued: issuedReview,
-        device,
-      }),
+      sendTransfer(port, directRoute(port), store, reviews),
     ),
   );
 
   const links = loadFromServer(() => import("./payment-links")).pipe(
     Effect.map(({ devicePaymentLinks }) =>
-      devicePaymentLinks(
-        port,
-        store,
-        { issued: issuedReview, device },
-        heldLink,
-      ),
+      devicePaymentLinks(port, store, reviews, heldLink),
     ),
   );
 
@@ -83,52 +77,6 @@ export function makeWalletEffects(
       deviceReclaim(port, store, { state: reclaimIssue, device }),
     ),
   );
-
-  const receiving = loadFromServer(() => import("./link-receive")).pipe(
-    Effect.map(({ deviceLinkReceive }) =>
-      deviceLinkReceive(port, store, { state: receiveIssue, device }),
-    ),
-  );
-
-  const externalClaim = loadFromServer(
-    () => import("./external-link-claim"),
-  ).pipe(
-    Effect.map(({ deviceExternalLinkClaim }) =>
-      deviceExternalLinkClaim(port, externalIssue),
-    ),
-  );
-
-  const payoutIssue = freshClaimIssue();
-
-  const issuedPayout = Ref.makeUnsafe(Option.none<string>());
-
-  const payouts = loadFromServer(() => import("./payouts")).pipe(
-    Effect.map(({ devicePayouts }) =>
-      devicePayouts(port, { claim: payoutIssue, issued: issuedPayout }),
-    ),
-  );
-
-  const opening = loadFromServer(() => import("./opening")).pipe(
-    Effect.map(({ deviceOpening }) =>
-      deviceOpening(port, store, { issued: issuedOpening, device }),
-    ),
-  );
-
-  const restore = Effect.fn("Device.restore")(function* () {
-    if (device === undefined) return new UnsupportedDevice();
-
-    const { deviceRestore } = yield* loadFromServer(() => import("./restore"));
-
-    return yield* deviceRestore(
-      port,
-      passkeys,
-      device,
-      restoreProgress,
-    ).restore();
-  });
-
-  const serializedRestore = () =>
-    restoreProgress.lock.withPermits(1)(restore());
 
   const reconcile = Effect.fn("Device.reconcile")(function* (
     address: AccountAddress,
@@ -177,6 +125,57 @@ export function makeWalletEffects(
 
     return yield* reconcile(address, yield* port.overview(address));
   });
+
+  const receiving = loadFromServer(() => import("./link-receive")).pipe(
+    Effect.map(({ deviceLinkReceive }) =>
+      deviceLinkReceive(
+        port,
+        store,
+        { state: receiveIssue, device },
+        overview(),
+      ),
+    ),
+  );
+
+  const externalClaim = loadFromServer(
+    () => import("./external-link-claim"),
+  ).pipe(
+    Effect.map(({ deviceExternalLinkClaim }) =>
+      deviceExternalLinkClaim(port, externalIssue),
+    ),
+  );
+
+  const payoutIssue = freshClaimIssue();
+
+  const issuedPayout = Ref.makeUnsafe(Option.none<string>());
+
+  const payouts = loadFromServer(() => import("./payouts")).pipe(
+    Effect.map(({ devicePayouts }) =>
+      devicePayouts(port, { claim: payoutIssue, issued: issuedPayout }),
+    ),
+  );
+
+  const opening = loadFromServer(() => import("./opening")).pipe(
+    Effect.map(({ deviceOpening }) =>
+      deviceOpening(port, store, { issued: issuedOpening, device }),
+    ),
+  );
+
+  const restore = Effect.fn("Device.restore")(function* () {
+    if (device === undefined) return new UnsupportedDevice();
+
+    const { deviceRestore } = yield* loadFromServer(() => import("./restore"));
+
+    return yield* deviceRestore(
+      port,
+      passkeys,
+      device,
+      restoreProgress,
+    ).restore();
+  });
+
+  const serializedRestore = () =>
+    restoreProgress.lock.withPermits(1)(restore());
 
   const adoptOverview = Effect.fn("Device.adoptOverview")(function* (
     address: AccountAddress,

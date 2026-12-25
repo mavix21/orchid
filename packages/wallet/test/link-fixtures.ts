@@ -24,8 +24,30 @@ export const linkFlows = <Key extends TestKey, ChainFailure>({
   randomKey,
   approve,
   settleOnSubmit,
-}: ReturnType<typeof walletScenarios<Key, ChainFailure>>) => ({
-  fundLinkFrom: (wallet: WalletPort, sender: TestKey) =>
+}: ReturnType<typeof walletScenarios<Key, ChainFailure>>) => {
+  const settleFunding = Effect.fn("settleFunding")(function* (
+    wallet: WalletPort,
+    sender: TestKey,
+    funding: TransferOrder,
+  ) {
+    const address = addressOf(sender);
+    const draft = yield* wallet.transfer(funding, Option.none());
+
+    assertTagged(draft, "TransferDraft");
+    yield* settleOnSubmit(wallet, address)(
+      funding,
+      approve(draft.request, sender),
+    );
+
+    const funded = yield* wallet.transfer(funding, Option.none());
+
+    assertTagged(funded, "Settled");
+    advanceSequence(address);
+
+    return Option.getOrThrow(Option.fromNullishOr(funded.unclaimedFunds));
+  });
+
+  const fundLinkFrom = (wallet: WalletPort, sender: TestKey) =>
     Effect.gen(function* () {
       const address = addressOf(sender);
 
@@ -46,24 +68,10 @@ export const linkFlows = <Key extends TestKey, ChainFailure>({
         amount: linkAmount,
       });
 
-      const fundingDraft = yield* wallet.transfer(funding, Option.none());
-
-      assertTagged(fundingDraft, "TransferDraft");
-      yield* settleOnSubmit(wallet, address)(
-        funding,
-        approve(fundingDraft.request, sender),
-      );
-
-      const funded = yield* wallet.transfer(funding, Option.none());
-
-      assertTagged(funded, "Settled");
-
-      const unclaimedFunds = Option.getOrThrow(
-        Option.fromNullishOr(funded.unclaimedFunds),
-      );
-
-      advanceSequence(address);
+      const unclaimedFunds = yield* settleFunding(wallet, sender, funding);
 
       return { link, unclaimedFunds, transferId: funding.id };
-    }),
-});
+    });
+
+  return { fundLinkFrom, settleFunding };
+};

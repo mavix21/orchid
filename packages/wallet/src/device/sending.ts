@@ -24,7 +24,6 @@ import {
   type KeyStore,
   type KeyStoreUnavailable,
   type PublicDeviceWallet,
-  type SealedDevice,
   type SealedDeviceWallet,
 } from "./key-store";
 import { SealedLinkCode } from "./link-seal";
@@ -55,6 +54,7 @@ import {
 } from "./reviewed-approval";
 import { claimOrderSlot, forgetOrder } from "./order-slots";
 import { recordsStore } from "./saved-links";
+import type { Reviews } from "./transfer-reviews";
 import type { TransferRoute } from "./transfer-route";
 import {
   type FundingReservation,
@@ -86,11 +86,6 @@ export interface LinkSaving<W> {
   ) => Effect.Effect<SealedLinkCode | W>;
 }
 
-export interface Reviews {
-  readonly issued: Ref.Ref<Option.Option<string>>;
-  readonly device: SealedDevice | undefined;
-}
-
 export function sendTransfer<R>(
   port: WalletPort,
   route: TransferRoute<R>,
@@ -98,6 +93,26 @@ export function sendTransfer<R>(
   reviews: Reviews,
 ) {
   const records = recordsStore(store, reviews.device?.store);
+  const { receiptsAwaitingCleanup } = reviews;
+
+  const readyWallet = Effect.fn("Device.readyWallet")(function* () {
+    const stored = yield* store.readPublic();
+
+    if (Option.isNone(stored)) return stored;
+
+    const { address, transfer } = stored.value;
+
+    if (transfer === undefined) return stored;
+
+    const receipt = receiptsAwaitingCleanup.get(transfer.id);
+
+    if (receipt === undefined) return stored;
+
+    yield* forgetOrder(records, address, transfer, receipt);
+    receiptsAwaitingCleanup.delete(transfer.id);
+
+    return yield* store.readPublic();
+  });
 
   const advance = <D>(
     wallet: PublicDeviceWallet,
@@ -121,6 +136,9 @@ export function sendTransfer<R>(
 
       const concluded = (receipt: Settled | Failed) =>
         forgetOrder(records, wallet.address, order, receipt).pipe(
+          Effect.catch(() =>
+            Effect.sync(() => receiptsAwaitingCleanup.set(order.id, receipt)),
+          ),
           Effect.andThen(finished(receipt)),
         );
 
@@ -240,7 +258,7 @@ export function sendTransfer<R>(
     WalletUnavailable | KeyStoreUnavailable
   > =>
     Effect.gen(function* () {
-      const stored = yield* store.readPublic();
+      const stored = yield* readyWallet();
 
       if (Option.isNone(stored)) return new NoWallet();
 

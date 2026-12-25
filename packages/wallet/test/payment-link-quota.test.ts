@@ -1,10 +1,14 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import {
+  type AccountAddress,
   UnclaimedFundsLimitReached,
   PaymentLinkFunding,
   PaymentLinkRecipient,
+  PositiveAmount,
+  TransferOrder,
   baseAsset,
 } from "../src/contract";
 import { Wallet } from "../src/server/Wallet.server";
@@ -22,9 +26,11 @@ import {
   orderFor,
   send,
   settleHash,
+  settleSubmitted,
   sweep,
   useDisposableDatabase,
   walletTestLayer,
+  walletWithChain,
   world,
 } from "./wallet-harness";
 import { randomAddress } from "./test-keys";
@@ -152,6 +158,117 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             ),
             "TransferDraft",
           );
+        }),
+    );
+
+    it.effect.each([
+      {
+        name: "still on its way",
+        outcome: "Pending",
+        meanwhile: () => Effect.void,
+      },
+      {
+        name: "already sent",
+        outcome: "Settled",
+        meanwhile: (address: AccountAddress) =>
+          Effect.tap(settleSubmitted(), () =>
+            Effect.sync(() =>
+              world.accounts.set(address, accountState({ sequence: "2005" })),
+            ),
+          ),
+      },
+    ])(
+      "an approval submitted twice for the last link place finds the payment $name",
+      ({ outcome, meanwhile }) =>
+        Effect.gen(function* () {
+          const { sender, senderAddr, createLinkAt } = yield* linkSender;
+          const wallet = yield* Wallet;
+
+          yield* Effect.forEach(["2000", "2001", "2002", "2003"], createLinkAt);
+          world.accounts.set(senderAddr, accountState({ sequence: "2004" }));
+
+          const order = orderFor(
+            sender,
+            PaymentLinkRecipient.make({ value: randomAddress() }),
+          );
+
+          const draft = yield* send(order);
+
+          assertTagged(draft, "TransferDraft");
+
+          const approval = approve(draft.request, sender);
+          const answers: Array<string> = [];
+
+          const first = Effect.gen(function* () {
+            answers.push((yield* wallet.transfer(order, approval))._tag);
+            yield* meanwhile(senderAddr);
+          });
+
+          const overtaken = walletWithChain((actual) => ({
+            seal: (request, given, holder) =>
+              actual
+                .seal(request, given, holder)
+                .pipe(Effect.tap(() => first.pipe(Effect.orDie))),
+          }));
+
+          answers.push(
+            (yield* send(order, approval).pipe(Effect.provide(overtaken)))._tag,
+          );
+          expect(answers).toEqual(["Pending", outcome]);
+        }),
+    );
+
+    it.effect.each([
+      {
+        name: "answers with the payment sent meanwhile",
+        amount: "10000000",
+        outcome: "Pending",
+      },
+      {
+        name: "never answers with another payment under the same id",
+        amount: "20000000",
+        outcome: "ServiceFailed",
+      },
+    ])(
+      "a first check overtaken at the last link place $name",
+      ({ amount, outcome }) =>
+        Effect.gen(function* () {
+          const { sender, senderAddr, createLinkAt } = yield* linkSender;
+          const wallet = yield* Wallet;
+
+          yield* Effect.forEach(["2000", "2001", "2002", "2003"], createLinkAt);
+          world.accounts.set(senderAddr, accountState({ sequence: "2004" }));
+
+          const checked = orderFor(
+            sender,
+            PaymentLinkRecipient.make({ value: randomAddress() }),
+          );
+
+          const sent = new TransferOrder({
+            ...checked,
+            amount: Schema.decodeSync(PositiveAmount)(amount),
+          });
+
+          const sending = Effect.gen(function* () {
+            const draft = yield* wallet.transfer(sent, Option.none());
+
+            assertTagged(draft, "TransferDraft");
+            yield* wallet.transfer(sent, approve(draft.request, sender));
+          });
+
+          const overtaken = walletWithChain((actual) => ({
+            holdings: (address, assets) =>
+              actual
+                .holdings(address, assets)
+                .pipe(Effect.tap(() => sending.pipe(Effect.orDie))),
+          }));
+
+          const answer = yield* send(checked).pipe(
+            Effect.provide(overtaken),
+            Effect.catch(Effect.succeed),
+          );
+
+          expect(answer._tag).toBe(outcome);
         }),
     );
 

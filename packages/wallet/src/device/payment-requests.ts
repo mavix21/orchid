@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
@@ -34,6 +33,7 @@ import {
 } from "./outcomes";
 import { loadFromServer } from "./reaching";
 import { settle } from "./settle";
+import { freshReviews } from "./transfer-reviews";
 
 const byteValues = 256;
 
@@ -136,7 +136,7 @@ export function makeRequestPaymentEffects(
   store: KeyStore,
   device?: SealedDevice,
 ): RequestPaymentEffects {
-  const reviews = { issued: Ref.makeUnsafe(Option.none<string>()), device };
+  const reviews = freshReviews(device);
 
   const paying = (id: PaymentRequestId) =>
     loadFromServer(() => import("./request-paying")).pipe(

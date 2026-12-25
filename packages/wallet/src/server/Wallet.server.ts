@@ -177,22 +177,39 @@ export class Wallet extends Context.Service<
           : yield* signedStep(transfer);
       });
 
+      const orSignedMeanwhile = Effect.fn("Wallet.orSignedMeanwhile")(
+        function* (order: TransferOrder, refusal: TransferStep) {
+          const current = yield* transfers.find(order.id);
+
+          if (
+            Option.isNone(current) ||
+            Predicate.isTagged(current.value, "Proposed")
+          )
+            return refusal;
+
+          return sameOrder(current.value.order, order)
+            ? yield* signedStep(current.value)
+            : yield* otherOrder();
+        },
+      );
+
       const redrafted = Effect.fn("Wallet.redrafted")(function* (
         stored: Proposed,
         requirement: MemoRule,
       ) {
         const request = yield* delivery(stored.order, stored.recipient);
 
-        return request instanceof SigningRequest
-          ? yield* resumed(
-              yield* transfers.redraft(
-                stored,
-                request,
-                chain.unclaimedFundsCreatedBy(request),
-              ),
-              requirement,
-            )
-          : request;
+        if (request instanceof SigningRequest)
+          return yield* resumed(
+            yield* transfers.redraft(
+              stored,
+              request,
+              chain.unclaimedFundsCreatedBy(request),
+            ),
+            requirement,
+          );
+
+        return yield* orSignedMeanwhile(stored.order, request);
       });
 
       const currentDraft = Effect.fn("Wallet.currentDraft")(function* (
@@ -316,7 +333,8 @@ export class Wallet extends Context.Service<
 
         const examined = yield* check.examine(order, settling);
 
-        if (!(examined instanceof Examined)) return examined;
+        if (!(examined instanceof Examined))
+          return yield* orSignedMeanwhile(order, examined);
 
         const request = yield* draft(order, examined.delivery);
 

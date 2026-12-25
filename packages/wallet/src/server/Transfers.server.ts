@@ -11,7 +11,7 @@ import {
   unclaimed,
 } from "./open-claimables.server";
 import { Database } from "@workspace/db";
-import { and, count, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -352,7 +352,12 @@ export class Transfers extends Context.Service<
               const open = yield* tx
                 .select({ total: count() })
                 .from(transfers)
-                .where(openFrom(proposed.order.from, kind));
+                .where(
+                  and(
+                    openFrom(proposed.order.from, kind),
+                    ne(transfers.id, id),
+                  ),
+                );
 
               if ((open[0]?.total ?? 0) >= limit)
                 return new ClaimablesFull({ limit });

@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   Offline,
+  PaymentLinkRecipient,
   PaymentRequestBeingPaid,
   PaymentRequestId,
   PaymentRequestOpen,
@@ -18,8 +19,11 @@ import {
   baseAsset,
 } from "../src/contract";
 import { makeWalletEffects } from "../src/device/client";
+import { KeyStoreUnavailable } from "../src/device/key-store";
 import { makeRequestPaymentEffects } from "../src/device/payment-requests";
-import { DeviceWallet } from "./device-fixtures";
+import { DeviceWallet, signingKey } from "./device-fixtures";
+import { browserKeyStore } from "../src/device/browser-key-store";
+import { linkFixture } from "./stellar-device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -27,6 +31,9 @@ import {
 } from "./sealed-wallet-fixtures";
 import { assertTagged } from "./tagged";
 import {
+  accountState,
+  addressOf,
+  channel,
   settleOnSubmit,
   create,
   devicePasskeys,
@@ -34,7 +41,9 @@ import {
   euroLine,
   holdingsFor,
   openSender,
+  orderFor,
   reserveSponsor,
+  settleFunding,
   settleHash,
   useDisposableDatabase,
   walletTestLayer,
@@ -126,6 +135,50 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
+      "asks again for an equal payment after the first receipt could not be cleared",
+      () =>
+        Effect.gen(function* () {
+          yield* create(Keypair.random(), "pedro");
+          const { wallet, sender } = yield* openSender();
+          const { auth } = yield* installSealedWallet(sender);
+          const submit = settleOnSubmit(wallet, sender.address);
+
+          let updateRecords = browserKeyStore.updateRecords;
+
+          const client = makeWalletEffects(
+            {
+              ...wallet,
+              transfer: (order, approval) => {
+                if (Option.isSome(approval))
+                  updateRecords = () => {
+                    updateRecords = browserKeyStore.updateRecords;
+
+                    return Effect.fail(
+                      new KeyStoreUnavailable({ cause: "storage is full" }),
+                    );
+                  };
+
+                return submit(order, approval);
+              },
+            },
+            sealedKeyStore,
+            devicePasskeys,
+            approvingDevice(auth, {
+              ...browserKeyStore,
+              updateRecords: (update) => updateRecords(update),
+            }),
+          );
+
+          const sent = yield* reviewedAndConfirmed(client, toPedro);
+          const next = yield* client.review(toPedro);
+
+          assertTagged(sent, "Settled");
+          assertTagged(next, "PaymentReview");
+          expect(next.order.id).not.toBe(sent.id);
+        }),
+    );
+
+    it.effect(
       "a restored wallet learns its reserve sponsor from overview and approves a claimable",
       () =>
         Effect.gen(function* () {
@@ -166,6 +219,54 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(
             sent instanceof Settled && sent.unclaimedFunds !== undefined,
           ).toBe(true);
+        }),
+    );
+
+    it.effect(
+      "a restored wallet reviews receiving a link before its overview was ever read",
+      () =>
+        Effect.gen(function* () {
+          const giver = yield* openSender("linkgiver");
+          const giverKey = signingKey(giver.sender.phrase);
+          const { code, keypair } = linkFixture();
+
+          world.holdings.set(
+            giver.sender.address,
+            holdingsFor(giver.sender.address, {
+              lines: [{ ...euroLine("50000000"), asset: baseAsset }],
+            }),
+          );
+
+          const order = orderFor(
+            giverKey,
+            PaymentLinkRecipient.make({ value: addressOf(keypair) }),
+          );
+
+          yield* settleFunding(giver.wallet, giverKey, order);
+
+          const { wallet, sender: restored } = yield* openSender("restored");
+
+          world.accounts.set(channel, accountState());
+          world.holdings.set(
+            restored.address,
+            holdingsFor(restored.address, {
+              reserveSponsor: Option.some(reserveSponsor),
+              lines: [{ ...euroLine("0"), asset: baseAsset }],
+            }),
+          );
+
+          const { auth } = yield* installSealedWallet(
+            new DeviceWallet({ ...restored, reserveSponsor: undefined }),
+          );
+
+          expect(
+            (yield* makeWalletEffects(
+              wallet,
+              sealedKeyStore,
+              devicePasskeys,
+              approvingDevice(auth),
+            ).reviewLinkReceive(code))._tag,
+          ).toBe("LinkReceiveReview");
         }),
     );
 
