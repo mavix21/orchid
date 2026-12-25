@@ -63,7 +63,7 @@ export const AssessTransfer = Tool.make("assess_transfer", {
 
 const placeholderMemos = new Set(["", "null", "none", "undefined", "nil"]);
 
-const statedMemo = (memo: string | undefined) =>
+export const statedMemo = (memo: string | undefined) =>
   Option.fromUndefinedOr(memo).pipe(
     Option.filter((text) => !placeholderMemos.has(text.trim().toLowerCase())),
   );

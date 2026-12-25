@@ -16,7 +16,6 @@ let held = Option.none<HumanCheckToken>();
 let status: HumanCheckStatus = "waiting";
 let mounted = 0;
 
-const changes = new Set<() => void>();
 const takes = new Set<() => void>();
 const watchers = new Set<() => void>();
 
@@ -41,7 +40,6 @@ export const watchHumanCheck = (listener: () => void) => {
 
 export const offerHumanCheck = (text: string) => {
   held = decodeToken(text);
-  settle(changes);
   become(Option.isSome(held) ? "ready" : "unavailable");
 };
 
@@ -56,7 +54,6 @@ export const interactHumanCheck = () => {
 
 export const failHumanCheck = () => {
   held = Option.none();
-  settle(changes);
   become("unavailable");
 };
 
@@ -67,7 +64,6 @@ export const mountHumanCheck = () => {
   return () => {
     mounted -= 1;
     held = Option.none();
-    settle(changes);
     become("waiting");
   };
 };
@@ -80,24 +76,35 @@ export const onHumanCheckTaken = (listener: () => void) => {
   };
 };
 
-const change = () =>
+const awaitsToken = () =>
+  Option.isNone(held) && mounted > 0 && status !== "unavailable";
+
+const tokenSettled = () =>
   new Promise<void>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const finish = () => {
       clearTimeout(timer);
-      changes.delete(finish);
+      watchers.delete(follow);
       resolve();
     };
 
-    const timer = setTimeout(finish, tokenWaitMillis);
+    const follow = () => {
+      clearTimeout(timer);
 
-    changes.add(finish);
+      if (!awaitsToken()) finish();
+      else if (status === "waiting")
+        timer = setTimeout(finish, tokenWaitMillis);
+    };
+
+    watchers.add(follow);
+    follow();
   });
 
 export const takeHumanCheck = async (): Promise<
   Option.Option<HumanCheckToken>
 > => {
-  if (Option.isNone(held) && mounted > 0 && status !== "unavailable")
-    await change();
+  await tokenSettled();
 
   const taken = held;
 

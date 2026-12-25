@@ -26,7 +26,9 @@ export const RecipientView = Schema.Union([
 export const recipientOf = (text: string): Option.Option<CheckedRecipient> => {
   const trimmed = text.trim();
 
-  return Schema.decodeOption(Username)(trimmed.replace(/^@/u, "")).pipe(
+  return Schema.decodeOption(Username)(
+    trimmed.replace(/^@/u, "").toLowerCase(),
+  ).pipe(
     Option.map((value) => UsernameRecipient.make({ value })),
     Option.orElse(() =>
       Schema.decodeOption(DestinationAddress)(trimmed).pipe(
