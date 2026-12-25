@@ -64,7 +64,7 @@ export const failedPayment = new SentActivity({
   }),
 });
 
-const fakeWallet = ledgerWallet({
+export const fakeWallet = ledgerWallet({
   balances: [balanceOf("20")],
   directory: [holder, ana],
   exchanges: [exchangeAddress, otherExchangeAddress].map((address) => ({

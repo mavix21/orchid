@@ -29,7 +29,10 @@ export const withoutSpent = (
 
 export class UserInputs extends Context.Service<
   UserInputs,
-  { takeMemo(memo: TypedMemo): Effect.Effect<boolean> }
+  {
+    takeMemo(memo: TypedMemo): Effect.Effect<boolean>;
+    returnMemo(memo: TypedMemo): Effect.Effect<void>;
+  }
 >()("@web/agent/UserInputs") {}
 
 export const userInputsLayer = (typed: ReadonlyArray<TypedMemo>) =>
@@ -43,6 +46,7 @@ export const userInputsLayer = (typed: ReadonlyArray<TypedMemo>) =>
 
             return [remaining.length < current.length, remaining];
           }),
+        returnMemo: (memo) => Ref.update(left, (current) => [...current, memo]),
       }),
     ),
   );

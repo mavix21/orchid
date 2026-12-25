@@ -123,10 +123,12 @@ const fieldLabel = {
 };
 
 function AnswerForm({
+  outdated,
   problem,
   onSubmit,
   children,
 }: {
+  outdated: boolean;
   problem: (value: string) => string | undefined;
   onSubmit: (value: string) => void;
   children: React.ReactNode;
@@ -152,13 +154,14 @@ function AnswerForm({
       <div className="flex gap-2">
         <Input
           value={value}
+          disabled={outdated}
           maxLength={answerLimit}
           aria-label={m.agent_answer_placeholder()}
           aria-invalid={shown !== undefined}
           placeholder={m.agent_answer_placeholder()}
           onChange={(event) => setValue(event.target.value)}
         />
-        <Button type="submit" size="sm">
+        <Button type="submit" size="sm" disabled={outdated}>
           {m.agent_answer_send()}
         </Button>
       </div>
@@ -177,10 +180,12 @@ const memoProblem = (memo: string) =>
   memoBytes(memo) > memoByteLimit ? m.send_memo_too_long() : undefined;
 
 function Choices({
+  outdated,
   question,
   options,
   onChoose,
 }: {
+  outdated: boolean;
   question: string;
   options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   onChoose: (id: string) => void;
@@ -194,6 +199,7 @@ function Choices({
             key={option.id}
             size="sm"
             variant="secondary"
+            disabled={outdated}
             onClick={() => onChoose(option.id)}
           >
             {option.label}
@@ -254,6 +260,7 @@ export function AgentToolPart({
       { type: "tool-choose_asset", state: "input-available" },
       ({ toolCallId }) => (
         <Choices
+          outdated={outdated}
           question={m.agent_choose_asset()}
           options={assetOptions(assets)}
           onChoose={(id) => {
@@ -279,6 +286,7 @@ export function AgentToolPart({
       { type: "tool-choose_one", state: "input-available" },
       ({ toolCallId, input }) => (
         <Choices
+          outdated={outdated}
           question={input.question}
           options={input.options.map((option) => ({
             id: option,
@@ -303,6 +311,7 @@ export function AgentToolPart({
       { type: "tool-ask_value", state: "input-available" },
       ({ toolCallId, input }) => (
         <AnswerForm
+          outdated={outdated}
           problem={noProblem}
           onSubmit={(value) =>
             void answer({ tool: "ask_value", toolCallId, output: { value } })
@@ -319,6 +328,7 @@ export function AgentToolPart({
       { type: "tool-ask_memo", state: "input-available" },
       ({ toolCallId, input }) => (
         <AnswerForm
+          outdated={outdated}
           problem={memoProblem}
           onSubmit={(value) =>
             void answer({ tool: "ask_memo", toolCallId, output: { value } })

@@ -37,6 +37,7 @@ import { userInputsLayer } from "../src/agent/user-inputs.server";
 import {
   ana,
   exchange,
+  fakeWallet,
   finished,
   holderAddress,
   openGate,
@@ -69,6 +70,16 @@ const exchangePayment = {
   amount: "1",
   memo: { type: "text", value: "123" },
   risks: ["first_payment", "external_address", "memo_required"],
+};
+
+const paymentToAna = {
+  recipient: RecipientView.members[0].make({
+    username: ana.username,
+    address: ana.address,
+  }),
+  asset: usdc,
+  amount: "1",
+  risks: ["first_payment"],
 };
 
 const assetChosen: AssistantTurn = {
@@ -400,6 +411,39 @@ it("binds each typed memo to its own address and spends it once", async () => {
   ]);
 });
 
+it("keeps a typed memo for another try after the check fails", async () => {
+  const pay = (id: string) =>
+    toolCall(id, "propose_transfer", {
+      recipient: exchange.address,
+      asset: baseAsset.id,
+      amount: "1",
+      memo: "123",
+    });
+
+  let assess: AgentWallet["assess"] = () => Effect.fail(new RateLimited());
+
+  const { chunks } = runTurn(
+    [asked("paga 1 USDC a Binance"), typedMemos([exchange.address, "123"])],
+    [pay("send-1"), pay("send-2"), said("Revisa el envío")],
+    {
+      assess: (intent) => {
+        const answer = assess(intent);
+
+        assess = fakeWallet.assess;
+
+        return answer;
+      },
+    },
+  );
+
+  const outcomes = await chunks;
+
+  expect(outcomeOf(outcomes, "send-1")).toEqual([
+    { refused: "wallet_unavailable" },
+  ]);
+  expect(outcomeOf(outcomes, "send-2")).toEqual([{ output: exchangePayment }]);
+});
+
 it.each([
   {
     name: "refuses an asset the wallet does not hold",
@@ -426,17 +470,18 @@ it.each([
       asset: baseAsset.id,
       amount: "1",
     }),
-    expected: {
-      output: {
-        recipient: RecipientView.members[0].make({
-          username: ana.username,
-          address: ana.address,
-        }),
-        asset: usdc,
-        amount: "1",
-        risks: ["first_payment"],
-      },
-    },
+    expected: { output: paymentToAna },
+  },
+  {
+    name: "takes a placeholder memo for no memo",
+    id: "send-3",
+    call: toolCall("send-3", "propose_transfer", {
+      recipient: "ana",
+      asset: baseAsset.id,
+      amount: "1",
+      memo: "None",
+    }),
+    expected: { output: paymentToAna },
   },
   {
     name: "takes back the user's own open link",

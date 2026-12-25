@@ -6,6 +6,7 @@ import {
   UnclaimedFundsId,
 } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -15,6 +16,7 @@ import {
   TransferView,
   assessedTransfer,
   memoOf,
+  statedMemo,
 } from "./operations/assess-transfer.server";
 import { BoundWallet } from "./operations/bound-wallet.server";
 import { heldAsset, holding, unitsOf } from "./operations/holding.server";
@@ -30,7 +32,7 @@ import {
   transferInput,
 } from "./operations/transfer-input.server";
 import { LinkView, decimalOf, linkViewOf } from "./operations/views.server";
-import { UserInputs } from "./user-inputs.server";
+import { type TypedMemo, UserInputs } from "./user-inputs.server";
 
 export const PaymentLinkProposal = Schema.Struct({
   asset: Asset,
@@ -77,19 +79,30 @@ export const proposalToolNames = [
   ProposeTakeBack.name,
 ];
 
+const takeMemoUnlessRefused = Effect.fn("AgentTools.takeMemoUnlessRefused")(
+  function* (memo: TypedMemo) {
+    const inputs = yield* UserInputs;
+
+    return yield* Effect.acquireRelease(inputs.takeMemo(memo), (taken, exit) =>
+      taken && Exit.isFailure(exit) ? inputs.returnMemo(memo) : Effect.void,
+    );
+  },
+);
+
 const typedMemo = Effect.fn("AgentTools.typedMemo")(function* (
   to: CheckedRecipient,
   memo: string | undefined,
 ) {
   if (memo === undefined) return Option.none<PaymentMemo>();
 
-  const inputs = yield* UserInputs;
+  const typed =
+    Predicate.isTagged(to, "Address") &&
+    (yield* takeMemoUnlessRefused({ destination: to.value, value: memo }));
 
-  if (
-    !Predicate.isTagged(to, "Address") ||
-    !(yield* inputs.takeMemo({ destination: to.value, value: memo }))
-  )
-    return yield* refused("memo_not_from_user");
+  if (!typed)
+    return Option.isNone(statedMemo(memo))
+      ? Option.none<PaymentMemo>()
+      : yield* refused("memo_not_from_user");
 
   return Option.some(
     yield* Effect.fromOption(memoOf(memo)).pipe(
@@ -102,6 +115,7 @@ export const proposeTransfer = Effect.fn("AgentTools.proposeTransfer")(
   function* (params: typeof ProposeTransfer.parametersSchema.Type) {
     return yield* assessedTransfer(params, (to) => typedMemo(to, params.memo));
   },
+  Effect.scoped,
 );
 
 export const proposePaymentLink = Effect.fn("AgentTools.proposePaymentLink")(
