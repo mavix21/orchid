@@ -35,21 +35,40 @@ const storeTheme = (theme: Theme) => {
   }
 };
 
-function applyTheme(theme: Theme) {
+const resolvedTheme = (theme: Theme) => {
+  if (theme !== "system") return theme;
+
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+};
+
+const swapThemeWithoutTransitions = (resolved: "dark" | "light") => {
   const root = document.documentElement;
 
+  root.toggleAttribute("data-theme-swapping", true);
   root.classList.remove("light", "dark");
-
-  const resolved =
-    theme === "system"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : theme;
-
   root.classList.add(resolved);
   root.style.colorScheme = resolved;
-}
+  root.getBoundingClientRect();
+  root.toggleAttribute("data-theme-swapping", false);
+};
+
+const applyTheme = (theme: Theme) => {
+  const resolved = resolvedTheme(theme);
+
+  if (document.documentElement.classList.contains(resolved)) return;
+
+  if (!("startViewTransition" in document)) {
+    swapThemeWithoutTransitions(resolved);
+
+    return;
+  }
+
+  document
+    .startViewTransition(() => swapThemeWithoutTransitions(resolved))
+    .ready.catch(() => undefined);
+};
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("system");

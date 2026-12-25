@@ -113,6 +113,23 @@
   }
 }
 
+[data-theme-swapping],
+[data-theme-swapping] *,
+[data-theme-swapping] *::before,
+[data-theme-swapping] *::after {
+  transition: none !important;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: ease;
+}
+
 @utility pt-safe {
   padding-top: max(env(safe-area-inset-top), --spacing(4));
 }
