@@ -22,6 +22,9 @@
   --color-primary: var(--primary);
   --color-primary-pressed: var(--primary-pressed);
   --color-primary-disabled: var(--primary-disabled);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --color-action-pressed: var(--action-pressed);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card: var(--card);
@@ -701,7 +704,7 @@
   width: --spacing(3);
   height: --spacing(3);
   border-radius: 100% 0;
-  background-color: var(--primary);
+  background-color: var(--willow);
   opacity: 0;
   translate: calc(var(--willow-dx) * var(--along-x))
     calc(var(--willow-dy) * var(--along-y));

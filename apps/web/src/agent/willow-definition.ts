@@ -10,6 +10,6 @@ export const willowDefinition = {
   eyes: { x: 50, y: 64, spacing: 16, scale: 1.1 },
 } satisfies AvatarDefinition;
 
-export const willowBody = "var(--primary)";
+export const willowBody = "var(--willow)";
 
 export const willowInk = "var(--flower-ink)";
