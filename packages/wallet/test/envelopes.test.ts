@@ -38,8 +38,8 @@ import {
   Rejected,
   type SettlementReader,
   resolveSettlement,
-  settlementFromResponse,
 } from "../src/server/Chain.server";
+import type { TransactionLookup } from "../src/server/chain-settlement.server";
 import { channelKeypair } from "../src/stellar/channel-pool.server";
 import {
   type AccountState,
@@ -56,22 +56,15 @@ import {
 import { draftLinkReceive } from "../src/stellar/link-receive";
 import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import { accountEntryXdr, chainWithHttp } from "./rpc-answering";
+import { channel, feePayer, reserveSponsor, sponsor } from "./stellar-settings";
 import { assertTagged } from "./tagged";
 
 const holder = Keypair.random();
-const sponsor = Keypair.random();
-const feePayer = Keypair.random();
 const address = Schema.decodeSync(AccountAddress)(holder.publicKey());
-const reserveSponsor = Schema.decodeSync(AccountAddress)(sponsor.publicKey());
 const channelKey = channelKeypair(feePayer, 0);
-const channel = Schema.decodeSync(AccountAddress)(channelKey.publicKey());
 const to = Schema.decodeSync(AccountAddress)(Keypair.random().publicKey());
 
-const chainLayer = chainWithHttp(FetchHttpClient.layer, {
-  rpcUrl: "https://soroban-testnet.stellar.org",
-  sponsor,
-  feePayer,
-});
+const chainLayer = chainWithHttp(FetchHttpClient.layer);
 
 const decodeTx = (raw: string) => {
   const tx = TransactionBuilder.fromXDR(raw, networkPassphrase);
@@ -119,7 +112,6 @@ const accountSnapshot = (
   overrides: Partial<AccountState> = {},
 ): AccountState => ({
   sequence: "123",
-  nativeBalance: 0n,
   balance: Option.none(),
   ledger: 100,
   accountSponsored: true,
@@ -408,16 +400,6 @@ it.live(
       const now = Math.floor(Date.now() / 1000);
       const sealed = yield* sealedPaymentAt(now);
 
-      expect(
-        settlementFromResponse(
-          missingResponse(sealed.hash, now, {
-            latestLedgerCloseTime: now + 120,
-          }),
-          sealed,
-          Option.some(accountSnapshot()),
-        )._tag,
-      ).toBe("Undecided");
-
       const reader = (
         tx: Partial<rpc.Api.GetMissingTransactionResponse> = {},
         account: Partial<AccountState> = {},
@@ -425,6 +407,13 @@ it.live(
         transaction: (hash) => Effect.succeed(missingResponse(hash, now, tx)),
         account: () => Effect.succeed(Option.some(accountSnapshot(account))),
       });
+
+      expect(
+        (yield* resolveSettlement(
+          sealed,
+          reader({ latestLedgerCloseTime: now + 120 }),
+        ))._tag,
+      ).toBe("Undecided");
 
       expect(
         yield* resolveSettlement(sealed, reader({}, { sequence: "124" })),
@@ -457,32 +446,11 @@ it.live(
     Effect.gen(function* () {
       const now = Math.floor(Date.now() / 1000);
       const sealed = yield* sealedPaymentAt(now);
-      const other = Keypair.random();
 
-      const replacement = TransactionBuilder.buildFeeBumpTransaction(
-        other.publicKey(),
-        baseFee,
-        decodeFeeBump(sealed.envelope).innerTransaction,
-        networkPassphrase,
-      );
-
-      replacement.sign(other);
-
-      const applied: rpc.Api.GetSuccessfulTransactionResponse = {
+      const applied: TransactionLookup = {
         ...missingResponse("alternate fee bump", now),
-        status: rpc.Api.GetTransactionStatus.SUCCESS,
-        ledger: 90,
+        status: "SUCCESS",
         createdAt: now + 20,
-        applicationOrder: 1,
-        feeBump: true,
-        envelopeXdr: replacement.toEnvelope(),
-        resultXdr: new xdr.TransactionResult({
-          feeCharged: 200n,
-          result: xdr.TransactionResultResult.txSuccess([]),
-          ext: xdr.TransactionResultExt.v0(),
-        }),
-        resultMetaXdr: xdr.TransactionMeta.operations([]),
-        events: { contractEventsXdr: [], transactionEventsXdr: [] },
       };
 
       const reader: SettlementReader = {
@@ -610,16 +578,7 @@ it.live(
         maxTime: now + 120,
       });
 
-      const sealed = yield* Chain.use((c) =>
-        c.seal(
-          new SigningRequest({
-            envelope,
-            expiresAt: DateTime.makeUnsafe((now + 120) * 1000),
-          }),
-          new Approval({ signature: holder.sign(signingPayload(envelope)) }),
-          address,
-        ),
-      ).pipe(Effect.provide(chainLayer));
+      const sealed = yield* seal(envelope, now + 120);
 
       expect(
         decodeFeeBump(sealed.envelope).innerTransaction.signatures.map(

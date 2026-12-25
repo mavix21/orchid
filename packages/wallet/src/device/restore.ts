@@ -17,6 +17,7 @@ import {
   AssertionIntent,
   PinnedCredential,
   verifyPinnedAssertion,
+  zeroed,
 } from "./assertion";
 import type {
   CorruptDeviceWallet,
@@ -45,7 +46,7 @@ import { backupSalt, openPhrase } from "./phrase-seal";
 import { savingsAccountOf } from "./savings-key";
 import { phraseAddress } from "./signing";
 
-export interface PendingRestore {
+interface PendingRestore {
   readonly profile: Profile;
   readonly credential: PinnedCredential;
   readonly sealed: SealedPhrase;
@@ -55,11 +56,6 @@ export interface RestoreProgress {
   readonly pending: Ref.Ref<Option.Option<PendingRestore>>;
   readonly lock: Semaphore.Semaphore;
 }
-
-const zeroed = (prf: Redacted.Redacted<Uint8Array<ArrayBuffer>>) =>
-  Effect.sync(() => {
-    Redacted.value(prf).fill(0);
-  });
 
 export function deviceRestore(
   port: WalletPort,
@@ -191,7 +187,6 @@ export function deviceRestore(
             public: new PublicDeviceWallet({
               address: profile.address,
               username: profile.username,
-              backup: "stored",
               savingsAccount: savingsAccountOf(phrase.value),
             }),
             credential,
@@ -214,7 +209,6 @@ export function deviceRestore(
       device.relyingParty(),
       credential,
       AssertionIntent.Operation({
-        purpose: "restore",
         prf: {
           first: yield* backupSalt,
           second: Option.some(

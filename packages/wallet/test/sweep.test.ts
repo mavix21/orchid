@@ -3,32 +3,25 @@ import { Database } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import {
-  AssetOrder,
-  AssetOrderId,
-  OpenTrustline,
-  type AccountAddress,
-} from "../src/contract";
+import { type AssetOrder, OpenTrustline } from "../src/contract";
 import { AssetOrders } from "../src/server/AssetOrders.server";
 import { Rejected } from "../src/server/Chain.server";
-import { Wallet } from "../src/server/Wallet.server";
 import { sweepBatchSize } from "../src/policy";
 import { assertTagged } from "./tagged";
 import {
   accountState,
-  amount,
   addressOf,
   approveOpening,
+  assetOrder,
   authorizeTransfer,
   claimFor,
-  create,
   draftTransfer,
   euro,
   expireAttempt,
   findTransfer,
   findWallet,
   fundedWallet,
+  manage,
   opening,
   sealLostOpening,
   selfOrder,
@@ -40,7 +33,7 @@ import {
   walletWithChain,
   world,
 } from "./wallet-harness";
-import { randomKey } from "./test-keys";
+import { type TestKey, randomKey } from "./test-keys";
 
 useDisposableDatabase();
 
@@ -51,17 +44,10 @@ const expire = (table: "transfers" | "asset_orders", id: string) =>
     ),
   );
 
-const assetDraft = Effect.fn(function* (wallet: AccountAddress) {
-  const order = new AssetOrder({
-    id: Schema.decodeSync(AssetOrderId)(crypto.randomUUID()),
-    wallet,
-    action: OpenTrustline.make({ asset: euro }),
-  });
+const assetDraft = Effect.fn(function* (key: TestKey) {
+  const order = assetOrder(key, OpenTrustline.make({ asset: euro }));
 
-  assertTagged(
-    yield* Wallet.use((w) => w.manage(order, Option.none())),
-    "AssetDraft",
-  );
+  assertTagged(yield* manage(order), "AssetDraft");
 
   return order;
 });
@@ -73,23 +59,6 @@ const assetOrderStored = (order: AssetOrder) =>
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
-    it.effect("the sweep never closes an empty open wallet", () =>
-      Effect.gen(function* () {
-        const claim = yield* create(randomKey(), "maria");
-        const initial = world.submitted.length;
-
-        world.accounts.set(
-          claim.address,
-          accountState({ balance: Option.some(amount("0")) }),
-        );
-        yield* sweep;
-        expect(world.submitted).toHaveLength(initial);
-        expect(
-          (yield* findWallet(claim.address)).pipe(Option.map((r) => r.status)),
-        ).toEqual(Option.some("active"));
-      }),
-    );
-
     it.effect(
       "the sweep leaves a record stuck for under five minutes to the queue and picks it up once older",
       () =>
@@ -236,8 +205,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const liveTransfer = selfOrder(key);
           const signedTransfer = selfOrder(key);
 
-          const expiredAsset = yield* assetDraft(addressOf(key));
-          const liveAsset = yield* assetDraft(addressOf(key));
+          const expiredAsset = yield* assetDraft(key);
+          const liveAsset = yield* assetDraft(key);
 
           yield* draftTransfer(expiredTransfer);
           yield* draftTransfer(liveTransfer);

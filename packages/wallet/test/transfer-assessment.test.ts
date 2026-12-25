@@ -9,8 +9,6 @@ import {
   InvalidAddress,
   PaymentLinkAssessment,
   PaymentLinkFunding,
-  PhoneNotSupported,
-  PhoneRecipient,
   Profile,
   RecipientCheck,
   UnknownRecipient,
@@ -166,11 +164,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         name: "an unregistered username",
         to: UsernameRecipient.make({ value: username("nobody") }),
         expected: new UnknownRecipient({ username: username("nobody") }),
-      },
-      {
-        name: "a phone number",
-        to: PhoneRecipient.make({ value: "+15550100" }),
-        expected: new PhoneNotSupported(),
       },
       {
         name: "an address with a bad checksum",

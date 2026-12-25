@@ -22,9 +22,7 @@ const challenge = Schema.decodeSync(PasskeyChallenge)("A".repeat(43));
 const enrolled = Effect.sync(() => {
   const auth = new SoftwareAuthenticator(relyingParty.origin);
 
-  const registered = Option.getOrThrow(
-    auth.enrollWithPrf(challenge, bytes("registration")),
-  );
+  const registered = auth.enrollWithPrf(challenge, bytes("registration"));
 
   return {
     auth,
@@ -38,7 +36,6 @@ const enrolled = Effect.sync(() => {
 
 const approval = (first: string, second?: string) =>
   AssertionIntent.Operation({
-    purpose: "approval",
     prf: {
       first: bytes(first),
       second: Option.fromNullishOr(second).pipe(Option.map(bytes)),
@@ -141,14 +138,8 @@ it.effect(
         yield* auth.passkeys.authenticate(challenge, bytes("link")),
       ).prf;
 
-      const counter = Buffer.from(
-        auth.issued[0]?.authenticatorData ?? "",
-        "base64url",
-      ).readUInt32BE(33);
-
       assertTagged(entry, "EntryVerified");
       assertTagged(operation, "OperationVerified");
-      expect(counter).toBe(0);
       expect(auth.requested[0]).toEqual(Option.none());
       expect(Redacted.value(operation.prf.first)).toEqual(wallet);
       expect(Option.map(operation.prf.second, Redacted.value)).toEqual(

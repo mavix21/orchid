@@ -4,7 +4,6 @@ import * as Schema from "effect/Schema";
 import {
   AccountAddress,
   Approval,
-  Approvals,
   AssetOrder,
   AssetStep,
   BackupEnrollment,
@@ -107,8 +106,8 @@ export class PendingRelease extends Schema.TaggedClass<PendingRelease>()(
   {
     enrollment: BackupEnrollment,
     candidate: PendingCandidate,
-    review: Schema.optional(OpeningReview),
-    approvals: Approvals,
+    review: OpeningReview,
+    approval: Approval,
     receive: Schema.optional(HeldReceive),
   },
 ) {}

@@ -17,7 +17,6 @@ import {
   ReceivedPaymentLink,
   type AddressBound,
   type AssertionRefused,
-  type BackupStored,
   type ChallengeIssued,
   type ChallengeRefused,
   PaymentMemo,
@@ -37,7 +36,6 @@ import {
   type NoBackup,
   OpeningDraft,
   Profile,
-  type RegistrationRefused,
   type Holding,
   type InvalidAddress,
   type NeedsReopening,
@@ -63,22 +61,17 @@ import type {
   PrfOutputMissing,
   WrongCredential,
 } from "./assertion";
-import { BackupState, type CorruptDeviceWallet } from "./key-store";
+import type { CorruptDeviceWallet } from "./key-store";
 import type { SavedLinkCorrupt } from "./link-seal";
 import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
 
 export class NoWallet extends Schema.TaggedClass<NoWallet>()("NoWallet", {}) {}
-
-export const SavedBackup = Schema.Literals([...BackupState.literals, "none"]);
-
-export type SavedBackup = typeof SavedBackup.Type;
 
 export class SavedWallet extends Schema.TaggedClass<SavedWallet>()(
   "SavedWallet",
   {
     username: Username,
     openingApproved: Schema.Boolean,
-    backup: SavedBackup,
   },
 ) {}
 
@@ -154,21 +147,6 @@ export type SessionChallengeOutcome = ChallengeIssued | WalletUnavailable;
 
 export type ConfirmSessionOutcome = SessionConfirmed | SessionRefusal;
 
-export type EnrollmentRefusal =
-  | BackupUnsupported
-  | PasskeyCancelled
-  | PasskeyFailed
-  | ChallengeRefused
-  | RegistrationRefused
-  | UnsupportedDevice;
-
-export type BackUpOutcome =
-  | BackupStored
-  | BackupUnsupported
-  | EnrollmentRefusal
-  | NoWallet
-  | WalletUnavailable;
-
 export type RestoreOutcome =
   | Restored
   | BackupLocated
@@ -205,7 +183,8 @@ export type CreateOutcome =
   | NoWallet
   | UnsupportedDevice
   | DraftRejected
-  | EnrollmentRefusal
+  | PasskeyCancelled
+  | PasskeyFailed
   | WalletUnavailable;
 
 export class OpeningReview extends Schema.TaggedClass<OpeningReview>()(
@@ -533,8 +512,6 @@ export type ReviewExternalLinkOutcome =
   | ExternalLinkReview
   | ExternalLinkOutcome;
 
-export type ConfirmExternalLinkOutcome = ReviewExternalLinkOutcome;
-
 export class PayoutReview extends Schema.TaggedClass<PayoutReview>()(
   "PayoutReview",
   {
@@ -559,7 +536,5 @@ export type ReviewPayoutOutcome =
   | ExternalLinkOutcome
   | PayoutQuoteChanged
   | PayoutUnavailable;
-
-export type ConfirmPayoutOutcome = ReviewPayoutOutcome;
 
 export type FollowPayoutOutcome = PayoutStep | WalletUnavailable;

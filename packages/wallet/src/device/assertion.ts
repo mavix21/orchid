@@ -26,15 +26,6 @@ export interface RelyingParty {
   readonly rpId: string;
 }
 
-export const OperationPurpose = Schema.Literals([
-  "approval",
-  "disclosure",
-  "backup",
-  "restore",
-]);
-
-export type OperationPurpose = typeof OperationPurpose.Type;
-
 export interface PrfInputs {
   readonly first: Uint8Array<ArrayBuffer>;
   readonly second: Option.Option<Uint8Array<ArrayBuffer>>;
@@ -43,7 +34,6 @@ export interface PrfInputs {
 export type AssertionIntent = Data.TaggedEnum<{
   Entry: {};
   Operation: {
-    readonly purpose: OperationPurpose;
     readonly prf: PrfInputs;
   };
 }>;
@@ -80,7 +70,6 @@ export class EntryVerified extends Data.TaggedClass("EntryVerified")<{
 }> {}
 
 export class OperationVerified extends Data.TaggedClass("OperationVerified")<{
-  readonly purpose: OperationPurpose;
   readonly prf: PrfOutputs;
 }> {}
 
@@ -189,11 +178,10 @@ export const verifyPinnedAssertion = Effect.fn("Device.verifyPinnedAssertion")(
 
       return AssertionIntent.$match(intent, {
         Entry: () => new EntryVerified({ assertion: platform.assertion }),
-        Operation: ({ purpose, prf }) =>
+        Operation: ({ prf }) =>
           Option.match(releasedOutputs(prf, platform.prf), {
             onNone: () => new PrfOutputMissing(),
-            onSome: (outputs) =>
-              new OperationVerified({ purpose, prf: outputs }),
+            onSome: (outputs) => new OperationVerified({ prf: outputs }),
           }),
       });
     });
@@ -219,3 +207,8 @@ export const verifyPinnedAssertion = Effect.fn("Device.verifyPinnedAssertion")(
     );
   },
 );
+
+export const zeroed = (prf: Redacted.Redacted<Uint8Array<ArrayBuffer>>) =>
+  Effect.sync(() => {
+    Redacted.value(prf).fill(0);
+  });

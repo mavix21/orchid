@@ -32,13 +32,11 @@ export function draftPlan(plan: AssetPlan, input: PlanInput): UnsignedEnvelope {
     CloseTrustline: ({ asset }) =>
       draftTrustlineRemoval({ ...drafting, asset }),
     ClaimPlan: ({ unclaimedFunds, opens }) =>
-      opens
-        ? draftClaim({
-            ...drafting,
-            unclaimedFunds,
-            opens: { asset: opens, reserveSponsor },
-          })
-        : draftClaim({ ...drafting, unclaimedFunds }),
+      draftClaim({
+        ...drafting,
+        unclaimedFunds,
+        opens: opens ? { asset: opens, reserveSponsor } : undefined,
+      }),
   });
 }
 

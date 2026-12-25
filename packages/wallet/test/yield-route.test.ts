@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -27,10 +26,10 @@ import {
   type NetworkProfile,
   networkProfiles,
 } from "../src/contract/network-profile";
-import { WalletSettings } from "../src/server/settings.server";
 import { YieldRoute } from "../src/server/YieldRoute.server";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
 import { rpcOk, testRpcUrl } from "./rpc-answering";
+import { settingsFor } from "./stellar-settings";
 
 const usdcContract = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 
@@ -313,16 +312,7 @@ const availability = (
     Effect.provide(
       YieldRoute.layerFor(profile).pipe(
         Layer.provide(http),
-        Layer.provide(
-          Layer.succeed(WalletSettings, {
-            rpcUrl: testRpcUrl,
-            reserveSponsorSecret: Redacted.make("unused"),
-            feePayerSecret: Redacted.make("unused"),
-            passkeyOrigins: [],
-            humanCheckSecret: Redacted.make("unused"),
-            sessionSecret: Redacted.make("unused"),
-          }),
-        ),
+        Layer.provide(settingsFor(testRpcUrl)),
       ),
     ),
   );

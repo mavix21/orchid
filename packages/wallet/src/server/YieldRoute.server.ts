@@ -19,8 +19,8 @@ import {
   stellarRouteEndpoint,
   verifyStellarRoute,
 } from "../stellar/yield-route.server";
-import { validateRpcTimeout, validateRpcUrl } from "./rpc-settings.server";
-import { WalletSettings } from "./settings.server";
+import { validateRpcUrl } from "./rpc-settings.server";
+import { WalletSettings, defaultRpcTimeout } from "./settings.server";
 
 const reported = (fault: YieldRouteFault) =>
   Effect.logWarning("Yield route unavailable", fault).pipe(Effect.as(fault));
@@ -35,9 +35,8 @@ export class YieldRoute extends Context.Service<
       Effect.gen(function* () {
         const settings = yield* WalletSettings;
         const client = yield* HttpClient.HttpClient;
-        const deadline = yield* validateRpcTimeout(settings.rpcTimeout);
         const rpcUrl = yield* validateRpcUrl(settings.rpcUrl);
-        const rpc = stellarRpc(client, rpcUrl, deadline);
+        const rpc = stellarRpc(client, rpcUrl, defaultRpcTimeout);
         const route = profile.yieldRoute;
 
         const verified = Effect.all(
@@ -47,9 +46,9 @@ export class YieldRoute extends Context.Service<
               client,
               route.base,
               stellarRouteEndpoint(profile),
-              deadline,
+              defaultRpcTimeout,
             ),
-            verifyRouteQuotes(client, route, deadline),
+            verifyRouteQuotes(client, route, defaultRpcTimeout),
           ],
           { concurrency: "unbounded" },
         ).pipe(

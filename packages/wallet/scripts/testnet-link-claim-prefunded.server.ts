@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
@@ -22,11 +22,12 @@ import {
   type SealedLinkCode,
   baseAsset,
   makeEnrollmentEffects,
-  makeWalletClient,
+  makeWalletEffects,
+  walletClientOf,
   sameAsset,
 } from "@workspace/wallet";
 import { Wallet } from "../src/server/Wallet.server";
-import { networkPassphrase, usdc } from "../src/stellar/network";
+import { usdc } from "../src/stellar/network";
 import { SoftwareAuthenticator } from "../test/software-authenticator";
 import {
   fundLinkThroughReview,
@@ -36,6 +37,7 @@ import {
 import {
   fundWithFriendbot,
   fundWithUsdc,
+  fundWithUsdcTrustline,
   horizon,
   openChannels,
 } from "./testnet-funding";
@@ -106,10 +108,6 @@ const memorySealedKeyStore = (): SealedKeyStore => {
         }),
       ),
     readSealed: () => Effect.sync(() => saved),
-    writeSealed: (wallet) =>
-      Effect.sync(() => {
-        saved = Option.some(wallet);
-      }),
     installSealed: (wallet) =>
       Effect.sync(() => {
         if (Option.isSome(saved)) return false;
@@ -153,11 +151,13 @@ const newClient = async (name: string) => {
     updatePublic: (update) => Effect.orDie(sealed.updatePublic(update)),
   };
 
-  const client = makeWalletClient(walletService, store, auth.passkeys, {
-    store: sealed,
-    ceremony: auth.assertions,
-    relyingParty: () => relyingParty,
-  });
+  const client = walletClientOf(
+    makeWalletEffects(walletService, store, auth.passkeys, {
+      store: sealed,
+      ceremony: auth.assertions,
+      relyingParty: () => relyingParty,
+    }),
+  );
 
   const wallet = Option.getOrThrow(
     await Effect.runPromise(sealed.readPublic()),
@@ -166,7 +166,7 @@ const newClient = async (name: string) => {
   return { client, wallet };
 };
 
-const usdcOf = async (client: ReturnType<typeof makeWalletClient>) => {
+const usdcOf = async (client: ReturnType<typeof walletClientOf>) => {
   const overview = await client.overview();
 
   assert.ok(
@@ -186,19 +186,8 @@ const receiver = await newClient("receiver");
 await fundWithUsdc(sender.wallet.address, "2");
 
 const external = Keypair.random();
-const externalAccount = await fundWithFriendbot(external.publicKey());
 
-const trust = new TransactionBuilder(externalAccount, {
-  fee: "10000",
-  networkPassphrase,
-})
-  .addOperation(Operation.changeTrust({ asset: usdc }))
-  .setTimeout(60)
-  .build();
-
-trust.sign(external);
-
-await horizon.submitTransaction(trust);
+await fundWithUsdcTrustline(external);
 
 const linkAmount = Schema.decodeSync(PositiveAmount)("5000000");
 

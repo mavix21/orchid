@@ -14,10 +14,7 @@ import {
   PublicDeviceWallet,
   SealedDeviceWallet,
 } from "../src/device/key-store";
-import {
-  reopenLocalEnvelope,
-  sealLocalEnvelope,
-} from "../src/device/local-envelope";
+import { sealLocalEnvelope } from "../src/device/local-envelope";
 import { network } from "../src/device-network";
 import {
   clearDatabase,
@@ -26,6 +23,7 @@ import {
   relyingParty,
   storedEntry,
   storedKeys,
+  reopenLocalEnvelope,
 } from "./sealed-wallet-fixtures";
 import { assertTagged } from "./tagged";
 import { randomAddress } from "./test-keys";
@@ -100,14 +98,13 @@ it.effect(
         {
           network,
           address: disposable.address,
-          purpose: "backup",
         },
       ).pipe(Effect.provide(Logger.layer([captureLogger])));
 
       assertTagged(candidateProof, "PhraseOpened");
       expect(Redacted.value(candidateProof.phrase)).toBe(disposable.phrase);
 
-      yield* browserKeyStore.writeSealed(disposable.record);
+      yield* browserKeyStore.installSealed(disposable.record);
 
       const keys = yield* Effect.promise(storedKeys);
       const rawRecord = yield* Effect.promise(() => storedEntry("wallet"));
@@ -173,7 +170,6 @@ it.effect(
         {
           network,
           address: persisted.public.address,
-          purpose: "approval",
         },
       );
 
@@ -210,44 +206,6 @@ it.effect("applies overlapping public updates without losing either", () =>
       Option.getOrThrow(yield* browserKeyStore.readPublic()).transferRevision,
     ).toBe(2);
   }),
-);
-
-it.effect(
-  "treats a v1 wallet record with a colocated wrapping key as empty without upgrading it",
-  () =>
-    Effect.gen(function* () {
-      yield* Effect.promise(clearDatabase);
-
-      const disposable = yield* enrollDisposableWallet();
-
-      const raw = {
-        address: disposable.address,
-        username: disposable.publicWallet.username,
-        iv: Buffer.alloc(12, 1).toString("base64"),
-        phrase: Buffer.alloc(32, 2).toString("base64"),
-      };
-
-      const legacyKey = yield* Effect.promise(() =>
-        crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-          "encrypt",
-          "decrypt",
-        ]),
-      );
-
-      yield* Effect.promise(() => putRawEntry("wallet", raw));
-      yield* Effect.promise(() => putRawEntry("wrapping-key", legacyKey));
-
-      expect(yield* browserKeyStore.readPublic()).toEqual(Option.none());
-      expect(yield* browserKeyStore.readSealed()).toEqual(Option.none());
-      expect(yield* Effect.promise(() => storedEntry("wallet"))).toEqual(raw);
-
-      yield* browserKeyStore.writeSealed(disposable.record);
-
-      expect(yield* Effect.promise(storedKeys)).toEqual(["wallet"]);
-      expect(yield* browserKeyStore.readPublic()).toEqual(
-        Option.some(disposable.publicWallet),
-      );
-    }),
 );
 
 it.effect(

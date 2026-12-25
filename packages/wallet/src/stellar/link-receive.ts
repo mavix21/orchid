@@ -20,7 +20,7 @@ import {
   precisionOf,
 } from "../contract";
 import { fromStellarAsset, toStellarAsset } from "./assets";
-import { bounds } from "./bounds";
+import { type Bounds, bounds } from "./bounds";
 import { isMuxedAddress } from "./address-rules";
 import { fromStellarMemo, toStellarMemo } from "./memo";
 import { baseFee, networkPassphrase } from "./network";
@@ -141,11 +141,7 @@ export function draftLinkCleanup(
 export function readLinkReceive(
   tx: Transaction,
   envelope: UnsignedEnvelope,
-  fields: {
-    readonly sequence: string;
-    readonly minTime: number;
-    readonly maxTime: number;
-  },
+  fields: Bounds,
 ): Option.Option<LinkReceiveFacts> {
   const sponsoring = tx.operations[0];
   const createsLinkAccount = tx.operations[1]?.type === "createAccount";

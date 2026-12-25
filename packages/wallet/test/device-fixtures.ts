@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import { HDKey } from "micro-key-producer/slip10.js";
 import {
   type ExternalRecipient,
@@ -48,16 +47,7 @@ export class DeviceWallet extends PublicDeviceWallet.extend<DeviceWallet>(
 }) {}
 
 export const publicWalletOf = (wallet: DeviceWallet) =>
-  new PublicDeviceWallet({
-    address: wallet.address,
-    username: wallet.username,
-    reserveSponsor: wallet.reserveSponsor,
-    backup: wallet.backup,
-    transfer: wallet.transfer,
-    approvedUntil: wallet.approvedUntil,
-    linkReceipt: wallet.linkReceipt,
-    transferRevision: wallet.transferRevision,
-  });
+  new PublicDeviceWallet({ ...wallet });
 
 export interface MemoryKeyStore extends KeyStore {
   seed(wallet: DeviceWallet): Effect.Effect<void>;
@@ -67,37 +57,32 @@ export function memoryKeyStore(
   initial = Option.none<DeviceWallet>(),
 ): MemoryKeyStore {
   let saved = Option.map(initial, publicWalletOf);
-  const lock = Semaphore.makeUnsafe(1);
 
   return {
     seed: (wallet) =>
-      lock.withPermit(
-        Effect.sync(() => {
-          saved = Option.some(publicWalletOf(wallet));
-        }),
-      ),
+      Effect.sync(() => {
+        saved = Option.some(publicWalletOf(wallet));
+      }),
     readPublic: () => Effect.sync(() => saved),
     updatePublic: (update) =>
-      lock.withPermit(
-        Effect.gen(function* () {
-          if (Option.isNone(saved)) return Option.none();
+      Effect.gen(function* () {
+        if (Option.isNone(saved)) return Option.none();
 
-          const current = saved.value;
-          const next = update(current);
+        const current = saved.value;
+        const next = update(current);
 
-          if (Option.isNone(next))
-            return Option.some({ wallet: current, updated: false });
+        if (Option.isNone(next))
+          return Option.some({ wallet: current, updated: false });
 
-          if (next.value.address !== current.address)
-            return yield* new KeyStoreUnavailable({
-              cause: new Error("Wallet address cannot change"),
-            });
+        if (next.value.address !== current.address)
+          return yield* new KeyStoreUnavailable({
+            cause: new Error("Wallet address cannot change"),
+          });
 
-          saved = next;
+        saved = next;
 
-          return Option.some({ wallet: next.value, updated: true });
-        }),
-      ),
+        return Option.some({ wallet: next.value, updated: true });
+      }),
   };
 }
 
@@ -113,7 +98,6 @@ export const unusedPort = (overrides: Partial<WalletPort> = {}): WalletPort => {
     transfer: unused,
     manage: unused,
     paymentLinks: unused,
-    activity: unused,
     paymentLink: unused,
     claimPaymentLink: unused,
     resolvePaymentLink: unused,
@@ -137,7 +121,6 @@ export const enrolledDeviceWallet = (name = "maria") => {
     phrase,
     address: addressOf(signingKey(phrase)),
     username: Schema.decodeSync(Username)(name),
-    backup: "stored",
   });
 };
 

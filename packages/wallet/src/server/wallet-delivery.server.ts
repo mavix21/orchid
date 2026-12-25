@@ -34,7 +34,7 @@ export type DeliveryRoute = Data.TaggedEnum<{
 
 export const DeliveryRoute = Data.taggedEnum<DeliveryRoute>();
 
-export type DeliveryRefusal =
+type DeliveryRefusal =
   | AssetUnsupported
   | UnclaimedFundsLimitReached
   | RecipientCannotReceive;

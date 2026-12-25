@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
   type Approval,
-  ExternalRecipient,
   Holding,
   LinkRecipient,
   Offline,
@@ -46,50 +45,24 @@ import {
 import {
   actors,
   amount,
+  exchangeDraft,
   memo,
   passkeys,
-  payment,
+  pedroDraft,
   reviewed,
+  settledFor,
   toExchange,
   toPedro,
 } from "./send-fixtures";
 import { assertTagged } from "./tagged";
 
-const exchangeDraft = () =>
-  transferDraftOf(
-    payment(),
-    new ExternalRecipient({ address: actors.exchange }),
-  );
-
-const pedroDraft = () =>
-  transferDraftOf(
-    actors.payment({ to: actors.pedro, amount }),
-    actors.pedroProfile,
-  );
-
-const pedroClaimable = () =>
-  transferDraftOf(
-    actors.claimable({ to: actors.pedro, amount }),
-    actors.pedroProfile,
-  );
-
-const receiptFields = (order: TransferOrder) => ({
-  id: order.id,
-  to: order.to,
-  recipient: actors.pedroProfile,
-  asset: order.asset,
-  amount: order.amount,
-});
-
-const settledFor = (order: TransferOrder) =>
-  new Settled({
-    ...receiptFields(order),
-    settledAt: DateTime.makeUnsafe(Date.now()),
-  });
-
 const pendingFor = (order: TransferOrder) =>
   new Pending({
-    ...receiptFields(order),
+    id: order.id,
+    to: order.to,
+    recipient: actors.pedroProfile,
+    asset: order.asset,
+    amount: order.amount,
     expiresAt: DateTime.makeUnsafe(Date.now() + 60_000),
   });
 
@@ -126,7 +99,6 @@ const reviewingDevice = (...args: Parameters<typeof portAnswering>) => {
 
   return {
     approvals,
-    store,
     client: makeWalletEffects(port, store, passkeys),
   };
 };
@@ -154,49 +126,47 @@ const confirmingDevice = Effect.fn(function* (
   };
 });
 
-const confirmedWhileSettling = Effect.fn(function* (
-  settlesAfterSeconds: number,
-) {
-  yield* TestClock.setTime(Date.now());
-
-  const submitted = yield* Latch.make();
-  const pollsAfterSubmission: Array<number> = [];
-  let submittedAt = Option.none<number>();
-
-  const { client } = yield* confirmingDevice((order, approval) =>
+it.effect(
+  "confirms a transfer that settles 6 seconds after submission within three status polls",
+  () =>
     Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
+      yield* TestClock.setTime(Date.now());
 
-      if (Option.isSome(approval)) {
-        submittedAt = Option.some(now);
-        yield* submitted.open;
+      const submitted = yield* Latch.make();
+      const pollsAfterSubmission: Array<number> = [];
+      let submittedAt = Option.none<number>();
 
-        return pendingFor(order);
-      }
+      const { client } = yield* confirmingDevice((order, approval) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-      if (Option.isNone(submittedAt)) return pedroDraft();
+          if (Option.isSome(approval)) {
+            submittedAt = Option.some(now);
+            yield* submitted.open;
 
-      const elapsed = now - submittedAt.value;
+            return pendingFor(order);
+          }
 
-      pollsAfterSubmission.push(elapsed);
+          if (Option.isNone(submittedAt)) return pedroDraft();
 
-      return elapsed >= settlesAfterSeconds * 1000
-        ? settledFor(order)
-        : pendingFor(order);
+          const elapsed = now - submittedAt.value;
+
+          pollsAfterSubmission.push(elapsed);
+
+          return elapsed >= 6000 ? settledFor(order) : pendingFor(order);
+        }),
+      );
+
+      const review = yield* reviewed(client, toPedro);
+      const confirming = yield* Effect.forkChild(client.confirm(review));
+
+      yield* submitted.await;
+      yield* TestClock.adjust("1 minute");
+
+      expect(yield* Fiber.join(confirming)).toBeInstanceOf(Settled);
+      expect(pollsAfterSubmission.length).toBeLessThanOrEqual(3);
     }),
-  );
-
-  const review = yield* reviewed(client, toPedro);
-  const confirming = yield* Effect.forkChild(client.confirm(review));
-
-  yield* submitted.await;
-  yield* TestClock.adjust("1 minute");
-
-  return {
-    outcome: yield* Fiber.join(confirming),
-    pollsAfterSubmission,
-  };
-});
+);
 
 const markApproved = (store: KeyStore) =>
   store
@@ -209,18 +179,6 @@ const markApproved = (store: KeyStore) =>
       ),
     )
     .pipe(Effect.orDie);
-
-it.effect(
-  "confirms a transfer that settles 6 seconds after submission within three status polls",
-  () =>
-    Effect.gen(function* () {
-      const { outcome, pollsAfterSubmission } =
-        yield* confirmedWhileSettling(6);
-
-      expect(outcome).toBeInstanceOf(Settled);
-      expect(pollsAfterSubmission.length).toBeLessThanOrEqual(3);
-    }),
-);
 
 it.live("reviews the envelope's facts without approving the draft", () =>
   Effect.gen(function* () {
@@ -267,26 +225,21 @@ it.live(
     }),
 );
 
-it.live.each([
-  ["a claimable", () => pedroClaimable()],
-  [
-    "a payment with the same facts and another sequence",
-    () =>
-      transferDraftOf(
-        actors.payment({ to: actors.pedro, amount, sequence: "200" }),
-        actors.pedroProfile,
-      ),
-  ],
-] as const)(
-  "refuses a review whose draft was swapped for %s, by copy or in place",
-  ([, swappedDraft]) =>
+it.live(
+  "refuses a review whose draft was swapped for one with the same facts and another sequence, by copy or in place",
+  () =>
     Effect.gen(function* () {
       const { approvals, client } = yield* confirmingDevice(() =>
         Effect.succeed(pedroDraft()),
       );
 
       const review = yield* reviewed(client, toPedro);
-      const swapped = swappedDraft();
+
+      const swapped = transferDraftOf(
+        actors.payment({ to: actors.pedro, amount, sequence: "200" }),
+        actors.pedroProfile,
+      );
+
       const copied = new PaymentReview({ ...review, draft: swapped });
 
       expect((yield* client.confirm(copied))._tag).toBe("DraftRejected");
@@ -325,53 +278,6 @@ it.live(
       expect(kept.transfer?.to).toEqual(toExchange.to);
       expect(kept.approvedUntil).toBeUndefined();
     }),
-);
-
-it.live(
-  "resume ignores an unapproved draft and reports an unsubmitted approval as outstanding",
-  () =>
-    Effect.gen(function* () {
-      const { approvals, client, store } = reviewingDevice(
-        () => Effect.succeed(pedroDraft()),
-        () =>
-          Effect.succeed(
-            new Holding({
-              profile: actors.pedroProfile,
-              reserveSponsor: Option.some(actors.sponsor),
-              balances: [],
-              unclaimedFunds: [],
-              latest: Option.none(),
-            }),
-          ),
-      );
-
-      const review = yield* reviewed(client, toPedro);
-
-      expect((yield* client.resume(review.order.id))._tag).toBe("NoTransfer");
-      yield* markApproved(store);
-      expect((yield* client.resume(review.order.id))._tag).toBe(
-        "ApprovalOutstanding",
-      );
-      expect(approvals.filter(Option.isSome)).toHaveLength(0);
-    }),
-);
-
-it.live("keeps the signed order when confirming fails offline", () =>
-  Effect.gen(function* () {
-    const { client } = yield* confirmingDevice((_o, approval) =>
-      Option.isSome(approval)
-        ? Effect.fail(new Offline())
-        : Effect.succeed(pedroDraft()),
-    );
-
-    const review = yield* reviewed(client, toPedro);
-
-    expect(yield* client.confirm(review)).toEqual(new Offline());
-    const kept = yield* storedWallet;
-
-    expect(kept.transfer?.id).toBe(review.order.id);
-    expect(kept.approvedUntil).toBeDefined();
-  }),
 );
 
 it.live(

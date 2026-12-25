@@ -29,7 +29,6 @@ import { maxSponsoredTrustlines } from "../policy";
 import {
   AssetOrders,
   AssetAuthorized,
-  type ConcludedReceipt,
   StoredOrderJson,
   assetPending,
   orderPending,
@@ -43,7 +42,7 @@ import {
   type Rejected,
 } from "./Chain.server";
 import { Directory, StoreFailure } from "./Directory.server";
-import { linkReceiveFlow } from "./wallet-link-receive.server";
+import { linkReceiveFlow, walletStep } from "./wallet-link-receive.server";
 import { transferReconcileFlow } from "./wallet-reconcile.server";
 import { live } from "./wallet-reads.server";
 
@@ -90,32 +89,8 @@ export const assetFlow = Effect.gen(function* () {
     Predicate.isTagged(step, "AssetPending") ||
     Predicate.isTagged(step, "ExternalLinkPending");
 
-  const walletReceipt = (receipt: ConcludedReceipt) =>
-    Predicate.isTagged(receipt, "AssetSettled") ||
-    Predicate.isTagged(receipt, "AssetFailed")
-      ? Effect.succeed(receipt)
-      : Effect.fail(
-          new StoreFailure({
-            cause: new Error("Wallet asset order produced an external receipt"),
-          }),
-        );
-
   const reconcileWallet = (stored: AssetAuthorized) =>
-    reconcile(stored).pipe(
-      Effect.flatMap((step) =>
-        Predicate.isTagged(step, "AssetPending") ||
-        Predicate.isTagged(step, "AssetSettled") ||
-        Predicate.isTagged(step, "AssetFailed")
-          ? Effect.succeed(step)
-          : Effect.fail(
-              new StoreFailure({
-                cause: new Error(
-                  "Wallet asset order produced an external step",
-                ),
-              }),
-            ),
-      ),
-    );
+    reconcile(stored).pipe(Effect.flatMap(walletStep));
 
   const manage = Effect.fn("Wallet.manage")(function* (
     order: AssetOrder,
@@ -153,7 +128,7 @@ export const assetFlow = Effect.gen(function* () {
         });
 
       if (Predicate.isTagged(existing.value, "AssetConcluded"))
-        return yield* walletReceipt(existing.value.receipt);
+        return yield* walletStep(existing.value.receipt);
 
       if (Predicate.isTagged(existing.value, "AssetAuthorized"))
         return yield* reconcileWallet(existing.value);
@@ -295,7 +270,7 @@ export const assetFlow = Effect.gen(function* () {
             Effect.succeed(new AssetDraft({ request: stored.request })),
           WalletInactive: () => Effect.succeed(new NotOpened()),
           AssetAuthorized: reconcileWallet,
-          AssetConcluded: (concluded) => walletReceipt(concluded.receipt),
+          AssetConcluded: (concluded) => walletStep(concluded.receipt),
           AssetProposed: (proposed) =>
             Effect.succeed(new AssetDraft({ request: proposed.request })),
         });
@@ -316,7 +291,7 @@ export const assetFlow = Effect.gen(function* () {
 
     return yield* Match.valueTags(stored, {
       AssetAuthorized: reconcileWallet,
-      AssetConcluded: (concluded) => walletReceipt(concluded.receipt),
+      AssetConcluded: (concluded) => walletStep(concluded.receipt),
       AssetProposed: (proposed) =>
         Effect.succeed(new AssetDraft({ request: proposed.request })),
     });

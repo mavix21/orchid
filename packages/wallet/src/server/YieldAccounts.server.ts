@@ -36,8 +36,7 @@ import {
   type CallReverted,
   yieldAccountLedger,
 } from "../evm/yield-account.server";
-import { validateRpcTimeout } from "./rpc-settings.server";
-import { WalletSettings } from "./settings.server";
+import { defaultRpcTimeout } from "./settings.server";
 
 export class YieldAccountSettings extends Context.Service<
   YieldAccountSettings,
@@ -98,12 +97,10 @@ export class YieldAccounts extends Context.Service<
     Layer.effect(
       YieldAccounts,
       Effect.gen(function* () {
-        const settings = yield* WalletSettings;
         const { relayerSecret } = yield* YieldAccountSettings;
         const client = yield* HttpClient.HttpClient;
-        const deadline = yield* validateRpcTimeout(settings.rpcTimeout);
         const base = profile.yieldRoute.base;
-        const ledger = yieldAccountLedger(client, base, deadline);
+        const ledger = yieldAccountLedger(client, base, defaultRpcTimeout);
 
         const implementation = profile.yieldRoute.enabled
           ? base.delegationImplementation
@@ -225,7 +222,7 @@ export class YieldAccounts extends Context.Service<
           if (Option.isNone(submitted)) return new SavingsActivationRefused();
 
           yield* Effect.logInfo("Savings activation submitted", {
-            transaction: submitted.value.transaction,
+            transaction: submitted.value,
           });
 
           const receipt = yield* ledger

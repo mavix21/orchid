@@ -9,9 +9,14 @@ import {
   type UnclaimedFundsId,
   type PositiveAmount,
   SigningRequest,
+  type UnsignedEnvelope,
   needsTrustline,
 } from "../contract";
-import { draftClaimable, draftPaymentLink } from "../stellar/asset-envelopes";
+import {
+  type ClaimableInput,
+  draftClaimable,
+  draftPaymentLink,
+} from "../stellar/asset-envelopes";
 import { draftPlan } from "../stellar/asset-plans";
 import type { AssetPlan } from "./asset-plan.server";
 import type { Holdings, Issuer } from "./holdings.server";
@@ -86,6 +91,21 @@ export const assetChain = (
     };
   });
 
+  const draft = Effect.fn("Chain.draft")(function* (
+    address: AccountAddress,
+    build: (
+      drafting: Omit<ClaimableInput, "to" | "asset" | "amount">,
+    ) => UnsignedEnvelope,
+  ) {
+    const holder = yield* source(address);
+    const { expiresAt, ...bounds } = yield* window;
+
+    return new SigningRequest({
+      envelope: build({ ...bounds, source: holder, reserveSponsor }),
+      expiresAt,
+    });
+  });
+
   return {
     validAsset,
     issuedBy: isIssuedBy,
@@ -117,63 +137,15 @@ export const assetChain = (
         : read(ids.map(unclaimedFundsKey), (result) =>
             unclaimedFundsFromEntries(result.entries ?? [], reserveSponsor),
           ),
-    draftClaimable: Effect.fn("Chain.draftClaimable")(function* (
-      from: AccountAddress,
-      to: AccountAddress,
-      asset: Asset,
-      amount: PositiveAmount,
-    ) {
-      const holder = yield* source(from);
-      const { expiresAt, ...bounds } = yield* window;
-
-      return new SigningRequest({
-        envelope: draftClaimable({
-          ...bounds,
-          source: holder,
-          reserveSponsor,
-          to,
-          asset,
-          amount,
-        }),
-        expiresAt,
-      });
-    }),
-    draftPaymentLink: Effect.fn("Chain.draftPaymentLink")(function* (
-      from: AccountAddress,
-      to: AccountAddress,
-      asset: Asset,
-      amount: PositiveAmount,
-    ) {
-      const holder = yield* source(from);
-      const { expiresAt, ...bounds } = yield* window;
-
-      return new SigningRequest({
-        envelope: draftPaymentLink({
-          ...bounds,
-          source: holder,
-          reserveSponsor,
-          to,
-          asset,
-          amount,
-        }),
-        expiresAt,
-      });
-    }),
-    draftAsset: Effect.fn("Chain.draftAsset")(function* (
-      address: AccountAddress,
-      plan: AssetPlan,
-    ) {
-      const holder = yield* source(address);
-      const { expiresAt, ...bounds } = yield* window;
-
-      return new SigningRequest({
-        envelope: draftPlan(plan, {
-          ...bounds,
-          source: holder,
-          reserveSponsor,
-        }),
-        expiresAt,
-      });
-    }),
+    draftClaimable: (from, to, asset, amount) =>
+      draft(from, (drafting) =>
+        draftClaimable({ ...drafting, to, asset, amount }),
+      ),
+    draftPaymentLink: (from, to, asset, amount) =>
+      draft(from, (drafting) =>
+        draftPaymentLink({ ...drafting, to, asset, amount }),
+      ),
+    draftAsset: (address, plan) =>
+      draft(address, (drafting) => draftPlan(plan, drafting)),
   };
 };

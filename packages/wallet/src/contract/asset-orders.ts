@@ -34,8 +34,6 @@ export const AssetAction = Schema.Union([
   ReceiveLink,
 ]);
 
-export type AssetAction = typeof AssetAction.Type;
-
 export class AssetOrder extends Schema.Class<AssetOrder>(
   "@workspace/wallet/AssetOrder",
 )({
@@ -128,7 +126,6 @@ export class LinkUnclaimable extends Schema.TaggedClass<LinkUnclaimable>()(
 export const UnclaimedFundsGoneStatus = Schema.Literals([
   "reclaimed",
   "claimed",
-  "clawed_back",
   "unresolved",
 ]);
 

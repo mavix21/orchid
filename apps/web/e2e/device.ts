@@ -1,12 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { type Page, expect } from "@playwright/test";
-import {
-  Keypair,
-  Networks,
-  Operation,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import {
   AccountAddress,
   CredentialId,
@@ -17,10 +11,11 @@ import {
   Username,
   localEnvelopeVersion,
 } from "@workspace/wallet";
-import { fundWithFriendbot, horizon, usdc } from "@workspace/wallet/testnet";
+import { fundWithUsdcTrustline } from "@workspace/wallet/testnet";
 import * as Schema from "effect/Schema";
 
 import { e2eContainer } from "./checkout";
+import { required } from "./database";
 
 export const addAuthenticator = async (page: Page, hasPrf: boolean) => {
   const session = await page.context().newCDPSession(page);
@@ -141,8 +136,14 @@ export const countPosts = (page: Page, path: string) => {
   return () => posts;
 };
 
-const runSql = (sql: string, failure: string) => {
-  const result = spawnSync(
+const StoredWallet = Schema.Struct({
+  public: Schema.Struct({ address: Schema.String }),
+});
+
+const StoredLinks = Schema.Array(Schema.Struct({ ciphertext: Schema.String }));
+
+const runSql = (sql: string, failure: string) =>
+  required(
     "docker",
     [
       "exec",
@@ -157,14 +158,8 @@ const runSql = (sql: string, failure: string) => {
       "-d",
       "orchid",
     ],
-    { input: sql, encoding: "utf8" },
-  );
-
-  if (result.status !== 0)
-    throw new Error(`${failure}: ${result.stderr || result.stdout}`);
-
-  return result.stdout.trim();
-};
+    { input: sql, failure },
+  ).trim();
 
 export const markWalletRecovered = (address: AccountAddress) => {
   runSql(
@@ -189,25 +184,34 @@ export const walletActive = (address: AccountAddress) =>
     "Failed to read the wallet",
   ) === "1";
 
-export const storedWalletAddress = (page: Page) =>
+const storedEntry = (page: Page, key: "wallet" | "payment-links") =>
   page.evaluate(
-    () =>
-      new Promise<string>((resolve, reject) => {
+    (entry) =>
+      new Promise<Schema.Json | undefined>((resolve, reject) => {
         const request = indexedDB.open("orchid-device", 1);
 
+        request.addEventListener("upgradeneeded", () => {
+          if (!request.result.objectStoreNames.contains("entries"))
+            request.result.createObjectStore("entries");
+        });
         request.addEventListener("error", () => reject(request.error));
         request.addEventListener("success", () => {
           const tx = request.result.transaction("entries", "readonly");
-          const get = tx.objectStore("entries").get("wallet");
+          const get = tx.objectStore("entries").get(entry);
 
           get.addEventListener("error", () => reject(get.error));
           tx.addEventListener("complete", () => {
             request.result.close();
-            resolve(get.result.public.address);
+            resolve(get.result);
           });
         });
       }),
+    key,
   );
+
+export const storedWalletAddress = async (page: Page) =>
+  Schema.decodeUnknownSync(StoredWallet)(await storedEntry(page, "wallet"))
+    .public.address;
 
 interface SeededCredential {
   readonly id: string;
@@ -246,7 +250,6 @@ const seededRecord = (
       public: new PublicDeviceWallet({
         address,
         username,
-        backup: "stored",
       }),
       credential: new PinnedCredential({
         id: credentialId,
@@ -266,51 +269,15 @@ const seededRecord = (
   );
 };
 
-export const storedWalletRecord = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<boolean>((resolve, reject) => {
-        const request = indexedDB.open("orchid-device", 1);
+export const storedWalletRecord = async (page: Page) =>
+  (await storedEntry(page, "wallet")) !== undefined;
 
-        request.addEventListener("upgradeneeded", () => {
-          if (!request.result.objectStoreNames.contains("entries"))
-            request.result.createObjectStore("entries");
-        });
-        request.addEventListener("error", () => reject(request.error));
-        request.addEventListener("success", () => {
-          const tx = request.result.transaction("entries", "readonly");
-          const get = tx.objectStore("entries").get("wallet");
-
-          get.addEventListener("error", () => reject(get.error));
-          tx.addEventListener("complete", () => {
-            request.result.close();
-            resolve(get.result !== undefined);
-          });
-        });
-      }),
-  );
-
-const fundAccountWithUsdcTrustline = async (keypair: Keypair) => {
-  const account = await fundWithFriendbot(keypair.publicKey());
-
-  const trustline = new TransactionBuilder(account, {
-    fee: "10000",
-    networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(Operation.changeTrust({ asset: usdc }))
-    .setTimeout(60)
-    .build();
-
-  trustline.sign(keypair);
-  await horizon.submitTransaction(trustline);
-};
-
-export const seedWallet = async (page: Page, usernameText: string) => {
+const seedWallet = async (page: Page, usernameText: string) => {
   const keypair = Keypair.random();
   const address = Schema.decodeSync(AccountAddress)(keypair.publicKey());
   const username = Schema.decodeSync(Username)(usernameText);
 
-  await fundAccountWithUsdcTrustline(keypair);
+  await fundWithUsdcTrustline(keypair);
 
   const credential = await addSeededCredential(page);
 
@@ -347,22 +314,27 @@ export const seedWallet = async (page: Page, usernameText: string) => {
   return { address };
 };
 
-export const confirmSession = async (page: Page) => {
-  await page.getByTestId("confirm-session").click();
-  await expect(page.getByTestId("session-confirmation")).toBeHidden({
-    timeout: 30_000,
-  });
-};
+export const recordShares = async (page: Page) => {
+  const shared: Array<string> = [];
 
-export const visit = async (page: Page, path: string) => {
-  await page.goto(path);
-  await confirmSession(page);
+  await page.exposeFunction("recordShare", (text: string) => {
+    shared.push(text);
+  });
+  await page.addInitScript({
+    content: `Object.defineProperty(navigator, "share", { configurable: true, value: (data) => window.recordShare(data.text) });`,
+  });
+
+  return shared;
 };
 
 export const openWallet = async (page: Page, usernameText: string) => {
   const { address } = await seedWallet(page, usernameText);
 
-  await visit(page, "/home");
+  await page.goto("/home");
+  await page.getByTestId("confirm-session").click();
+  await expect(page.getByTestId("session-confirmation")).toBeHidden({
+    timeout: 30_000,
+  });
   await expect(page).toHaveURL("/home", { timeout: 60_000 });
 
   return address;
@@ -417,33 +389,17 @@ export const withoutPrf = async (
       }),
     ),
   );
-
-  return replacement;
 };
 
-export const storedLinkCiphertexts = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<Array<string>>((resolve, reject) => {
-        const request = indexedDB.open("orchid-device", 1);
+export const storedLinkCiphertexts = async (page: Page) => {
+  const links = await storedEntry(page, "payment-links");
 
-        request.addEventListener("error", () => reject(request.error));
-        request.addEventListener("success", () => {
-          const tx = request.result.transaction("entries", "readonly");
-          const get = tx.objectStore("entries").get("payment-links");
-
-          get.addEventListener("error", () => reject(get.error));
-          tx.addEventListener("complete", () => {
-            request.result.close();
-            resolve(
-              Array.isArray(get.result)
-                ? get.result.map((entry) => String(entry.ciphertext))
-                : [],
-            );
-          });
-        });
-      }),
-  );
+  return links === undefined
+    ? []
+    : Schema.decodeUnknownSync(StoredLinks)(links).map(
+        (link) => link.ciphertext,
+      );
+};
 
 export const storedText = (page: Page) =>
   page.evaluate(async () => {

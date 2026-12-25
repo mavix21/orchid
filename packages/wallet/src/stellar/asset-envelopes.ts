@@ -20,7 +20,7 @@ import {
   precisionOf,
 } from "../contract";
 import { fromStellarAsset, toStellarAsset } from "./assets";
-import { bounds } from "./bounds";
+import { type Bounds, bounds } from "./bounds";
 import { reclaimDelay } from "../policy";
 import { baseFee, networkPassphrase } from "./network";
 
@@ -43,30 +43,24 @@ export class TrustlineRemovalFacts extends Schema.TaggedClass<TrustlineRemovalFa
   },
 ) {}
 
+const claimableFields = {
+  ...bounds,
+  from: AccountAddress,
+  to: AccountAddress,
+  asset: Asset,
+  amount: PositiveAmount,
+  reserveSponsor: AccountAddress,
+  unclaimedFunds: UnclaimedFundsId,
+};
+
 export class ClaimableFacts extends Schema.TaggedClass<ClaimableFacts>()(
   "ClaimableFacts",
-  {
-    ...bounds,
-    from: AccountAddress,
-    to: AccountAddress,
-    asset: Asset,
-    amount: PositiveAmount,
-    reserveSponsor: AccountAddress,
-    unclaimedFunds: UnclaimedFundsId,
-  },
+  claimableFields,
 ) {}
 
 export class PaymentLinkFacts extends Schema.TaggedClass<PaymentLinkFacts>()(
   "PaymentLinkFacts",
-  {
-    ...bounds,
-    from: AccountAddress,
-    to: AccountAddress,
-    asset: Asset,
-    amount: PositiveAmount,
-    reserveSponsor: AccountAddress,
-    unclaimedFunds: UnclaimedFundsId,
-  },
+  claimableFields,
 ) {}
 
 export class ClaimFacts extends Schema.TaggedClass<ClaimFacts>()("ClaimFacts", {
@@ -164,8 +158,8 @@ export function draftTrustlineRemoval(
   );
 }
 
-export function draftClaimable(input: ClaimableInput): UnsignedEnvelope {
-  return finish(
+const draftBalance = (input: ClaimableInput, reclaim: xdr.ClaimPredicate) =>
+  finish(
     sponsored(
       start(input),
       input.reserveSponsor,
@@ -174,39 +168,23 @@ export function draftClaimable(input: ClaimableInput): UnsignedEnvelope {
         amount: formatAmount(input.amount, precisionOf(input.asset)),
         claimants: [
           new Claimant(input.to, Claimant.predicateUnconditional()),
-          new Claimant(
-            input.source.accountId(),
-            Claimant.predicateNot(
-              Claimant.predicateBeforeRelativeTime(reclaimDelay.toString()),
-            ),
-          ),
+          new Claimant(input.source.accountId(), reclaim),
         ],
       }),
     ),
     input,
   );
-}
 
-export function draftPaymentLink(input: ClaimableInput): UnsignedEnvelope {
-  return finish(
-    sponsored(
-      start(input),
-      input.reserveSponsor,
-      Operation.createClaimableBalance({
-        asset: toStellarAsset(input.asset),
-        amount: formatAmount(input.amount, precisionOf(input.asset)),
-        claimants: [
-          new Claimant(input.to, Claimant.predicateUnconditional()),
-          new Claimant(
-            input.source.accountId(),
-            Claimant.predicateUnconditional(),
-          ),
-        ],
-      }),
-    ),
+export const draftClaimable = (input: ClaimableInput) =>
+  draftBalance(
     input,
+    Claimant.predicateNot(
+      Claimant.predicateBeforeRelativeTime(reclaimDelay.toString()),
+    ),
   );
-}
+
+export const draftPaymentLink = (input: ClaimableInput) =>
+  draftBalance(input, Claimant.predicateUnconditional());
 
 export function draftClaim(input: ClaimInput): UnsignedEnvelope {
   const claim = Operation.claimClaimableBalance({
@@ -226,12 +204,6 @@ export function draftClaim(input: ClaimInput): UnsignedEnvelope {
   );
 }
 
-interface Pinned {
-  readonly sequence: string;
-  readonly minTime: number;
-  readonly maxTime: number;
-}
-
 export function claimableBalanceOf(
   envelope: UnsignedEnvelope,
 ): Option.Option<UnclaimedFundsId> {
@@ -248,7 +220,7 @@ export function claimableBalanceOf(
 export function readAssetEnvelope(
   tx: Transaction,
   envelope: UnsignedEnvelope,
-  fields: Pinned,
+  fields: Bounds,
 ): Option.Option<AssetFacts> {
   const address = Schema.decodeSync(AccountAddress)(tx.source);
 
@@ -304,55 +276,24 @@ export function readAssetEnvelope(
         second.claimants[0]?.destination,
       );
 
-      if (
-        Option.isSome(amount) &&
-        to !== address &&
-        draftClaimable({
-          ...drafting(),
-          reserveSponsor,
-          to,
-          asset,
-          amount: amount.value,
-        }) === envelope
-      )
-        return Option.some(
-          new ClaimableFacts({
-            ...fields,
-            from: address,
-            to,
-            asset,
-            amount: amount.value,
-            reserveSponsor,
-            unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
-              tx.getClaimableBalanceId(1),
-            ),
-          }),
-        );
+      if (Option.isNone(amount) || to === address) return Option.none();
 
-      if (
-        Option.isSome(amount) &&
-        to !== address &&
-        draftPaymentLink({
-          ...drafting(),
-          reserveSponsor,
-          to,
-          asset,
-          amount: amount.value,
-        }) === envelope
-      )
-        return Option.some(
-          new PaymentLinkFacts({
-            ...fields,
-            from: address,
-            to,
-            asset,
-            amount: amount.value,
-            reserveSponsor,
-            unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
-              tx.getClaimableBalanceId(1),
-            ),
-          }),
-        );
+      const terms = { reserveSponsor, to, asset, amount: amount.value };
+
+      const facts = () => ({
+        ...fields,
+        ...terms,
+        from: address,
+        unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
+          tx.getClaimableBalanceId(1),
+        ),
+      });
+
+      if (draftClaimable({ ...drafting(), ...terms }) === envelope)
+        return Option.some(new ClaimableFacts(facts()));
+
+      if (draftPaymentLink({ ...drafting(), ...terms }) === envelope)
+        return Option.some(new PaymentLinkFacts(facts()));
     }
   }
 

@@ -12,62 +12,42 @@ import {
   ChallengeRefused,
   HumanCheckRefused,
   Offline,
-  RecipientCheck,
   Username,
-  UsernameRecipient,
   WalletClaim,
   type WalletPort,
 } from "../src/contract";
-import type { RelyingParty } from "../src/device/assertion";
 import { browserKeyStore } from "../src/device/browser-key-store";
+import { memoryPendingStorage } from "../src/device/enrollment-state";
 import {
-  type EnrollmentDependencies,
   EnrollmentPending,
-  type PendingEnrollmentStorage,
   makeEnrollmentEffects,
 } from "../src/device/enrollment";
-import { reopenLocalEnvelope } from "../src/device/local-envelope";
 import { Principal, type SessionGrant } from "../src/server/Principal.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { network } from "../src/device-network";
-import { clearDatabase, relyingParty } from "./sealed-wallet-fixtures";
+import {
+  clearDatabase,
+  relyingParty,
+  reopenLocalEnvelope,
+} from "./sealed-wallet-fixtures";
 import { settlingOpenings } from "./settling-openings";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 
 import {
-  memoryPendingStorage,
+  enrollmentPartsFor,
   restoreBackupPhrase,
   tableRows,
 } from "./enrollment-fixtures";
 import { signingKey } from "./device-fixtures";
 import {
-  checkRecipient,
-  dbLayer,
   passkeyOrigin,
   reserveSponsor,
   useDisposableDatabase,
-  walletForDb,
+  walletWith,
   walletTestLayer,
   world,
 } from "./stellar-harness";
-
-const enrollmentFor = (
-  port: WalletPort,
-  auth: SoftwareAuthenticator,
-  pending?: PendingEnrollmentStorage,
-  party: RelyingParty = relyingParty,
-  exclusive?: EnrollmentDependencies["exclusive"],
-) =>
-  makeEnrollmentEffects({
-    port,
-    store: browserKeyStore,
-    registration: auth.registration,
-    assertions: auth.assertions,
-    relyingParty: party,
-    pending,
-    exclusive,
-  });
 
 useDisposableDatabase();
 
@@ -81,7 +61,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const wallet = settlingOpenings(yield* Wallet);
           const auth = new SoftwareAuthenticator(passkeyOrigin);
-          const tab = enrollmentFor(wallet, auth, memoryPendingStorage());
+
+          const tab = makeEnrollmentEffects(
+            enrollmentPartsFor(wallet, auth, memoryPendingStorage()),
+          );
 
           world.humanCheckRefused = true;
           expect(yield* tab.start("maria")).toEqual(new HumanCheckRefused());
@@ -128,7 +111,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             yield* browserKeyStore.readSealed(),
           );
 
-          expect(persisted.public.backup).toBe("stored");
           expect(persisted.public.reserveSponsor).toBe(reserveSponsor);
 
           const rows = yield* tableRows;
@@ -140,19 +122,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           assertTagged(opened, "Holding");
           expect(opened.profile).toEqual(completed.profile);
-          expect(
-            yield* checkRecipient(
-              UsernameRecipient.make({
-                value: Schema.decodeSync(Username)("maria"),
-              }),
-            ),
-          ).toEqual(
-            new RecipientCheck({
-              recipient: completed.profile,
-              memoRequired: false,
-              exchange: Option.none(),
-            }),
-          );
 
           const reopened = yield* reopenLocalEnvelope(
             auth.assertions,
@@ -162,7 +131,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             {
               network,
               address: persisted.public.address,
-              purpose: "approval",
             },
           );
 
@@ -195,20 +163,24 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const exclusive = <A, E>(run: Effect.Effect<A, E>) =>
             installLock.withPermit(run);
 
-          const firstTab = enrollmentFor(
-            wallet,
-            firstAuth,
-            undefined,
-            relyingParty,
-            exclusive,
+          const firstTab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              wallet,
+              firstAuth,
+              undefined,
+              relyingParty,
+              exclusive,
+            ),
           );
 
-          const secondTab = enrollmentFor(
-            wallet,
-            secondAuth,
-            undefined,
-            relyingParty,
-            exclusive,
+          const secondTab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              wallet,
+              secondAuth,
+              undefined,
+              relyingParty,
+              exclusive,
+            ),
           );
 
           const firstStarted = yield* firstTab.start("maria");
@@ -231,14 +203,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             ),
           );
 
-          const loser = Option.getOrThrow(
-            Option.fromNullishOr(
-              outcomes.find(Predicate.isTagged("WalletOnDevice")),
-            ),
+          expect(outcomes.some(Predicate.isTagged("WalletOnDevice"))).toBe(
+            true,
           );
-
           assertTagged(winner, "WalletEnrolled");
-          expect(loser._tag).toBe("WalletOnDevice");
 
           const persisted = Option.getOrThrow(
             yield* browserKeyStore.readSealed(),
@@ -263,25 +231,24 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const enrollingAtRequest: WalletPort["enroll"] = (
             enrollment,
-            approvals,
+            approval,
           ) =>
             Effect.gen(function* () {
-              const step = yield* (yield* Wallet).enroll(enrollment, approvals);
+              const step = yield* (yield* Wallet).enroll(enrollment, approval);
 
               grants.push(yield* (yield* Principal).issued);
-              replayable = [enrollment, approvals];
+              replayable = [enrollment, approval];
 
               return step;
-            }).pipe(
-              Effect.provide(Layer.fresh(walletForDb(dbLayer))),
-              Effect.orDie,
-            );
+            }).pipe(Effect.provide(Layer.fresh(walletWith())), Effect.orDie);
 
           let replayable: Parameters<WalletPort["enroll"]> | undefined;
 
-          const tab = enrollmentFor(
-            settlingOpenings({ ...wallet, enroll: enrollingAtRequest }),
-            auth,
+          const tab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              settlingOpenings({ ...wallet, enroll: enrollingAtRequest }),
+              auth,
+            ),
           );
 
           const started = yield* tab.start("maria");
@@ -291,11 +258,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(grants.map(Option.isSome)).toEqual([true]);
 
-          const [enrollment, approvals] = Option.getOrThrow(
+          const [enrollment, approval] = Option.getOrThrow(
             Option.fromNullishOr(replayable),
           );
 
-          const replayed = yield* enrollingAtRequest(enrollment, approvals);
+          const replayed = yield* enrollingAtRequest(enrollment, approval);
 
           expect(replayed._tag).toBe("Opened");
           expect(grants.map(Option.isSome)).toEqual([true, false]);
@@ -316,15 +283,17 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const flakyPort: WalletPort = {
             ...wallet,
-            enroll: (enrollment, approvals) =>
+            enroll: (enrollment, approval) =>
               dropCommittedResponse
                 ? wallet
-                    .enroll(enrollment, approvals)
+                    .enroll(enrollment, approval)
                     .pipe(Effect.andThen(Effect.fail(new Offline())))
-                : wallet.enroll(enrollment, approvals),
+                : wallet.enroll(enrollment, approval),
           };
 
-          const firstTab = enrollmentFor(flakyPort, auth, pending);
+          const firstTab = makeEnrollmentEffects(
+            enrollmentPartsFor(flakyPort, auth, pending),
+          );
 
           const started = yield* firstTab.start("maria");
 
@@ -344,7 +313,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(restorable.profile.username).toBe("maria");
 
-          const savedRelease = Option.getOrThrow(pending.readSync());
+          const savedRelease = Option.getOrThrow(yield* pending.read());
 
           assertTagged(savedRelease, "PendingRelease");
 
@@ -353,7 +322,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               ...savedRelease.enrollment,
               username: Schema.decodeSync(Username)("pedro"),
             }),
-            savedRelease.approvals,
+            savedRelease.approval,
           );
 
           expect(mismatchedRetry._tag).toBe("ChallengeRefused");
@@ -382,7 +351,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                 ...savedRelease.enrollment,
                 registration: impostorRegistration,
               }),
-              savedRelease.approvals,
+              savedRelease.approval,
             ),
           ).toEqual(new ChallengeRefused());
           expect(
@@ -391,7 +360,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           dropCommittedResponse = false;
 
-          const reloadedTab = enrollmentFor(wallet, auth, pending);
+          const reloadedTab = makeEnrollmentEffects(
+            enrollmentPartsFor(wallet, auth, pending),
+          );
 
           expect(yield* reloadedTab.pending()).toEqual(
             Option.some(

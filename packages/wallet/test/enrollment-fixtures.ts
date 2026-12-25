@@ -1,9 +1,13 @@
-import { expect } from "@effect/vitest";
 import { Database } from "@workspace/db";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { BackupFound, type WalletPort } from "../src/contract";
+import type { WalletPort } from "../src/contract";
+import type { RelyingParty } from "../src/device/assertion";
+import { browserKeyStore } from "../src/device/browser-key-store";
+import { relyingParty } from "./sealed-wallet-fixtures";
+import { assertTagged } from "./tagged";
 import {
+  type EnrollmentDependencies,
   type PendingEnrollmentRecord,
   type PendingEnrollmentStorage,
   PendingActivation,
@@ -14,7 +18,7 @@ import { backupSalt, openPhrase } from "../src/device/phrase-seal";
 import { backups, usernames, wallets } from "../src/server/tables.server";
 import { SoftwareAuthenticator } from "./software-authenticator";
 
-const withTamperedEnvelope = (record: PendingEnrollmentRecord) => {
+export const withTamperedEnvelope = (record: PendingEnrollmentRecord) => {
   const ciphertext = Uint8Array.from(record.candidate.envelope.ciphertext);
 
   ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
@@ -32,33 +36,21 @@ const withTamperedEnvelope = (record: PendingEnrollmentRecord) => {
   });
 };
 
-export const memoryPendingStorage = (): PendingEnrollmentStorage & {
-  tamperEnvelope: boolean;
-  readSync(): Option.Option<PendingEnrollmentRecord>;
-} => {
-  let saved = Option.none<PendingEnrollmentRecord>();
-
-  const storage = {
-    tamperEnvelope: false,
-    read: () =>
-      Effect.sync(() =>
-        storage.tamperEnvelope
-          ? Option.map(saved, withTamperedEnvelope)
-          : saved,
-      ),
-    write: (record: PendingEnrollmentRecord) =>
-      Effect.sync(() => {
-        saved = Option.some(record);
-      }),
-    clear: () =>
-      Effect.sync(() => {
-        saved = Option.none();
-      }),
-    readSync: () => saved,
-  };
-
-  return storage;
-};
+export const enrollmentPartsFor = (
+  port: WalletPort,
+  auth: SoftwareAuthenticator,
+  pending?: PendingEnrollmentStorage,
+  party: RelyingParty = relyingParty,
+  exclusive?: EnrollmentDependencies["exclusive"],
+): EnrollmentDependencies => ({
+  port,
+  store: browserKeyStore,
+  registration: auth.registration,
+  assertions: auth.assertions,
+  relyingParty: party,
+  pending,
+  exclusive,
+});
 
 export const tableRows = Effect.gen(function* () {
   const db = yield* Database;
@@ -83,10 +75,7 @@ export const restoreBackupPhrase = (
 
     const restored = yield* port.restore(authenticated.assertion);
 
-    expect(restored).toBeInstanceOf(BackupFound);
-
-    if (!(restored instanceof BackupFound))
-      throw new Error("Expected BackupFound");
+    assertTagged(restored, "BackupFound");
 
     return {
       profile: restored.profile,

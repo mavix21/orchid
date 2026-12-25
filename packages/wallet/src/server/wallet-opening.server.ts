@@ -1,13 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   AccountAddress,
   AddressBound,
   type Approval,
-  type Approvals,
   HumanCheckRefused,
   type HumanCheckToken,
   InvalidAddress,
@@ -17,7 +15,6 @@ import {
   OpeningPending,
   OpenStep,
   Profile,
-  UsernameTaken,
   WalletClaim,
 } from "../contract";
 import { Chain, ChainUnreachable, Sealed } from "./Chain.server";
@@ -51,29 +48,14 @@ export const openingFlow = Effect.gen(function* () {
       : new AddressBound({ profile });
   });
 
-  const activated = (
-    active:
-      | Option.Option<Profile>
-      | UsernameTaken
-      | AddressBound
-      | HumanCheckRefused,
-  ): OpenStep => {
-    if (
-      Predicate.isTagged(active, "UsernameTaken") ||
-      Predicate.isTagged(active, "AddressBound") ||
-      active instanceof HumanCheckRefused
-    )
-      return active;
-
-    return Option.isSome(active)
-      ? new Opened({ profile: active.value })
-      : new OpeningPending();
-  };
+  const activated = (active: Option.Option<Profile>): OpenStep =>
+    Option.match(active, {
+      onNone: () => new OpeningPending(),
+      onSome: (profile) => new Opened({ profile }),
+    });
 
   const activation = Effect.fn("Wallet.activation")(function* (
     row: WalletRow,
-    claim: WalletClaim,
-    binding: Binding,
   ): Effect.fn.Return<OpenStep, StoreFailure | ChainUnreachable> {
     const attempt = openingAttempt(row);
 
@@ -87,7 +69,7 @@ export const openingFlow = Effect.gen(function* () {
         return new OpeningPending();
     }
 
-    return activated(yield* directory.activate(row, claim, binding));
+    return activated(yield* directory.activate(row));
   });
 
   const reconcileOpening = Effect.fn("Wallet.reconcileOpening")(function* ({
@@ -107,11 +89,7 @@ export const openingFlow = Effect.gen(function* () {
     const address = Schema.decodeSync(AccountAddress)(row.address);
 
     if ((yield* readStanding(address)) === "open") {
-      const profile = yield* directory.profile(row);
-
-      const step = activated(
-        yield* directory.activate(row, new WalletClaim(profile), unchecked),
-      );
+      const step = activated(yield* directory.activate(row));
 
       return !Predicate.isTagged(step, "Opened");
     }
@@ -127,29 +105,17 @@ export const openingFlow = Effect.gen(function* () {
     return true;
   });
 
-  const lone = (approvals: Approvals): Option.Option<Approval> => {
-    const [first, ...rest] = approvals;
+  const draftedOrPending = (row: WalletRow) => {
+    const attempt = openingAttempt(row);
 
-    return rest.length === 0 ? Option.some(first) : Option.none();
+    return Option.isSome(attempt) && attempt.value instanceof OpeningDraft
+      ? attempt.value
+      : new OpeningPending();
   };
-
-  const sealDraft = Effect.fn("Wallet.sealDraft")(function* (
-    draft: OpeningDraft,
-    approvals: Approvals,
-    holder: AccountAddress,
-  ) {
-    const approval = lone(approvals);
-
-    if (Option.isNone(approval)) return Option.none<Sealed>();
-
-    return yield* chain
-      .seal(draft.request, approval.value, holder)
-      .pipe(Effect.option);
-  });
 
   const openWith = Effect.fn("Wallet.open")(function* (
     claim: WalletClaim,
-    approvals: Option.Option<Approvals>,
+    approval: Option.Option<Approval>,
     binding: Binding,
   ): Effect.fn.Return<OpenStep, StoreFailure | ChainUnreachable> {
     if (!chain.validAddress(claim.address))
@@ -173,21 +139,7 @@ export const openingFlow = Effect.gen(function* () {
       const drafted = yield* chain.draftOpening(claim.address);
       const written = yield* directory.start(claim.address, drafted);
 
-      if (written.status === "active") return new OpeningPending();
-
-      const stored = openingAttempt(written);
-
-      if (Option.isSome(stored))
-        return stored.value instanceof OpeningDraft
-          ? stored.value
-          : new OpeningPending();
-
-      const redrafted = yield* directory.draft(written, drafted);
-      const committed = openingAttempt(redrafted);
-
-      return Option.isSome(committed) && committed.value instanceof OpeningDraft
-        ? committed.value
-        : new OpeningPending();
+      return draftedOrPending(written);
     }
 
     const row = existing.value;
@@ -201,19 +153,14 @@ export const openingFlow = Effect.gen(function* () {
     }
 
     if (usable && (yield* directory.bound(claim)))
-      return yield* activation(row, claim, binding);
+      return yield* activation(row);
 
     const attempt = openingAttempt(row);
 
     if (Option.isSome(attempt) && attempt.value instanceof Sealed) {
       const settlement = yield* chain.settlement(attempt.value);
 
-      const unfinished = Match.valueTags(settlement, {
-        Undecided: () => true,
-        Applied: () => false,
-        Rejected: () => false,
-        Expired: () => false,
-      });
+      const unfinished = Predicate.isTagged(settlement, "Undecided");
 
       if (Predicate.isTagged(settlement, "Applied"))
         return new OpeningPending();
@@ -228,7 +175,7 @@ export const openingFlow = Effect.gen(function* () {
       }
 
       if (expiredOpening && (yield* readStanding(claim.address)) === "open")
-        return yield* activation(row, claim, binding);
+        return yield* activation(row);
     }
 
     if (
@@ -238,9 +185,11 @@ export const openingFlow = Effect.gen(function* () {
     ) {
       const pending = attempt.value;
 
-      if (Option.isNone(approvals)) return pending;
+      if (Option.isNone(approval)) return pending;
 
-      const sealed = yield* sealDraft(pending, approvals.value, claim.address);
+      const sealed = yield* chain
+        .seal(pending.request, approval.value, claim.address)
+        .pipe(Effect.option);
 
       if (Option.isNone(sealed)) return pending;
 
@@ -265,18 +214,15 @@ export const openingFlow = Effect.gen(function* () {
 
     const drafted = yield* chain.draftOpening(claim.address);
     const written = yield* directory.draft(row, drafted);
-    const stored = openingAttempt(written);
 
-    return Option.isSome(stored) && stored.value instanceof OpeningDraft
-      ? stored.value
-      : new OpeningPending();
+    return draftedOrPending(written);
   });
 
   const open = (
     claim: WalletClaim,
-    approvals: Option.Option<Approvals>,
+    approval: Option.Option<Approval>,
     token: Option.Option<HumanCheckToken>,
-  ) => openWith(claim, approvals, checkedBinding(humanCheck.verify(token)));
+  ) => openWith(claim, approval, checkedBinding(humanCheck.verify(token)));
 
   const resume = (profile: Profile) =>
     openWith(new WalletClaim(profile), Option.none(), unchecked);

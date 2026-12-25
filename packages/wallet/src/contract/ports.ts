@@ -1,6 +1,6 @@
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
-import type { Approval, Approvals } from "./approval";
+import type { Approval } from "./approval";
 import type { AssetOrder, AssetOrderId } from "./asset-orders";
 import type {
   BackupEnrollment,
@@ -13,16 +13,10 @@ import type { WalletUnavailable } from "./failures";
 import type { HumanCheckToken } from "./human-check";
 import type { AccountAddress } from "./identity";
 import type { PaymentLinkReceipt } from "./payment-links";
-import type {
-  CancelPaymentRequestStep,
-  OpenPaymentRequestsStep,
-  PaymentRequestId,
-  PaymentRequestStep,
-} from "./payment-requests";
+import type { PaymentRequestId, PaymentRequestPort } from "./payment-requests";
 import type { LocalCurrency, PayoutStep } from "./payouts";
 import type {
   ActivityCursor,
-  ActivityStep,
   AssetStep,
   EnrollStep,
   EnrollmentChallengeStep,
@@ -47,7 +41,7 @@ export interface WalletPort<E = WalletUnavailable> {
   overview(address: AccountAddress): Effect.Effect<Overview, E>;
   open(
     claim: WalletClaim,
-    approvals: Option.Option<Approvals>,
+    approval: Option.Option<Approval>,
     humanCheck?: Option.Option<HumanCheckToken>,
   ): Effect.Effect<OpenStep, E>;
   transfer(
@@ -59,11 +53,6 @@ export interface WalletPort<E = WalletUnavailable> {
     approval: Option.Option<Approval>,
   ): Effect.Effect<AssetStep, E>;
   paymentLinks(address: AccountAddress): Effect.Effect<PaymentLinksStep, E>;
-  activity(
-    address: AccountAddress,
-    before?: ActivityCursor,
-    movedLedger?: number,
-  ): Effect.Effect<ActivityStep, E>;
   paymentLink(link: AccountAddress): Effect.Effect<PaymentLinkStep, E>;
   claimPaymentLink(
     order: ExternalLinkOrder,
@@ -89,25 +78,22 @@ export interface WalletPort<E = WalletUnavailable> {
   ): Effect.Effect<EnrollmentChallengeStep, E>;
   enroll(
     enrollment: BackupEnrollment,
-    approvals: Approvals,
+    approval: Approval,
   ): Effect.Effect<EnrollStep, E>;
   restore(assertion: PasskeyAssertion): Effect.Effect<RestoreStep, E>;
   sessionChallenge(): Effect.Effect<PasskeyChallenge, E>;
   beginSession(assertion: PasskeyAssertion): Effect.Effect<SessionStep, E>;
 }
 
-export interface RequestPaymentsPort<E = WalletUnavailable> {
+export interface RequestPaymentsPort<E = WalletUnavailable> extends Pick<
+  PaymentRequestPort<E>,
+  "read" | "open" | "cancel"
+> {
   pay(
     id: PaymentRequestId,
     order: TransferOrder,
     approval: Option.Option<Approval>,
   ): Effect.Effect<PayPaymentRequestStep, E>;
-  read(id: PaymentRequestId): Effect.Effect<PaymentRequestStep, E>;
-  open(address: AccountAddress): Effect.Effect<OpenPaymentRequestsStep, E>;
-  cancel(
-    address: AccountAddress,
-    id: PaymentRequestId,
-  ): Effect.Effect<CancelPaymentRequestStep, E>;
   activity(
     address: AccountAddress,
     before?: ActivityCursor,

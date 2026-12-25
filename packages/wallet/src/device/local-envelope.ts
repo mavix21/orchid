@@ -1,25 +1,13 @@
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { AccountAddress } from "../contract";
-import {
-  type AssertionCeremony,
-  AssertionIntent,
-  AssertionRejected,
-  type OperationPurpose,
-  type PinnedCredential,
-  type PrfOutputMissing,
-  type RelyingParty,
-  type WrongCredential,
-  verifyPinnedAssertion,
-} from "./assertion";
-import type { PasskeyCancelled, PasskeyFailed } from "./passkeys";
 import { canonicalTuple, sha256 } from "./canonical-digest";
 import { SecretPhrase } from "./secret-phrase";
 import { phraseAddress } from "./signing";
+import { decryptText, encryptText } from "./text-seal";
 import {
   LocalPhraseEnvelope,
   type LocalEnvelopeContext,
@@ -29,18 +17,9 @@ import {
   matchesEnvelopeContext,
 } from "./sealed-records";
 
-export {
-  type LocalEnvelopeContext,
-  LocalPhraseEnvelope,
-  aesGcmTagLength,
-  envelopeIvLength,
-  installationSaltLength,
-  localEnvelopeVersion,
-  matchesEnvelopeContext,
-} from "./sealed-records";
+export { LocalPhraseEnvelope, localEnvelopeVersion } from "./sealed-records";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export class EnvelopeSealed extends Data.TaggedClass("EnvelopeSealed")<{
   readonly envelope: LocalPhraseEnvelope;
@@ -65,19 +44,6 @@ export interface SealLocalEnvelopeInput extends LocalEnvelopeContext {
   readonly phrase: SecretPhrase;
   readonly salt: Uint8Array;
 }
-
-export interface ReopenLocalEnvelopeContext {
-  readonly network: string;
-  readonly address: AccountAddress;
-  readonly purpose: OperationPurpose;
-}
-
-export type ReopenLocalEnvelopeOutcome =
-  | PhraseOpened
-  | CorruptEnvelope
-  | WrongCredential
-  | AssertionRejected
-  | PrfOutputMissing;
 
 const versionTag = encoder.encode(`v${localEnvelopeVersion}`);
 
@@ -119,39 +85,15 @@ const envelopeAad = (
     context.salt,
   ]);
 
-const deriveEnvelopeKey = (
-  prf: Redacted.Redacted<Uint8Array<ArrayBuffer>>,
+const envelopeTerms = (
   context: LocalEnvelopeContext & { readonly salt: Uint8Array },
-  usage: "encrypt" | "decrypt",
-) =>
-  Effect.tryPromise(async () => {
-    const rawPrf = Uint8Array.from(Redacted.value(prf));
-
-    try {
-      const hkdfKey = await crypto.subtle.importKey(
-        "raw",
-        rawPrf,
-        "HKDF",
-        false,
-        ["deriveKey"],
-      );
-
-      return await crypto.subtle.deriveKey(
-        {
-          name: "HKDF",
-          hash: "SHA-256",
-          salt: Uint8Array.from(context.salt),
-          info: envelopeKeyInfo(context),
-        },
-        hkdfKey,
-        { name: "AES-GCM", length: 256 },
-        false,
-        [usage],
-      );
-    } finally {
-      rawPrf.fill(0);
-    }
-  }).pipe(Effect.option);
+  iv: Uint8Array,
+) => ({
+  salt: Uint8Array.from(context.salt),
+  info: envelopeKeyInfo(context),
+  iv,
+  additionalData: envelopeAad(context),
+});
 
 export const sealLocalEnvelope = Effect.fn("Device.sealLocalEnvelope")(
   function* (
@@ -175,28 +117,13 @@ export const sealLocalEnvelope = Effect.fn("Device.sealLocalEnvelope")(
       salt,
     };
 
-    const key = yield* deriveEnvelopeKey(prf, context, "encrypt");
-
-    if (Option.isNone(key)) return new CorruptEnvelope();
-
     const iv = crypto.getRandomValues(new Uint8Array(envelopeIvLength));
-    const additionalData = envelopeAad(context);
 
-    const ciphertext = yield* Effect.tryPromise(async () => {
-      const plaintext = encoder.encode(input.phrase);
-
-      try {
-        return new Uint8Array(
-          await crypto.subtle.encrypt(
-            { name: "AES-GCM", iv, additionalData },
-            key.value,
-            plaintext,
-          ),
-        );
-      } finally {
-        plaintext.fill(0);
-      }
-    }).pipe(Effect.option);
+    const ciphertext = yield* encryptText(
+      prf,
+      envelopeTerms(context, iv),
+      input.phrase,
+    );
 
     if (Option.isNone(ciphertext)) return new CorruptEnvelope();
 
@@ -227,31 +154,12 @@ export const openLocalEnvelope = Effect.fn("Device.openLocalEnvelope")(
       return new CorruptEnvelope();
 
     const context = { ...expected, salt: envelope.salt };
-    const key = yield* deriveEnvelopeKey(prf, context, "decrypt");
 
-    if (Option.isNone(key)) return new CorruptEnvelope();
-
-    const additionalData = envelopeAad(context);
-
-    const decodedText = yield* Effect.tryPromise(async () => {
-      const decrypted = await crypto.subtle.decrypt(
-        {
-          name: "AES-GCM",
-          iv: Uint8Array.from(envelope.iv),
-          additionalData,
-        },
-        key.value,
-        Uint8Array.from(envelope.ciphertext),
-      );
-
-      const plaintext = new Uint8Array(decrypted);
-
-      try {
-        return decoder.decode(plaintext);
-      } finally {
-        plaintext.fill(0);
-      }
-    }).pipe(Effect.option);
+    const decodedText = yield* decryptText(
+      prf,
+      envelopeTerms(context, envelope.iv),
+      envelope.ciphertext,
+    );
 
     if (Option.isNone(decodedText)) return new CorruptEnvelope();
 
@@ -264,58 +172,5 @@ export const openLocalEnvelope = Effect.fn("Device.openLocalEnvelope")(
       return new CorruptEnvelope();
 
     return new PhraseOpened({ phrase: Redacted.make(phrase.value) });
-  },
-);
-
-export const reopenLocalEnvelope = Effect.fn("Device.reopenLocalEnvelope")(
-  function* (
-    ceremony: AssertionCeremony,
-    relyingParty: RelyingParty,
-    credential: PinnedCredential,
-    envelope: LocalPhraseEnvelope,
-    expected: ReopenLocalEnvelopeContext,
-  ): Effect.fn.Return<
-    ReopenLocalEnvelopeOutcome,
-    PasskeyCancelled | PasskeyFailed
-  > {
-    const context: LocalEnvelopeContext = {
-      network: expected.network,
-      address: expected.address,
-      credentialId: credential.id,
-    };
-
-    if (!matchesEnvelopeContext(envelope, context))
-      return new CorruptEnvelope();
-
-    const prfInput = yield* localPhrasePrfInput({
-      network: expected.network,
-      address: expected.address,
-      salt: envelope.salt,
-    });
-
-    const verified = yield* verifyPinnedAssertion(
-      ceremony,
-      relyingParty,
-      credential,
-      AssertionIntent.Operation({
-        purpose: expected.purpose,
-        prf: { first: prfInput, second: Option.none() },
-      }),
-    );
-
-    return yield* Match.valueTags(verified, {
-      OperationVerified: ({ prf }) =>
-        openLocalEnvelope(envelope, context, prf.first).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              Redacted.value(prf.first).fill(0);
-            }),
-          ),
-        ),
-      EntryVerified: () => Effect.succeed(new AssertionRejected()),
-      WrongCredential: Effect.succeed,
-      AssertionRejected: Effect.succeed,
-      PrfOutputMissing: Effect.succeed,
-    });
   },
 );

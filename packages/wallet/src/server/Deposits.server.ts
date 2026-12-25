@@ -15,7 +15,8 @@ import {
 } from "../contract";
 import { assetColumns, network } from "../record-network";
 import { AssetEvent } from "./chain-deposits.server";
-import { StoreFailure } from "./Directory.server";
+import { closeUnclaimedFunds } from "./asset-order-links.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import {
   assetOrders,
   depositCursors,
@@ -63,11 +64,8 @@ export class Deposits extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Database;
 
-      const wrap = <A, E>(program: Effect.Effect<A, E>) =>
-        program.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
-
       const cursor = (feed: string) =>
-        wrap(
+        stored(
           db
             .select()
             .from(depositCursors)
@@ -94,7 +92,7 @@ export class Deposits extends Context.Service<
         );
 
       const checked = (address: AccountAddress) =>
-        wrap(
+        stored(
           db
             .select({
               ledger: wallets.depositCheckLedger,
@@ -124,7 +122,7 @@ export class Deposits extends Context.Service<
         events: ReadonlyArray<AssetEvent>,
         advance: Option.Option<DepositAdvance>,
       ) =>
-        wrap(
+        stored(
           db.transaction((tx) =>
             Effect.gen(function* () {
               const payments = events.filter(AssetEvent.$is("Payment"));
@@ -237,18 +235,7 @@ export class Deposits extends Context.Service<
                   ),
                 ),
                 (claim) =>
-                  tx
-                    .update(transfers)
-                    .set({
-                      balanceClosedAt: DateTime.toDateUtc(claim.closedAt),
-                    })
-                    .where(
-                      and(
-                        eq(transfers.network, network),
-                        eq(transfers.balanceId, claim.unclaimedFunds),
-                        isNull(transfers.balanceClosedAt),
-                      ),
-                    ),
+                  closeUnclaimedFunds(tx, claim.unclaimedFunds, claim.closedAt),
                 { discard: true },
               );
 

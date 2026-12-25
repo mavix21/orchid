@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  type AccountAddress,
   AddressRecipient,
   ExternalRecipient,
   MemoNotAllowed,
@@ -12,9 +11,7 @@ import {
   PaymentMemo,
   TransferOrder,
 } from "../src/contract";
-import { KnownExchangeMemo } from "../src/stellar/exchange-memos.server";
 import { readEnvelope } from "../src/stellar/envelopes";
-import { network } from "../src/stellar/network";
 import { assertTagged } from "./tagged";
 import {
   addressOf,
@@ -29,23 +26,10 @@ import {
   settleHash,
   useDisposableDatabase,
   walletTestLayer,
-  exchangeMemos,
+  registerExchange,
 } from "./stellar-harness";
 
 useDisposableDatabase();
-
-const registerExchange = (address: AccountAddress) => {
-  const entry = new KnownExchangeMemo({
-    network,
-    address,
-    exchange: "Synthetic exchange fixture",
-    source: "https://example.com/fixtures/stellar-testnet-memo-required",
-  });
-
-  exchangeMemos.push(entry);
-
-  return entry;
-};
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {

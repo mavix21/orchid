@@ -8,18 +8,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  AccountAddress,
   type ChallengePurpose,
   CredentialId,
   PasskeyChallenge,
   Profile,
   SealedPhrase,
-  Username,
 } from "../contract";
-import { StoreFailure } from "./Directory.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import { backups, passkeyChallenges, usernames } from "./tables.server";
 import type { Transaction } from "./transaction.server";
-import { BindingUnproven } from "./username-standing.server";
+import { BindingUnproven, profileOf } from "./username-standing.server";
 
 const challengeLifetimes = {
   enrollment: { minutes: 30 },
@@ -44,10 +42,7 @@ const storedBackup = (
   boundUsername: string,
 ): StoredBackup => ({
   credentialId: Schema.decodeSync(CredentialId)(backup.credentialId),
-  profile: new Profile({
-    address: Schema.decodeSync(AccountAddress)(backup.address),
-    username: Schema.decodeSync(Username)(boundUsername),
-  }),
+  profile: profileOf({ address: backup.address, username: boundUsername }),
   publicKey: backup.publicKey,
   algorithm: backup.algorithm,
   counter: backup.counter,
@@ -123,10 +118,11 @@ export class Backups extends Context.Service<
       });
 
       const consume = Effect.fn("Backups.consume")(function* (
+        executor: typeof db | Transaction,
         challenge: PasskeyChallenge,
         purpose: ChallengePurpose,
       ) {
-        const removed = yield* db
+        const removed = yield* executor
           .delete(passkeyChallenges)
           .where(
             and(
@@ -146,20 +142,7 @@ export class Backups extends Context.Service<
         challenge: PasskeyChallenge,
         backup: NewBackup,
       ) {
-        const removed = yield* tx
-          .delete(passkeyChallenges)
-          .where(
-            and(
-              eq(passkeyChallenges.challenge, challenge),
-              eq(passkeyChallenges.purpose, "enrollment"),
-            ),
-          )
-          .returning()
-          .pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
-
-        const now = yield* Clock.currentTimeMillis;
-
-        if (!removed.some((row) => row.expiresAt.getTime() > now))
+        if (!(yield* stored(consume(tx, challenge, "enrollment"))))
           return yield* new BindingUnproven();
 
         const inserted = yield* tx
@@ -198,16 +181,14 @@ export class Backups extends Context.Service<
           )
           .pipe(Effect.asVoid);
 
-      const wrap = <A, E>(program: Effect.Effect<A, E>) =>
-        program.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
-
       return Backups.of({
-        issue: (purpose) => wrap(issue(purpose)),
-        consume: (challenge, purpose) => wrap(consume(challenge, purpose)),
+        issue: (purpose) => stored(issue(purpose)),
+        consume: (challenge, purpose) =>
+          stored(consume(db, challenge, purpose)),
         commitEnrollment,
-        byCredential: (credentialId) => wrap(byCredential(credentialId)),
+        byCredential: (credentialId) => stored(byCredential(credentialId)),
         advance: (credentialId, counter) =>
-          wrap(advance(credentialId, counter)),
+          stored(advance(credentialId, counter)),
       });
     }),
   );

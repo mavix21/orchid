@@ -16,18 +16,15 @@ import {
   InvalidAddress,
   LedgerUnreachable,
   LinkUnclaimable,
-  MemoNotAllowed,
   PaymentLinkUsed,
   PaymentMemo,
   ReceiveLink,
   RecipientCannotReceive,
   baseAsset,
 } from "../src/contract";
-import { KnownExchangeMemo } from "../src/stellar/exchange-memos.server";
 import { readEnvelope } from "../src/stellar/envelopes";
 import { draftLinkReceive } from "../src/stellar/link-receive";
-import { network, usdc } from "../src/stellar/network";
-import { sandboxPartnerKeypair } from "../src/stellar/sandbox-partner";
+import { usdc } from "../src/stellar/network";
 import { assertTagged } from "./tagged";
 import {
   fundLink,
@@ -43,13 +40,13 @@ import {
   fundedWallet,
   holdingsFor,
   settleHash,
+  assetOrder,
   useDisposableDatabase,
   walletTestLayer,
   world,
-  exchangeMemos,
+  registerExchange,
   activityOf,
   claimExternally,
-  feePayer,
   username,
 } from "./stellar-harness";
 
@@ -84,19 +81,6 @@ it("link receive envelope reader rejects a muxed destination with a memo", () =>
 
 useDisposableDatabase();
 
-const registerExchange = (address: AccountAddress) => {
-  const entry = new KnownExchangeMemo({
-    network,
-    address,
-    exchange: "Exchange",
-    source: "https://stellar.org/protocol/sep-29",
-  });
-
-  exchangeMemos.push(entry);
-
-  return entry;
-};
-
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
     it.effect(
@@ -115,14 +99,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
 
           const receiveOrder = () =>
-            new AssetOrder({
-              id: Schema.decodeSync(AssetOrderId)(crypto.randomUUID()),
-              wallet: addressOf(recipient),
-              action: ReceiveLink.make({
-                link: addressOf(link),
-                unclaimedFunds,
-              }),
-            });
+            assetOrder(
+              recipient,
+              ReceiveLink.make({ link: addressOf(link), unclaimedFunds }),
+            );
 
           const receive = receiveOrder();
           const drafted = yield* wallet.manage(receive, Option.none());
@@ -275,23 +255,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "the sandbox payout partner quotes a link to the deposit address derived from the fee payer",
-      () =>
-        Effect.gen(function* () {
-          const { wallet, link } = yield* fundLink("sandboxfunder");
-
-          world.accounts.set(addressOf(link), accountState());
-
-          const quote = yield* wallet.quotePayout(addressOf(link), "PEN");
-
-          assertTagged(quote, "PayoutQuote");
-          expect(quote.depositAddress).toBe(
-            sandboxPartnerKeypair(feePayer).publicKey(),
-          );
-        }),
-    );
-
-    it.effect(
       "lists a link claimed to a wallet's muxed address as that wallet's claim",
       () =>
         Effect.gen(function* () {
@@ -360,16 +323,61 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         }),
     );
 
+    it.effect(
+      "a link receive redrafts a draft made before a third party funded the link account instead of sealing it",
+      () =>
+        Effect.gen(function* () {
+          const { wallet, link, unclaimedFunds } =
+            yield* fundLink("prefundedfunder");
+
+          const recipient = yield* fundedWallet("prefundedreceiver");
+
+          const receive = new AssetOrder({
+            id: Schema.decodeSync(AssetOrderId)(crypto.randomUUID()),
+            wallet: addressOf(recipient),
+            action: ReceiveLink.make({ link: addressOf(link), unclaimedFunds }),
+          });
+
+          const created = yield* wallet.manage(receive, Option.none());
+
+          assertTagged(created, "AssetDraft");
+          world.accounts.set(addressOf(link), accountState());
+
+          const submissionsBefore = world.submitted.length;
+
+          const stale = yield* wallet.manage(
+            receive,
+            approve(created.request, link),
+          );
+
+          assertTagged(stale, "AssetDraft");
+          expect(world.submitted).toHaveLength(submissionsBefore);
+
+          const staleFacts = Option.getOrThrow(
+            readEnvelope(created.request.envelope),
+          );
+
+          const redraftedFacts = Option.getOrThrow(
+            readEnvelope(stale.request.envelope),
+          );
+
+          assertTagged(staleFacts, "LinkReceiveFacts");
+          assertTagged(redraftedFacts, "LinkReceiveFacts");
+          expect([
+            staleFacts.createsLinkAccount,
+            redraftedFacts.createsLinkAccount,
+          ]).toEqual([true, false]);
+        }),
+    );
+
     const refusalCases: ReadonlyArray<
       readonly [
         string,
         (link: AccountAddress) => {
           readonly destination: DestinationAddress;
-          readonly memo?: PaymentMemo;
           readonly expected:
             | InvalidAddress
             | ExternalMemoRequired
-            | MemoNotAllowed
             | RecipientCannotReceive
             | LinkUnclaimable
             | LedgerUnreachable;
@@ -506,28 +514,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         },
       ],
       [
-        "separate memo with muxed address",
-        () => {
-          const target = Keypair.random();
-
-          fundHolder(target);
-
-          return {
-            destination: Schema.decodeSync(DestinationAddress)(
-              new MuxedAccount(
-                new Account(addressOf(target), "0"),
-                "7",
-              ).accountId(),
-            ),
-            memo: Schema.decodeSync(PaymentMemo)({
-              type: "text",
-              value: "12345",
-            }),
-            expected: new MemoNotAllowed({ reason: "muxed" }),
-          };
-        },
-      ],
-      [
         "destination equal to link",
         (link) => ({
           destination: link,
@@ -566,7 +552,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const { wallet, sender, link, unclaimedFunds } =
             yield* fundLink("refusalfunder");
 
-          const { destination, memo, expected } = setup(addressOf(link));
+          const { destination, expected } = setup(addressOf(link));
           const submissionsBefore = world.submitted.length;
 
           const order = new ExternalLinkOrder({
@@ -574,7 +560,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             link: addressOf(link),
             unclaimedFunds,
             destination,
-            memo,
           });
 
           const outcome = yield* wallet

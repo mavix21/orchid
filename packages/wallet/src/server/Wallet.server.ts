@@ -16,7 +16,6 @@ import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
   AccountAddress,
   SigningRequest,
@@ -42,6 +41,8 @@ import {
   TransferIntent,
   TransferOrder,
   TransferStep,
+  type ActivityCursor,
+  type ActivityStep,
   type WalletPort,
   type ServerFailure,
 } from "../contract";
@@ -58,11 +59,11 @@ import { sealedOpening } from "./opening-attempt.server";
 import {
   Authorized,
   type Concluded,
-  OrderJson,
   Proposed,
   type Transfer,
   Transfers,
 } from "./Transfers.server";
+import { otherOrder, sameOrder } from "./transfer-records.server";
 import { AssetOrders, assetPending } from "./AssetOrders.server";
 import { assetFlow } from "./wallet-assets.server";
 import { openingFlow } from "./wallet-opening.server";
@@ -86,6 +87,11 @@ import { workFlow } from "./wallet-work.server";
 export class Wallet extends Context.Service<
   Wallet,
   WalletPort<ServerFailure> & {
+    activity(
+      address: AccountAddress,
+      before?: ActivityCursor,
+      movedLedger?: number,
+    ): Effect.Effect<ActivityStep, ServerFailure>;
     assess(
       address: AccountAddress,
       intent: TransferIntent,
@@ -272,13 +278,7 @@ export class Wallet extends Context.Service<
         if (Option.isSome(existing)) {
           const stored = existing.value;
 
-          if (
-            Schema.encodeSync(OrderJson)(stored.order) !==
-            Schema.encodeSync(OrderJson)(order)
-          )
-            return yield* new StoreFailure({
-              cause: new Error("Transfer id cannot identify a different order"),
-            });
+          if (!sameOrder(stored.order, order)) return yield* otherOrder();
 
           if (!Predicate.isTagged(stored, "Proposed"))
             return yield* signedStep(stored);
@@ -470,8 +470,8 @@ export class Wallet extends Context.Service<
         restoreChallenge: () => wrap(backup.restoreChallenge()),
         enrollmentChallenge: (claim, humanCheck = Option.none()) =>
           wrap(backup.enrollmentChallenge(claim, humanCheck)),
-        enroll: (enrollment, approvals) =>
-          wrap(backup.enroll(enrollment, approvals)),
+        enroll: (enrollment, approval) =>
+          wrap(backup.enroll(enrollment, approval)),
         restore: (assertion) => wrap(backup.restore(assertion)),
         sessionChallenge: () => wrap(backup.sessionChallenge()),
         beginSession: (assertion) => wrap(backup.beginSession(assertion)),

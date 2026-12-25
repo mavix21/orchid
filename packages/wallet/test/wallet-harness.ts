@@ -54,7 +54,7 @@ const scenarios = walletScenarios({
 });
 
 export const {
-  walletForDb,
+  walletWith,
   walletTestLayer,
   passkeyConsentLayer,
   walletWithChain,

@@ -20,7 +20,7 @@ export interface UnclaimedFundsEntry {
   paymentLinkFrom(sender: AccountAddress): Option.Option<AccountAddress>;
 }
 
-export interface RecoverablePaymentLink {
+interface RecoverablePaymentLink {
   readonly unclaimedFunds: UnclaimedFundsId;
   readonly address: AccountAddress;
   readonly asset: Asset;

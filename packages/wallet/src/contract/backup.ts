@@ -70,11 +70,6 @@ export class BackupEnrollment extends Schema.Class<BackupEnrollment>(
   sealed: SealedPhrase,
 }) {}
 
-export class BackupStored extends Schema.TaggedClass<BackupStored>()(
-  "BackupStored",
-  {},
-) {}
-
 export class ChallengeIssued extends Schema.TaggedClass<ChallengeIssued>()(
   "ChallengeIssued",
   {

@@ -19,7 +19,7 @@ import {
 } from "../src/contract";
 import { makeWalletEffects } from "../src/device/client";
 import { makeRequestPaymentEffects } from "../src/device/payment-requests";
-import { DeviceWallet, memoryKeyStore } from "./device-fixtures";
+import { DeviceWallet } from "./device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -77,7 +77,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       () =>
         Effect.gen(function* () {
           yield* create(Keypair.random(), "pedro");
-          const { wallet, sender } = yield* openSender(memoryKeyStore());
+          const { wallet, sender } = yield* openSender();
           const { auth } = yield* installSealedWallet(sender);
 
           const reloaded: WalletPort = {
@@ -130,7 +130,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       () =>
         Effect.gen(function* () {
           yield* create(Keypair.random(), "pedro");
-          const { wallet, sender } = yield* openSender(memoryKeyStore());
+          const { wallet, sender } = yield* openSender();
 
           world.holdings.set(
             sender.address,
@@ -174,7 +174,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       () =>
         Effect.gen(function* () {
           yield* create(Keypair.random(), "pedro");
-          const { wallet, sender } = yield* openSender(memoryKeyStore());
+          const { wallet, sender } = yield* openSender();
           const { auth } = yield* installSealedWallet(sender);
           const device = approvingDevice(auth);
 

@@ -1,9 +1,8 @@
 import { Database } from "@workspace/db";
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
-import { sweepBatchSize } from "../policy";
 import { StoreFailure } from "./Directory.server";
 import {
   type AssetAuthorized,
@@ -11,7 +10,11 @@ import {
   type StoredAssetOrder,
 } from "./asset-order-records.server";
 import { inNetwork } from "./asset-order-links.server";
-import { notCheckedSince, stuckSince } from "./sweep-selection.server";
+import {
+  nextToCheck,
+  notCheckedSince,
+  stuckSince,
+} from "./sweep-selection.server";
 import { assetOrders } from "./tables.server";
 
 type Decode = (
@@ -37,23 +40,7 @@ export const stuckAssetOrders = Effect.fn("AssetOrders.inFlight")(function* (
   const rows = yield* db
     .update(assetOrders)
     .set({ sweepCheckedAt: DateTime.toDateUtc(now) })
-    .where(
-      and(
-        stuck,
-        inArray(
-          assetOrders.id,
-          db
-            .select({ id: assetOrders.id })
-            .from(assetOrders)
-            .where(stuck)
-            .orderBy(
-              sql`${assetOrders.sweepCheckedAt} asc nulls first`,
-              assetOrders.id,
-            )
-            .limit(sweepBatchSize),
-        ),
-      ),
-    )
+    .where(nextToCheck(stuck, assetOrders.id, assetOrders.sweepCheckedAt))
     .returning();
 
   return yield* Effect.forEach(rows, signed);
@@ -78,21 +65,11 @@ export const receivedLinksToClean = Effect.fn(
     .update(assetOrders)
     .set({ sweepCheckedAt: DateTime.toDateUtc(now) })
     .where(
-      and(
+      nextToCheck(
         stuck,
-        inArray(
-          assetOrders.id,
-          db
-            .select({ id: assetOrders.id })
-            .from(assetOrders)
-            .where(stuck)
-            .orderBy(
-              sql`${assetOrders.sweepCheckedAt} asc nulls first`,
-              assetOrders.concludedAt,
-              assetOrders.id,
-            )
-            .limit(sweepBatchSize),
-        ),
+        assetOrders.id,
+        assetOrders.sweepCheckedAt,
+        assetOrders.concludedAt,
       ),
     )
     .returning();

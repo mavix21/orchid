@@ -8,7 +8,6 @@ export const RefusalReason = Schema.Literals([
   "wallet_unavailable",
   "unknown_recipient",
   "invalid_address",
-  "phone_not_supported",
   "asset_not_held",
   "amount_invalid",
   "insufficient_balance",
@@ -39,7 +38,6 @@ export const recipientRefusalOf = (
   Match.value(step).pipe(
     Match.tagsExhaustive({
       UnknownRecipient: () => refused("unknown_recipient"),
-      PhoneNotSupported: () => refused("phone_not_supported"),
       InvalidAddress: () => refused("invalid_address"),
     }),
   );
@@ -51,7 +49,6 @@ export const assessmentRefusalOf = (
     Match.tagsExhaustive({
       NotOpened: () => refused("wallet_not_ready"),
       UnknownRecipient: () => refused("unknown_recipient"),
-      PhoneNotSupported: () => refused("phone_not_supported"),
       InsufficientBalance: () => refused("insufficient_balance"),
       SenderBusy: () => refused("sender_busy"),
       InvalidAddress: () => refused("invalid_address"),

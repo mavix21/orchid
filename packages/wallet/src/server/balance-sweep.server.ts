@@ -1,11 +1,11 @@
 import { Database } from "@workspace/db";
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { UnclaimedFundsId } from "../contract";
-import { sweepBatchSize } from "../policy";
 import { network } from "../record-network";
+import { nextToCheck } from "./sweep-selection.server";
 import { transfers } from "./tables.server";
 
 export const unclaimedFundsToCheck = Effect.gen(function* () {
@@ -22,23 +22,7 @@ export const unclaimedFundsToCheck = Effect.gen(function* () {
   const rows = yield* db
     .update(transfers)
     .set({ sweepCheckedAt: DateTime.toDateUtc(now) })
-    .where(
-      and(
-        outstanding,
-        inArray(
-          transfers.id,
-          db
-            .select({ id: transfers.id })
-            .from(transfers)
-            .where(outstanding)
-            .orderBy(
-              sql`${transfers.sweepCheckedAt} asc nulls first`,
-              transfers.id,
-            )
-            .limit(sweepBatchSize),
-        ),
-      ),
-    )
+    .where(nextToCheck(outstanding, transfers.id, transfers.sweepCheckedAt))
     .returning({ unclaimedFunds: transfers.balanceId });
 
   return rows.flatMap((row) =>

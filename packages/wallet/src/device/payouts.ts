@@ -3,7 +3,6 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import {
-  type AssetOrderId,
   type LocalAmount,
   type LocalCurrency,
   type PayoutDestination,
@@ -15,16 +14,14 @@ import {
   type WalletUnavailable,
   sameAsset,
 } from "../contract";
-import type { ClaimIssue } from "./claim-reviews";
+import type { ClaimIssue } from "./claim-turns";
 import { deviceExternalLinkClaim } from "./external-link-claim";
 import type { LinkCode } from "./link-code";
 import { OpenedLink, openLink } from "./link-receive";
 import {
-  type ConfirmPayoutOutcome,
   DraftRejected,
   ExternalLinkIntent,
   ExternalLinkReview,
-  type FollowPayoutOutcome,
   PayoutReview,
   type QuotePayoutOutcome,
   type ReviewPayoutOutcome,
@@ -32,12 +29,12 @@ import {
 
 type PayoutPort = Pick<
   WalletPort,
-  "paymentLink" | "quotePayout" | "requestPayout" | "payout"
+  "paymentLink" | "quotePayout" | "requestPayout"
 >;
 
 const payoutReviewJson = Schema.encodeSync(Schema.fromJsonString(PayoutReview));
 
-export interface PayoutIssue {
+interface PayoutIssue {
   readonly claim: Ref.Ref<ClaimIssue>;
   readonly issued: Ref.Ref<Option.Option<string>>;
 }
@@ -112,7 +109,7 @@ export function devicePayouts(
   const confirm = Effect.fn("Device.confirmPayout")(function* (
     shown: PayoutReview,
     code: LinkCode,
-  ): Effect.fn.Return<ConfirmPayoutOutcome, WalletUnavailable> {
+  ): Effect.fn.Return<ReviewPayoutOutcome, WalletUnavailable> {
     const current = yield* Ref.getAndSet(issued, Option.none());
 
     if (!Option.contains(current, payoutReviewJson(shown)))
@@ -126,9 +123,5 @@ export function devicePayouts(
     return yield* reviewed(shown.destination, shown.local)(outcome);
   });
 
-  const follow = (
-    id: AssetOrderId,
-  ): Effect.Effect<FollowPayoutOutcome, WalletUnavailable> => port.payout(id);
-
-  return { quote, review, confirm, follow };
+  return { quote, review, confirm };
 }

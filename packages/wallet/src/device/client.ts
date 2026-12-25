@@ -5,14 +5,11 @@ import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import {
   type AccountAddress,
-  BackupStored,
   type Overview,
   type WalletPort,
-  type WalletUnavailable,
 } from "../contract";
 import {
   type KeyStore,
-  type KeyStoreUnavailable,
   PublicDeviceWallet,
   type SealedDevice,
 } from "./key-store";
@@ -20,12 +17,12 @@ import { NoWallet, SavedWallet, UnsupportedDevice } from "./outcomes";
 import type { Passkeys } from "./passkeys";
 import type { HeldLink } from "./payment-links";
 import { loadFromServer } from "./reaching";
-import type { ClaimIssue } from "./claim-reviews";
+import type { ClaimIssue } from "./claim-turns";
 import type { RestoreProgress } from "./restore";
 import { deviceSession } from "./session";
-import { settle } from "./settle";
+import { networkOnly, settle } from "./settle";
 import { directRoute } from "./transfer-route";
-import type { WalletClient, WalletEffects } from "./client-interfaces";
+import type { WalletEffects } from "./client-interfaces";
 
 export * from "./outcomes";
 
@@ -34,6 +31,11 @@ export type { WalletClient, WalletEffects } from "./client-interfaces";
 export * from "./passkeys";
 
 export { loadFromServer, unreachedServer } from "./reaching";
+
+export { walletClientOf } from "./promise-client";
+
+const freshClaimIssue = () =>
+  Ref.makeUnsafe<ClaimIssue>({ ticket: 0, issued: Option.none() });
 
 export function makeWalletEffects(
   port: WalletPort,
@@ -50,20 +52,11 @@ export function makeWalletEffects(
   const heldLink = Ref.makeUnsafe(Option.none<HeldLink>());
   const issuedOpening = Ref.makeUnsafe(Option.none<string>());
 
-  const reclaimIssue = Ref.makeUnsafe<ClaimIssue>({
-    ticket: 0,
-    issued: Option.none(),
-  });
+  const reclaimIssue = freshClaimIssue();
 
-  const receiveIssue = Ref.makeUnsafe<ClaimIssue>({
-    ticket: 0,
-    issued: Option.none(),
-  });
+  const receiveIssue = freshClaimIssue();
 
-  const externalIssue = Ref.makeUnsafe<ClaimIssue>({
-    ticket: 0,
-    issued: Option.none(),
-  });
+  const externalIssue = freshClaimIssue();
 
   const sending = loadFromServer(() => import("./sending")).pipe(
     Effect.map(({ sendTransfer }) =>
@@ -105,10 +98,7 @@ export function makeWalletEffects(
     ),
   );
 
-  const payoutIssue = Ref.makeUnsafe<ClaimIssue>({
-    ticket: 0,
-    issued: Option.none(),
-  });
+  const payoutIssue = freshClaimIssue();
 
   const issuedPayout = Ref.makeUnsafe(Option.none<string>());
 
@@ -123,16 +113,6 @@ export function makeWalletEffects(
       deviceOpening(port, store, { issued: issuedOpening, device }),
     ),
   );
-
-  const backUp = Effect.fn("Device.backUp")(function* () {
-    const stored = yield* store.readPublic();
-
-    if (Option.isNone(stored)) return new NoWallet();
-
-    return stored.value.backup === "stored"
-      ? new BackupStored()
-      : new UnsupportedDevice();
-  });
 
   const restore = Effect.fn("Device.restore")(function* () {
     if (device === undefined) return new UnsupportedDevice();
@@ -220,41 +200,11 @@ export function makeWalletEffects(
         new SavedWallet({
           username: wallet.username,
           openingApproved: wallet.reserveSponsor !== undefined,
-          backup: wallet.backup ?? "none",
         }),
     });
   });
 
   const session = deviceSession(port, device);
-
-  const transfer = <A>(
-    program: Effect.Effect<A, KeyStoreUnavailable | WalletUnavailable>,
-  ) =>
-    program.pipe(
-      Effect.catchTags({
-        KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
-        Offline: (failure) => Effect.succeed(failure),
-        ServerUnreachable: (failure) => Effect.succeed(failure),
-        LedgerUnreachable: (failure) => Effect.succeed(failure),
-        ServiceFailed: (failure) => Effect.succeed(failure),
-        SessionRequired: (failure) => Effect.succeed(failure),
-        RateLimited: (failure) => Effect.succeed(failure),
-        InvalidResponse: (failure) => Effect.succeed(failure),
-      }),
-    );
-
-  const networkOnly = <A>(program: Effect.Effect<A, WalletUnavailable>) =>
-    program.pipe(
-      Effect.catchTags({
-        Offline: (failure) => Effect.succeed(failure),
-        ServerUnreachable: (failure) => Effect.succeed(failure),
-        LedgerUnreachable: (failure) => Effect.succeed(failure),
-        ServiceFailed: (failure) => Effect.succeed(failure),
-        SessionRequired: (failure) => Effect.succeed(failure),
-        RateLimited: (failure) => Effect.succeed(failure),
-        InvalidResponse: (failure) => Effect.succeed(failure),
-      }),
-    );
 
   return {
     saved: () =>
@@ -264,124 +214,52 @@ export function makeWalletEffects(
         ),
       ),
     adoptOverview: (address, prefetched) =>
-      adoptOverview(address, prefetched).pipe(
-        Effect.catchTags({
-          KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
-          Offline: (failure) => Effect.succeed(failure),
-          ServerUnreachable: (failure) => Effect.succeed(failure),
-          LedgerUnreachable: (failure) => Effect.succeed(failure),
-          ServiceFailed: (failure) => Effect.succeed(failure),
-          SessionRequired: (failure) => Effect.succeed(failure),
-          RateLimited: (failure) => Effect.succeed(failure),
-          InvalidResponse: (failure) => Effect.succeed(failure),
-        }),
-      ),
-    overview: () =>
-      overview().pipe(
-        Effect.catchTags({
-          KeyStoreUnavailable: () => Effect.succeed(new UnsupportedDevice()),
-          Offline: (failure) => Effect.succeed(failure),
-          ServerUnreachable: (failure) => Effect.succeed(failure),
-          LedgerUnreachable: (failure) => Effect.succeed(failure),
-          ServiceFailed: (failure) => Effect.succeed(failure),
-          SessionRequired: (failure) => Effect.succeed(failure),
-          RateLimited: (failure) => Effect.succeed(failure),
-          InvalidResponse: (failure) => Effect.succeed(failure),
-        }),
-      ),
+      settle(adoptOverview(address, prefetched)),
+    overview: () => settle(overview()),
     sessionChallenge: () => networkOnly(session.challenge()),
     confirmSession: (challenge) =>
       settle(
         session
           .confirm(challenge)
-          .pipe(
-            Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-              Effect.succeed(damaged),
-            ),
-          ),
+          .pipe(Effect.catchTag("CorruptDeviceWallet", Effect.succeed)),
       ),
     reviewOpening: (usernameText) =>
       settle(
         opening.pipe(Effect.flatMap(({ review }) => review(usernameText))),
       ),
     confirmOpening: (shown) =>
-      settle(
-        opening.pipe(
-          Effect.flatMap(({ confirm }) => confirm(shown)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
-    backUp: () => settle(backUp()),
-    restore: () =>
-      settle(
-        serializedRestore().pipe(
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
+      settle(opening.pipe(Effect.flatMap(({ confirm }) => confirm(shown)))),
+    restore: () => settle(serializedRestore().pipe()),
     cancelRestore: () =>
       restoreProgress.lock.withPermits(1)(
         Ref.set(restoreProgress.pending, Option.none()),
       ),
     review: (intent) =>
-      transfer(sending.pipe(Effect.flatMap(({ review }) => review(intent)))),
+      settle(sending.pipe(Effect.flatMap(({ review }) => review(intent)))),
     confirm: (shown) =>
-      transfer(
-        sending.pipe(
-          Effect.flatMap(({ confirm }) => confirm(shown)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
+      settle(sending.pipe(Effect.flatMap(({ confirm }) => confirm(shown)))),
     resume: (id) =>
-      transfer(sending.pipe(Effect.flatMap(({ resume }) => resume(id)))),
+      settle(sending.pipe(Effect.flatMap(({ resume }) => resume(id)))),
     reviewPaymentLink: (intent) =>
-      transfer(links.pipe(Effect.flatMap(({ review }) => review(intent)))),
+      settle(links.pipe(Effect.flatMap(({ review }) => review(intent)))),
     confirmPaymentLink: (shown) =>
-      transfer(
-        links.pipe(
-          Effect.flatMap(({ confirm }) => confirm(shown)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
+      settle(links.pipe(Effect.flatMap(({ confirm }) => confirm(shown)))),
     paymentLinks: () =>
-      transfer(
-        links.pipe(Effect.flatMap(({ paymentLinks }) => paymentLinks())),
-      ),
+      settle(links.pipe(Effect.flatMap(({ paymentLinks }) => paymentLinks()))),
     resolvePaymentLink: () =>
-      transfer(
+      settle(
         links.pipe(
           Effect.flatMap(({ resolvePaymentLink }) => resolvePaymentLink()),
         ),
       ),
     revealPaymentLink: (target) =>
-      settle(
-        links.pipe(
-          Effect.flatMap(({ reveal }) => reveal(target)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
+      settle(links.pipe(Effect.flatMap(({ reveal }) => reveal(target)))),
     reviewReclaim: (target) =>
-      transfer(reclaim.pipe(Effect.flatMap(({ review }) => review(target)))),
+      settle(reclaim.pipe(Effect.flatMap(({ review }) => review(target)))),
     confirmReclaim: (shown) =>
-      transfer(
-        reclaim.pipe(
-          Effect.flatMap(({ confirm }) => confirm(shown)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
-      ),
+      settle(reclaim.pipe(Effect.flatMap(({ confirm }) => confirm(shown)))),
     paymentLink: (code) =>
-      transfer(
+      settle(
         loadFromServer(() => import("./payment-link-status")).pipe(
           Effect.flatMap(({ paymentLinkStatus }) =>
             paymentLinkStatus(port, code),
@@ -389,15 +267,10 @@ export function makeWalletEffects(
         ),
       ),
     reviewLinkReceive: (code) =>
-      transfer(receiving.pipe(Effect.flatMap(({ review }) => review(code)))),
+      settle(receiving.pipe(Effect.flatMap(({ review }) => review(code)))),
     confirmLinkReceive: (shown, code) =>
-      transfer(
-        receiving.pipe(
-          Effect.flatMap(({ confirm }) => confirm(shown, code)),
-          Effect.catchTag("CorruptDeviceWallet", (damaged) =>
-            Effect.succeed(damaged),
-          ),
-        ),
+      settle(
+        receiving.pipe(Effect.flatMap(({ confirm }) => confirm(shown, code))),
       ),
     reviewExternalLinkClaim: (code, intent) =>
       networkOnly(
@@ -425,61 +298,6 @@ export function makeWalletEffects(
       networkOnly(
         payouts.pipe(Effect.flatMap(({ confirm }) => confirm(shown, code))),
       ),
-    followPayout: (id) =>
-      networkOnly(payouts.pipe(Effect.flatMap(({ follow }) => follow(id)))),
-  };
-}
-
-export function makeWalletClient(
-  port: WalletPort,
-  store: KeyStore,
-  passkeys: Passkeys,
-  device?: SealedDevice,
-): WalletClient {
-  const effects = makeWalletEffects(port, store, passkeys, device);
-
-  return {
-    overview: () => Effect.runPromise(effects.overview()),
-    adoptOverview: (address, prefetched) =>
-      Effect.runPromise(effects.adoptOverview(address, prefetched)),
-    saved: () => Effect.runPromise(effects.saved()),
-    sessionChallenge: () => Effect.runPromise(effects.sessionChallenge()),
-    confirmSession: (challenge) =>
-      Effect.runPromise(effects.confirmSession(challenge)),
-    reviewOpening: (usernameText) =>
-      Effect.runPromise(effects.reviewOpening(usernameText)),
-    confirmOpening: (shown) => Effect.runPromise(effects.confirmOpening(shown)),
-    backUp: () => Effect.runPromise(effects.backUp()),
-    restore: () => Effect.runPromise(effects.restore()),
-    cancelRestore: () => Effect.runPromise(effects.cancelRestore()),
-    review: (intent) => Effect.runPromise(effects.review(intent)),
-    confirm: (shown) => Effect.runPromise(effects.confirm(shown)),
-    resume: (id) => Effect.runPromise(effects.resume(id)),
-    reviewPaymentLink: (intent) =>
-      Effect.runPromise(effects.reviewPaymentLink(intent)),
-    confirmPaymentLink: (shown) =>
-      Effect.runPromise(effects.confirmPaymentLink(shown)),
-    paymentLinks: () => Effect.runPromise(effects.paymentLinks()),
-    resolvePaymentLink: () => Effect.runPromise(effects.resolvePaymentLink()),
-    revealPaymentLink: (target) =>
-      Effect.runPromise(effects.revealPaymentLink(target)),
-    reviewReclaim: (target) => Effect.runPromise(effects.reviewReclaim(target)),
-    confirmReclaim: (shown) => Effect.runPromise(effects.confirmReclaim(shown)),
-    paymentLink: (code) => Effect.runPromise(effects.paymentLink(code)),
-    reviewLinkReceive: (code) =>
-      Effect.runPromise(effects.reviewLinkReceive(code)),
-    confirmLinkReceive: (shown, code) =>
-      Effect.runPromise(effects.confirmLinkReceive(shown, code)),
-    reviewExternalLinkClaim: (code, intent) =>
-      Effect.runPromise(effects.reviewExternalLinkClaim(code, intent)),
-    confirmExternalLinkClaim: (shown, code) =>
-      Effect.runPromise(effects.confirmExternalLinkClaim(shown, code)),
-    quotePayout: (code, currency) =>
-      Effect.runPromise(effects.quotePayout(code, currency)),
-    reviewPayout: (code, destination, quoted) =>
-      Effect.runPromise(effects.reviewPayout(code, destination, quoted)),
-    confirmPayout: (shown, code) =>
-      Effect.runPromise(effects.confirmPayout(shown, code)),
-    followPayout: (id) => Effect.runPromise(effects.followPayout(id)),
+    followPayout: (id) => networkOnly(port.payout(id)),
   };
 }

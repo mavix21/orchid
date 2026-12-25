@@ -37,29 +37,18 @@ import {
 } from "../contract";
 import { Directory } from "./Directory.server";
 import { PaymentRequests } from "./PaymentRequests.server";
-import { Principal } from "./Principal.server";
 import { StoreFailure } from "./store-failure.server";
 import {
   type Authorized,
   type Concluded,
-  OrderJson,
   Transfers,
   pending,
 } from "./Transfers.server";
+import { otherOrder, sameOrder } from "./transfer-records.server";
 import { Wallet } from "./Wallet.server";
 import { live } from "./wallet-reads.server";
 
 type Failure = StoreFailure | ServerFailure;
-
-const orderJson = Schema.encodeSync(OrderJson);
-
-const sameOrder = (stored: TransferOrder, order: TransferOrder) =>
-  orderJson(stored) === orderJson(order);
-
-const otherOrder = () =>
-  new StoreFailure({
-    cause: new Error("Transfer id cannot identify a different order"),
-  });
 
 const meetsTerms = (request: PaymentRequestOpen, order: TransferOrder) =>
   Predicate.isTagged(order.to, "Username") &&
@@ -417,7 +406,6 @@ export class RequestPayments extends Context.Service<
     Layer.provide(PaymentRequests.serviceLayer),
     Layer.provideMerge(Wallet.layer),
     Layer.provide(Transfers.layer),
-    Layer.provideMerge(Principal.serviceLayer),
     Layer.provide(Directory.layer),
   );
 }

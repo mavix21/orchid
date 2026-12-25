@@ -74,10 +74,6 @@ export class CallReverted extends Schema.TaggedError<CallReverted>()(
   {},
 ) {}
 
-export interface SubmittedActivation {
-  readonly transaction: Hex;
-}
-
 const unreachable = <E>(cause: E) =>
   Effect.logWarning("Base RPC unreachable", cause).pipe(
     Effect.andThen(Effect.fail(new LedgerUnreachable())),
@@ -187,8 +183,6 @@ export const yieldAccountLedger = (
     relayer: PrivateKeyAccount,
     activation: SavingsActivation,
   ) {
-    const { authorization } = activation;
-
     const data = encodeFunctionData({
       abi: yieldAccountAbi,
       functionName: "activate",
@@ -199,16 +193,7 @@ export const yieldAccountLedger = (
       ],
     });
 
-    const authorizationList = [
-      {
-        chainId: authorization.chainId,
-        address: authorization.address,
-        nonce: authorization.nonce,
-        yParity: authorization.yParity,
-        r: authorization.r,
-        s: authorization.s,
-      },
-    ];
+    const authorizationList = [activation.authorization];
 
     const gas = yield* quantity("eth_estimateGas", [
       formatTransactionRequest({
@@ -243,13 +228,11 @@ export const yieldAccountLedger = (
       }),
     );
 
-    return {
-      transaction: yield* call("eth_sendRawTransaction", [signed], HexData),
-    } satisfies SubmittedActivation;
+    return yield* call("eth_sendRawTransaction", [signed], HexData);
   });
 
-  const settled = (submitted: SubmittedActivation) =>
-    call("eth_getTransactionReceipt", [submitted.transaction], Receipt).pipe(
+  const settled = (transaction: Hex) =>
+    call("eth_getTransactionReceipt", [transaction], Receipt).pipe(
       Effect.repeat({
         schedule: Schedule.spaced(Duration.seconds(2)),
         until: (receipt) => receipt !== null,

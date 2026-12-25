@@ -6,8 +6,6 @@ export const AssetCode = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9]{1,12}$/u),
 ).pipe(Schema.brand("AssetCode"));
 
-export type AssetCode = typeof AssetCode.Type;
-
 export const AssetId = Schema.NonEmptyString.pipe(Schema.brand("AssetId"));
 
 export type AssetId = typeof AssetId.Type;

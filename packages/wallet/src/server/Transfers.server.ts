@@ -18,7 +18,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -36,7 +35,8 @@ import {
 import { approvalMargin, claimableQuota } from "../policy";
 import { network } from "../record-network";
 import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
-import { StoreFailure } from "./Directory.server";
+import { conclusionColumns } from "./asset-order-records.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import { SlotOccupied, WalletInactive, walletLock } from "./slot.server";
 import { assetOrders, transfers, wallets } from "./tables.server";
 import {
@@ -45,12 +45,10 @@ import {
 } from "./transfer-sweep.server";
 import { ReconcileTransfer, WorkQueue, announcer } from "./work-queue.server";
 import {
-  AttemptsJson,
   type Authorized,
   ClaimableKind,
   ClaimablesFull,
   type Concluded,
-  type ConclusionColumns,
   type FundedLink,
   OpenUnclaimedFunds,
   OpenLinkRecord,
@@ -60,7 +58,6 @@ import {
   SlotTaken,
   type Transfer,
   type TransferRow,
-  appendAttempt,
   claimableKindOf,
   readTransferRow,
 } from "./transfer-records.server";
@@ -210,10 +207,6 @@ export class Transfers extends Context.Service<
         const balanceId = Option.getOrNull(unclaimedFunds);
         const claimableKind = claimableKindOf(order, unclaimedFunds);
 
-        const singleAttempt = Option.map(unclaimedFunds, (id) =>
-          Schema.encodeSync(AttemptsJson)([id]),
-        );
-
         const value = {
           id: order.id,
           sender: order.from,
@@ -227,7 +220,6 @@ export class Transfers extends Context.Service<
           expiresAt: DateTime.toDateUtc(request.expiresAt),
           balanceId,
           claimableKind,
-          attemptBalanceIds: Option.getOrNull(singleAttempt),
         };
 
         const rows = yield* db
@@ -240,11 +232,6 @@ export class Transfers extends Context.Service<
               expiresAt: value.expiresAt,
               balanceId: value.balanceId,
               claimableKind: value.claimableKind,
-              attemptBalanceIds: Option.match(singleAttempt, {
-                onNone: () => transfers.attemptBalanceIds,
-                onSome: (encoded) =>
-                  sql`case when ${transfers.attemptBalanceIds} is null then ${encoded} when (${transfers.attemptBalanceIds})::jsonb @> (${encoded})::jsonb then ${transfers.attemptBalanceIds} else ((${transfers.attemptBalanceIds})::jsonb || (${encoded})::jsonb)::text end`,
-              }),
             },
             setWhere: and(
               inNetwork,
@@ -277,11 +264,6 @@ export class Transfers extends Context.Service<
         request: SigningRequest,
         unclaimedFunds: Option.Option<UnclaimedFundsId>,
       ) {
-        const attempts = appendAttempt(
-          proposed.attemptUnclaimedFunds,
-          unclaimedFunds,
-        );
-
         const rows = yield* db
           .update(transfers)
           .set({
@@ -289,10 +271,6 @@ export class Transfers extends Context.Service<
             expiresAt: DateTime.toDateUtc(request.expiresAt),
             balanceId: Option.getOrNull(unclaimedFunds),
             claimableKind: claimableKindOf(proposed.order, unclaimedFunds),
-            attemptBalanceIds:
-              attempts.length > 0
-                ? Schema.encodeSync(AttemptsJson)(attempts)
-                : null,
           })
           .where(
             and(
@@ -426,29 +404,10 @@ export class Transfers extends Context.Service<
         settlement: Applied | Rejected | Expired,
       ) {
         const now = yield* DateTime.now;
-        const nowDate = DateTime.toDateUtc(now);
-
-        const values = Match.valueTags(settlement, {
-          Applied: (applied): ConclusionColumns => ({
-            status: "settled",
-            concludedAt: DateTime.toDateUtc(applied.at),
-            failure: null,
-          }),
-          Rejected: (): ConclusionColumns => ({
-            status: "failed",
-            concludedAt: nowDate,
-            failure: "rejected",
-          }),
-          Expired: (): ConclusionColumns => ({
-            status: "failed",
-            concludedAt: nowDate,
-            failure: "expired",
-          }),
-        });
 
         const rows = yield* db
           .update(transfers)
-          .set(values)
+          .set(conclusionColumns(settlement, now))
           .where(
             and(
               inNetwork,
@@ -487,8 +446,8 @@ export class Transfers extends Context.Service<
         return discarded.length > 0;
       });
 
-      const wrap = <A, E>(program: Effect.Effect<A, E>) =>
-        program.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
+      const wrap = <A, E>(program: Effect.Effect<A, E, Database>) =>
+        stored(Effect.provideService(program, Database, db));
 
       const announce = announcer(yield* WorkQueue);
 
@@ -517,52 +476,17 @@ export class Transfers extends Context.Service<
           ),
         conclude: (id, settlement) => wrap(conclude(id, settlement)),
         discardProposed: (id) => wrap(discardProposed(id)),
-        inFlight: (runStartedAt) =>
-          wrap(
-            stuckTransfers(runStartedAt, decode).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
-        pruneExpiredDrafts: wrap(
-          pruneExpiredTransferDrafts().pipe(
-            Effect.provideService(Database, db),
-          ),
-        ),
-        unclaimedFundsToCheck: wrap(
-          unclaimedFundsToCheck.pipe(Effect.provideService(Database, db)),
-        ),
+        inFlight: (runStartedAt) => wrap(stuckTransfers(runStartedAt, decode)),
+        pruneExpiredDrafts: wrap(pruneExpiredTransferDrafts()),
+        unclaimedFundsToCheck: wrap(unclaimedFundsToCheck),
         openClaimables: (sender, kind = "username") =>
-          wrap(
-            openClaimableCountFrom(sender, kind).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
+          wrap(openClaimableCountFrom(sender, kind)),
         settledOpenUnclaimedFunds: (sender, kind) =>
-          wrap(
-            settledOpenUnclaimedFundsFrom(sender, kind).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
-        openUnclaimedFunds: (address) =>
-          wrap(
-            openUnclaimedFundsFor(address).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
-        openPaymentLinks: (sender) =>
-          wrap(
-            openPaymentLinksFor(sender).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
-        receivedPaymentLinks: (sender) =>
-          wrap(
-            receivedPaymentLinksFor(sender).pipe(
-              Effect.provideService(Database, db),
-            ),
-          ),
-        fundedLink: (link) =>
-          wrap(fundedLinkAt(link).pipe(Effect.provideService(Database, db))),
+          wrap(settledOpenUnclaimedFundsFrom(sender, kind)),
+        openUnclaimedFunds: (address) => wrap(openUnclaimedFundsFor(address)),
+        openPaymentLinks: (sender) => wrap(openPaymentLinksFor(sender)),
+        receivedPaymentLinks: (sender) => wrap(receivedPaymentLinksFor(sender)),
+        fundedLink: (link) => wrap(fundedLinkAt(link)),
         activity: (address, destinationPrefixes, before) =>
           wrap(
             activityFor({
@@ -570,7 +494,7 @@ export class Transfers extends Context.Service<
               destinationPrefixes,
               network,
               before,
-            }).pipe(Effect.provideService(Database, db)),
+            }),
           ),
         closeUnclaimedFunds: (unclaimedFunds) =>
           wrap(

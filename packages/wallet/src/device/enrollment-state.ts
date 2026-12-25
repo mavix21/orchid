@@ -2,10 +2,9 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
-  type Approvals,
+  type Approval,
   type BackupEnrollment,
   type PasskeyRegistration,
   type Username,
@@ -19,8 +18,7 @@ import {
   type PendingEnrollmentRecord,
   type PendingEnrollmentStorage,
 } from "./enrollment-records";
-import { PublicDeviceWallet, type SealedDeviceWallet } from "./key-store";
-import { LocalPhraseEnvelope } from "./local-envelope";
+import { PublicDeviceWallet } from "./key-store";
 import { standingNow } from "./opening-drafts";
 import type { LinkReceiveReview, OpeningReview } from "./outcomes";
 import type { SecretPhrase } from "./secret-phrase";
@@ -50,8 +48,8 @@ export type PendingState = Data.TaggedEnum<{
   Held: {
     readonly enrollment: BackupEnrollment;
     readonly candidate: PendingCandidate;
-    readonly review: Option.Option<OpeningReview>;
-    readonly approvals: Approvals;
+    readonly review: OpeningReview;
+    readonly approval: Approval;
     readonly receive: HeldReceive | undefined;
   };
 }>;
@@ -109,26 +107,6 @@ export const pinCredential = (
     ),
   );
 
-export const envelopeJson = Schema.encodeSync(
-  Schema.fromJsonString(LocalPhraseEnvelope),
-);
-
-export const sameCredential = (
-  left: PinnedCredential,
-  right: PinnedCredential,
-) =>
-  left.id === right.id &&
-  left.publicKey === right.publicKey &&
-  left.algorithm === right.algorithm;
-
-export const sameCandidate = (
-  installed: SealedDeviceWallet,
-  candidate: PendingCandidate,
-) =>
-  installed.public.address === candidate.address &&
-  sameCredential(installed.credential, candidate.credential) &&
-  envelopeJson(installed.envelope) === envelopeJson(candidate.envelope);
-
 export const usernameOf = (state: Awaiting | Held) =>
   isCreated(state) ? state.username : state.candidate.username;
 
@@ -179,8 +157,3 @@ export const notice = (
         review: Option.getOrUndefined(state.review),
         receive: Option.getOrUndefined(receive),
       });
-
-export const zeroed = (prf: Redacted.Redacted<Uint8Array<ArrayBuffer>>) =>
-  Effect.sync(() => {
-    Redacted.value(prf).fill(0);
-  });

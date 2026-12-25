@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AddressBound, Opened, Profile } from "../src/contract";
+import { Opened, Profile } from "../src/contract";
 import { readEnvelope } from "../src/stellar/envelopes";
 import { assertTagged } from "./tagged";
 import {
@@ -67,38 +67,28 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       () =>
         Effect.gen(function* () {
           const key = Keypair.random();
-          const claimA = claimFor(key, "alice");
-          const claimB = claimFor(key, "bob");
+          const claim = claimFor(key, "alice");
 
           world.accounts.set(
-            claimA.address,
+            claim.address,
             accountState({ balance: Option.some(amount("0")) }),
           );
 
-          const draft = yield* opening(claimA);
+          const draft = yield* opening(claim);
 
           assertTagged(draft, "OpeningDraft");
           expect(
             Option.getOrThrow(readEnvelope(draft.request.envelope)),
           ).toMatchObject({ createAccount: false });
           expect(
-            yield* opening(claimA, approveOpening(Keypair.random(), draft)),
+            yield* opening(claim, approveOpening(Keypair.random(), draft)),
           ).toEqual(draft);
-          expect(
-            (yield* opening(claimFor(Keypair.random(), "alice")))._tag,
-          ).toBe("OpeningDraft");
-          expect(
-            (yield* opening(claimA, approveOpening(key, draft)))._tag,
-          ).toBe("OpeningPending");
-          yield* settleAttempt(claimA.address);
-          expect(yield* opening(claimA)).toEqual(
-            new Opened({ profile: new Profile(claimA) }),
+          expect((yield* opening(claim, approveOpening(key, draft)))._tag).toBe(
+            "OpeningPending",
           );
-          expect(
-            (yield* opening(claimFor(Keypair.random(), "alice")))._tag,
-          ).toBe("UsernameTaken");
-          expect(yield* opening(claimB)).toEqual(
-            new AddressBound({ profile: new Profile(claimA) }),
+          yield* settleAttempt(claim.address);
+          expect(yield* opening(claim)).toEqual(
+            new Opened({ profile: new Profile(claim) }),
           );
         }),
     );

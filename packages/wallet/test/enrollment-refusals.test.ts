@@ -10,21 +10,22 @@ import {
   UsernameTaken,
   type WalletPort,
 } from "../src/contract";
-import type { RelyingParty } from "../src/device/assertion";
 import { browserKeyStore } from "../src/device/browser-key-store";
-import {
-  type EnrollmentDependencies,
-  type PendingEnrollmentStorage,
-  makeEnrollmentEffects,
-} from "../src/device/enrollment";
 import { passkeyChallenges } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
-import { clearDatabase, relyingParty } from "./sealed-wallet-fixtures";
+import { clearDatabase } from "./sealed-wallet-fixtures";
 import { settlingOpenings } from "./settling-openings";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 
-import { memoryPendingStorage, tableRows } from "./enrollment-fixtures";
+import { makeEnrollmentEffects } from "../src/device/enrollment";
+import type { EnrollmentEffects } from "../src/device/enrollment-records";
+import { memoryPendingStorage } from "../src/device/enrollment-state";
+import {
+  enrollmentPartsFor,
+  tableRows,
+  withTamperedEnvelope,
+} from "./enrollment-fixtures";
 import {
   passkeyOrigin,
   useDisposableDatabase,
@@ -32,22 +33,9 @@ import {
   world,
 } from "./stellar-harness";
 
-const enrollmentFor = (
-  port: WalletPort,
-  auth: SoftwareAuthenticator,
-  pending?: PendingEnrollmentStorage,
-  party: RelyingParty = relyingParty,
-  exclusive?: EnrollmentDependencies["exclusive"],
-) =>
-  makeEnrollmentEffects({
-    port,
-    store: browserKeyStore,
-    registration: auth.registration,
-    assertions: auth.assertions,
-    relyingParty: party,
-    pending,
-    exclusive,
-  });
+const expireChallenges = Database.use((db) =>
+  db.update(passkeyChallenges).set({ expiresAt: new Date(Date.now() - 1000) }),
+);
 
 useDisposableDatabase();
 
@@ -59,9 +47,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
         const wallet = settlingOpenings(yield* Wallet);
 
-        const owner = enrollmentFor(
-          wallet,
-          new SoftwareAuthenticator(passkeyOrigin),
+        const owner = makeEnrollmentEffects(
+          enrollmentPartsFor(wallet, new SoftwareAuthenticator(passkeyOrigin)),
         );
 
         const started = yield* owner.start("maria");
@@ -73,7 +60,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         const latecomer = new SoftwareAuthenticator(passkeyOrigin);
 
         world.humanCheckRefused = true;
-        expect(yield* enrollmentFor(wallet, latecomer).start("maria")).toEqual(
+        expect(
+          yield* makeEnrollmentEffects(
+            enrollmentPartsFor(wallet, latecomer),
+          ).start("maria"),
+        ).toEqual(
           new UsernameTaken({
             username: Schema.decodeSync(Username)("maria"),
           }),
@@ -90,19 +81,23 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const wallet = settlingOpenings(yield* Wallet);
 
-          const loser = enrollmentFor(
-            wallet,
-            new SoftwareAuthenticator(passkeyOrigin),
-            memoryPendingStorage(),
+          const loser = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              wallet,
+              new SoftwareAuthenticator(passkeyOrigin),
+              memoryPendingStorage(),
+            ),
           );
 
           const loserStarted = yield* loser.start("maria");
 
           assertTagged(loserStarted, "EnrollmentPending");
 
-          const winner = enrollmentFor(
-            wallet,
-            new SoftwareAuthenticator(passkeyOrigin),
+          const winner = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              wallet,
+              new SoftwareAuthenticator(passkeyOrigin),
+            ),
           );
 
           const winnerStarted = yield* winner.start("maria");
@@ -142,10 +137,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             enroll: () => Effect.fail(new Offline()),
           };
 
-          const tab = enrollmentFor(
-            offlineCommit,
-            new SoftwareAuthenticator(passkeyOrigin),
-            memoryPendingStorage(),
+          const tab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              offlineCommit,
+              new SoftwareAuthenticator(passkeyOrigin),
+              memoryPendingStorage(),
+            ),
           );
 
           assertTagged(yield* tab.start("maria"), "EnrollmentPending");
@@ -162,107 +159,104 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         }),
     );
 
-    const refusalCases = [
+    const refusalCases: ReadonlyArray<
+      readonly [
+        string,
+        (wallet: WalletPort) => {
+          readonly expectedTag: string;
+          readonly enrollment: EnrollmentEffects;
+          readonly beforeAdvance?: typeof expireChallenges;
+        },
+      ]
+    > = [
       [
         "the authenticator returns no PRF on the activation get",
-        (wallet: WalletPort) =>
-          Effect.gen(function* () {
-            const auth = new SoftwareAuthenticator(passkeyOrigin);
+        (wallet) => {
+          const auth = new SoftwareAuthenticator(passkeyOrigin);
 
-            auth.prf = false;
+          auth.prf = false;
 
-            const enrollment = enrollmentFor(wallet, auth);
-
-            const started = yield* enrollment.start("maria");
-
-            assertTagged(started, "EnrollmentPending");
-
-            return {
-              outcome: yield* enrollment.advance(started.review),
-              expectedTag: "BackupUnsupported",
-              enrollment,
-            };
-          }),
+          return {
+            expectedTag: "BackupUnsupported",
+            enrollment: makeEnrollmentEffects(enrollmentPartsFor(wallet, auth)),
+          };
+        },
       ],
       [
         "the registration comes from an unlisted origin",
-        (wallet: WalletPort) =>
-          Effect.gen(function* () {
-            const unlisted = {
-              origin: "https://example.com",
-              rpId: "example.com",
-            };
+        (wallet) => {
+          const unlisted = {
+            origin: "https://example.com",
+            rpId: "example.com",
+          };
 
-            const auth = new SoftwareAuthenticator(unlisted.origin);
-
-            const enrollment = enrollmentFor(wallet, auth, undefined, unlisted);
-
-            const started = yield* enrollment.start("maria");
-
-            assertTagged(started, "EnrollmentPending");
-
-            return {
-              outcome: yield* enrollment.advance(started.review),
-              expectedTag: "RegistrationRefused",
-              enrollment,
-            };
-          }),
+          return {
+            expectedTag: "RegistrationRefused",
+            enrollment: makeEnrollmentEffects(
+              enrollmentPartsFor(
+                wallet,
+                new SoftwareAuthenticator(unlisted.origin),
+                undefined,
+                unlisted,
+              ),
+            ),
+          };
+        },
       ],
       [
         "the enrollment challenge expires before the commit",
-        (wallet: WalletPort) =>
-          Effect.gen(function* () {
-            const auth = new SoftwareAuthenticator(passkeyOrigin);
-            const enrollment = enrollmentFor(wallet, auth);
-            const started = yield* enrollment.start("maria");
-
-            assertTagged(started, "EnrollmentPending");
-
-            const db = yield* Database;
-
-            yield* db
-              .update(passkeyChallenges)
-              .set({ expiresAt: new Date(Date.now() - 1000) });
-
-            return {
-              outcome: yield* enrollment.advance(started.review),
-              expectedTag: "ChallengeRefused",
-              enrollment,
-            };
-          }),
+        (wallet) => ({
+          expectedTag: "ChallengeRefused",
+          enrollment: makeEnrollmentEffects(
+            enrollmentPartsFor(
+              wallet,
+              new SoftwareAuthenticator(passkeyOrigin),
+            ),
+          ),
+          beforeAdvance: expireChallenges,
+        }),
       ],
       [
         "the persisted candidate envelope is tampered before it is read back",
-        (wallet: WalletPort) =>
-          Effect.gen(function* () {
-            const auth = new SoftwareAuthenticator(passkeyOrigin);
-            const pending = memoryPendingStorage();
+        (wallet) => {
+          const stored = memoryPendingStorage();
 
-            const enrollment = enrollmentFor(wallet, auth, pending);
-
-            const started = yield* enrollment.start("maria");
-
-            assertTagged(started, "EnrollmentPending");
-            pending.tamperEnvelope = true;
-
-            return {
-              outcome: yield* enrollment.advance(started.review),
-              expectedTag: "CorruptEnvelope",
-              enrollment,
-            };
-          }),
+          return {
+            expectedTag: "CorruptEnvelope",
+            enrollment: makeEnrollmentEffects(
+              enrollmentPartsFor(
+                wallet,
+                new SoftwareAuthenticator(passkeyOrigin),
+                {
+                  ...stored,
+                  read: () =>
+                    Effect.map(stored.read(), Option.map(withTamperedEnvelope)),
+                },
+              ),
+            ),
+          };
+        },
       ],
-    ] as const;
+    ];
 
     it.effect.each(refusalCases)(
       "refuses activation without storing a local wallet, binding a username or releasing a signature when %s",
-      ([, runCase]) =>
+      ([, enrollmentCase]) =>
         Effect.gen(function* () {
           yield* Effect.promise(clearDatabase);
 
           const wallet = settlingOpenings(yield* Wallet);
 
-          const { outcome, expectedTag, enrollment } = yield* runCase(wallet);
+          const { beforeAdvance, enrollment, expectedTag } =
+            enrollmentCase(wallet);
+
+          const started = yield* enrollment.start("maria");
+
+          assertTagged(started, "EnrollmentPending");
+
+          if (beforeAdvance !== undefined) yield* beforeAdvance;
+
+          const outcome = yield* enrollment.advance(started.review);
 
           expect(outcome._tag).toBe(expectedTag);
           expect(yield* enrollment.pending()).toEqual(Option.none());

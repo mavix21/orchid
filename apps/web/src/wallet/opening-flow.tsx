@@ -10,9 +10,18 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 import { OrchidPending } from "@/components/orchid-pending";
-import { ScreenActions, ScreenNote, ScreenStatus } from "@/components/screen";
+import {
+  ScreenActions,
+  ScreenNote,
+  ScreenStatus,
+  ScreenProblem,
+} from "@/components/screen";
 import { walletEffects } from "@/wallet";
-import { retryable, unavailableMessage } from "@/wallet/unavailable";
+import {
+  retryable,
+  unavailableMessage,
+  whenUnavailable,
+} from "@/wallet/unavailable";
 import {
   type Answer,
   DeviceFailure,
@@ -90,9 +99,6 @@ const readOutcome = (
       retryable(failure) ? m.common_retry() : undefined,
     );
 
-  const unsupported = () =>
-    concluded(m.opening_failed_title(), m.opening_unsupported());
-
   return Match.valueTags(answer, {
     OpeningReview: (review) =>
       OpeningStep.Shown({
@@ -154,16 +160,7 @@ const readOutcome = (
       concluded(m.opening_corrupt_title(), m.device_cannot_read_key()),
     InvalidUsername: () =>
       concluded(m.opening_invalid_username_title(), m.username_allowed()),
-    BackupUnsupported: unsupported,
-    ChallengeRefused: unsupported,
-    RegistrationRefused: unsupported,
-    Offline: unavailable,
-    ServerUnreachable: unavailable,
-    LedgerUnreachable: unavailable,
-    ServiceFailed: unavailable,
-    SessionRequired: unavailable,
-    RateLimited: unavailable,
-    InvalidResponse: unavailable,
+    ...whenUnavailable(unavailable),
   });
 };
 
@@ -186,11 +183,7 @@ function OpeningReviewScreen({
           @{review.username}
         </p>
         <p className="text-body text-muted-foreground">{copy.explanation}</p>
-        {Option.isSome(problem) ? (
-          <p role="alert" className="text-body text-destructive">
-            {problem.value}
-          </p>
-        ) : null}
+        <ScreenProblem problem={problem} />
       </main>
       <ScreenActions>
         <Button

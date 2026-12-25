@@ -1,4 +1,5 @@
 import { Address, xdr } from "@stellar/stellar-sdk";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -133,11 +134,10 @@ const amountOf = (value: xdr.ScVal): Option.Option<bigint> => {
   return entry === undefined ? Option.none() : amountOf(entry.val);
 };
 
-const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
 const unclaimedFundsOf = (address: Address) =>
-  Schema.decodeOption(UnclaimedFundsId)(`000000${hex(address.toBuffer())}`);
+  Schema.decodeOption(UnclaimedFundsId)(
+    `000000${bytesToHex(address.toBuffer())}`,
+  );
 
 const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
   const topics = raw.topic.map((topic) => xdr.ScVal.fromXDR(topic, "base64"));

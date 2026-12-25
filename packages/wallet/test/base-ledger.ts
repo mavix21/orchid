@@ -2,12 +2,7 @@ import { spawn } from "node:child_process";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import {
-  http,
-  type Address,
-  createPublicClient,
-  createWalletClient,
-} from "viem";
+import { http, createPublicClient, createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   type NetworkProfile,
@@ -30,7 +25,6 @@ export class BaseLedger extends Context.Service<
   BaseLedger,
   {
     readonly profile: NetworkProfile;
-    readonly deployedAt: Address;
     readonly client: ReturnType<typeof createPublicClient>;
   }
 >()("test/BaseLedger") {}
@@ -98,6 +92,6 @@ export const baseLedgerLayer = Layer.effect(
       await client.waitForTransactionReceipt({ hash });
     });
 
-    return BaseLedger.of({ profile, deployedAt: deployment.address, client });
+    return BaseLedger.of({ profile, client });
   }),
 );

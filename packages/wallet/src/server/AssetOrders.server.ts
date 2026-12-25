@@ -1,6 +1,5 @@
 import { Database } from "@workspace/db";
-import { and, eq, gt, lt } from "drizzle-orm";
-import * as Clock from "effect/Clock";
+import { and, eq } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,12 +16,13 @@ import {
   type UnclaimedFundsId,
   type SigningRequest,
 } from "../contract";
-import { approvalMargin, maxSponsoredTrustlines } from "../policy";
+import { maxSponsoredTrustlines } from "../policy";
 import { assetColumns, assetFromColumns, network } from "../record-network";
 import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
-import { StoreFailure } from "./Directory.server";
+import { StoreFailure, stored } from "./store-failure.server";
 import {
   authorizeExternalOrder,
+  commitAuthorization,
   closeUnclaimedFunds,
   openedWallet,
   linkCleaned,
@@ -34,7 +34,7 @@ import {
   AssetConcluded,
   type AssetOrderRow,
   type AssetProposed,
-  type ConclusionColumns,
+  conclusionColumns,
   OpensJson,
   type StoredAssetOrder,
   type StoredOrder,
@@ -49,6 +49,7 @@ import {
   receivedLinksToClean,
 } from "./asset-order-sweep.server";
 import { assetOrders, transfers, trustlines, wallets } from "./tables.server";
+import type { Transaction } from "./transaction.server";
 import {
   CleanUpReceivedLink,
   ReconcileAssetOrder,
@@ -59,7 +60,6 @@ import {
 export {
   AssetAuthorized,
   AssetConcluded,
-  AssetOrderJson,
   AssetProposed,
   type ConcludedReceipt,
   ReceiveLinkExternal,
@@ -68,7 +68,6 @@ export {
   type StoredOrder,
   StoredOrderJson,
   assetPending,
-  externalPending,
   orderPending,
   toStoredExternalOrder,
 } from "./asset-order-records.server";
@@ -142,8 +141,6 @@ export class AssetOrders extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Database;
 
-      type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
       const decode = (row: AssetOrderRow) =>
         Effect.try({
           try: () => readRow(row),
@@ -216,8 +213,6 @@ export class AssetOrders extends Context.Service<
         request: SigningRequest,
         opens: Option.Option<Asset>,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         const value = {
           id: order.id,
           wallet: order instanceof AssetOrder ? order.wallet : null,
@@ -238,26 +233,7 @@ export class AssetOrders extends Context.Service<
         const rows = yield* db
           .insert(assetOrders)
           .values({ ...value, status: "proposed" })
-          .onConflictDoUpdate({
-            target: assetOrders.id,
-            set: {
-              envelope: value.envelope,
-              expiresAt: value.expiresAt,
-              opens: value.opens,
-              openedWallet: value.openedWallet,
-            },
-            setWhere: and(
-              inNetwork,
-              eq(assetOrders.status, "proposed"),
-              eq(assetOrders.order, value.order),
-              lt(
-                assetOrders.expiresAt,
-                DateTime.toDateUtc(
-                  DateTime.makeUnsafe(now + approvalMargin * 1000),
-                ),
-              ),
-            ),
-          })
+          .onConflictDoNothing()
           .returning();
 
         return rows[0] ? yield* decode(rows[0]) : yield* found(order.id);
@@ -339,44 +315,7 @@ export class AssetOrders extends Context.Service<
             if (paying[0] || (held[0] && held[0].id !== id))
               return new SlotOccupied();
 
-            const commitAt = yield* Clock.currentTimeMillis;
-
-            const written = yield* tx
-              .update(assetOrders)
-              .set({
-                status: "authorized",
-                envelope: sealed.envelope,
-                hash: sealed.hash,
-              })
-              .where(
-                and(
-                  inNetwork,
-                  eq(assetOrders.id, id),
-                  eq(assetOrders.status, "proposed"),
-                  eq(assetOrders.envelope, proposed.request.envelope),
-                  gt(
-                    assetOrders.expiresAt,
-                    DateTime.toDateUtc(
-                      DateTime.makeUnsafe(commitAt + approvalMargin * 1000),
-                    ),
-                  ),
-                ),
-              )
-              .returning();
-
-            if (written[0]) return yield* decode(written[0]);
-
-            const fresh = yield* tx
-              .select()
-              .from(assetOrders)
-              .where(and(inNetwork, eq(assetOrders.id, id)));
-
-            if (!fresh[0])
-              return yield* new StoreFailure({
-                cause: new Error("Asset order disappeared"),
-              });
-
-            return yield* decode(fresh[0]);
+            return yield* commitAuthorization(tx, proposed, sealed, decode);
           }),
         );
 
@@ -443,25 +382,7 @@ export class AssetOrders extends Context.Service<
         settlement: Applied | Rejected | Expired,
       ) {
         const now = yield* DateTime.now;
-        const nowDate = DateTime.toDateUtc(now);
-
-        const values = Match.valueTags(settlement, {
-          Applied: (evidence): ConclusionColumns => ({
-            status: "settled",
-            concludedAt: DateTime.toDateUtc(evidence.at),
-            failure: null,
-          }),
-          Rejected: (): ConclusionColumns => ({
-            status: "failed",
-            concludedAt: nowDate,
-            failure: "rejected",
-          }),
-          Expired: (): ConclusionColumns => ({
-            status: "failed",
-            concludedAt: nowDate,
-            failure: "expired",
-          }),
-        });
+        const values = conclusionColumns(settlement, now);
 
         const written = yield* db.transaction((tx) =>
           Effect.gen(function* () {
@@ -514,9 +435,6 @@ export class AssetOrders extends Context.Service<
         return rows.map(assetFromColumns);
       });
 
-      const wrap = <A, E>(program: Effect.Effect<A, E>) =>
-        program.pipe(Effect.mapError((cause) => new StoreFailure({ cause })));
-
       const announce = announcer(yield* WorkQueue);
 
       const announceAuthorized = (
@@ -535,53 +453,53 @@ export class AssetOrders extends Context.Service<
           : Effect.void;
 
       return AssetOrders.of({
-        find: (id) => wrap(find(id)),
-        inFlightFor: (wallet) => wrap(inFlightFor(wallet)),
+        find: (id) => stored(find(id)),
+        inFlightFor: (wallet) => stored(inFlightFor(wallet)),
         propose: (order, request, opens) =>
-          wrap(propose(order, request, opens)),
+          stored(propose(order, request, opens)),
         redraft: (proposed, request, opens) =>
-          wrap(redraft(proposed, request, opens)),
+          stored(redraft(proposed, request, opens)),
         authorize: (proposed, sealed) =>
-          wrap(
+          stored(
             authorize(proposed, sealed).pipe(Effect.tap(announceAuthorized)),
           ),
         authorizeExternal: (proposed, sealed) =>
-          wrap(
+          stored(
             authorizeExternalOrder(proposed, sealed, decode).pipe(
               Effect.provideService(Database, db),
               Effect.tap(announceAuthorized),
             ),
           ),
         conclude: (id, settlement) =>
-          wrap(conclude(id, settlement).pipe(Effect.tap(announceConcluded))),
+          stored(conclude(id, settlement).pipe(Effect.tap(announceConcluded))),
         inFlight: (runStartedAt) =>
-          wrap(
+          stored(
             stuckAssetOrders(runStartedAt, signed).pipe(
               Effect.provideService(Database, db),
             ),
           ),
-        pruneExpiredDrafts: wrap(
+        pruneExpiredDrafts: stored(
           pruneExpiredAssetOrderDrafts().pipe(
             Effect.provideService(Database, db),
           ),
         ),
-        tracked: (wallet) => wrap(tracked(wallet)),
+        tracked: (wallet) => stored(tracked(wallet)),
         onUnclaimedFunds: (unclaimedFunds) =>
-          wrap(
+          stored(
             ordersOnUnclaimedFunds(unclaimedFunds, decode).pipe(
               Effect.provideService(Database, db),
             ),
           ),
         receivedLinksToClean: (runStartedAt) =>
-          wrap(
+          stored(
             receivedLinksToClean(runStartedAt, decode).pipe(
               Effect.provideService(Database, db),
             ),
           ),
         linkCleaned: (id) =>
-          wrap(linkCleaned(id).pipe(Effect.provideService(Database, db))),
+          stored(linkCleaned(id).pipe(Effect.provideService(Database, db))),
         forget: (wallet, asset) =>
-          wrap(untrack(db, wallet, asset).pipe(Effect.asVoid)),
+          stored(untrack(db, wallet, asset).pipe(Effect.asVoid)),
       });
     }),
   );

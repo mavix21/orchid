@@ -5,6 +5,7 @@ import {
   Keypair,
   MuxedAccount,
   Operation,
+  type Transaction,
   TransactionBuilder,
   rpc,
 } from "@stellar/stellar-sdk";
@@ -17,7 +18,6 @@ import {
   ActivityPage,
   AddressRecipient,
   Approval,
-  type Approvals,
   DepositActivity,
   DestinationAddress,
   ExternalMemoRequired,
@@ -53,6 +53,7 @@ import { freshDatabase, rpcUrl, walletServices } from "./live.server";
 import {
   fundWithFriendbot,
   fundWithUsdc,
+  fundWithUsdcTrustline,
   horizon,
   openChannels,
 } from "./testnet-funding";
@@ -83,16 +84,29 @@ const run = <A, E>(
 const addressOf = (key: Keypair) =>
   Schema.decodeSync(AccountAddress)(key.publicKey());
 
-const approval = (request: SigningRequest, key: Keypair) =>
-  new Approval({ signature: key.sign(signingPayload(request.envelope)) });
-
 const approve = (request: SigningRequest, key: Keypair) =>
-  Option.some(approval(request, key));
+  Option.some(
+    new Approval({ signature: key.sign(signingPayload(request.envelope)) }),
+  );
 
-const hexHash = (transaction: { hash(): Uint8Array }) =>
-  Array.from(transaction.hash(), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+const sealedFeeBump = (inner: Transaction, payer: Keypair) => {
+  const outer = TransactionBuilder.buildFeeBumpTransaction(
+    payer.publicKey(),
+    baseFee,
+    inner,
+    networkPassphrase,
+  );
+
+  outer.sign(payer);
+
+  return new Sealed({
+    envelope: outer.toXDR(),
+    hash: Array.from(outer.hash(), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join(""),
+    expiresAt: DateTime.makeUnsafe(Date.now() + 120000),
+  });
+};
 
 const hashes: Array<{ label: string; hash: string }> = [];
 
@@ -108,13 +122,11 @@ const walletRow = async (address: AccountAddress): Promise<WalletRow> =>
 
 const opening = (
   claim: WalletClaim,
-  approvals: Option.Option<Approvals> = Option.none(),
-) => run(Wallet.use((wallet) => wallet.open(claim, approvals)));
+  approval: Option.Option<Approval> = Option.none(),
+) => run(Wallet.use((wallet) => wallet.open(claim, approval)));
 
-const approvedBy = (
-  key: Keypair,
-  draft: OpeningDraft,
-): Option.Option<Approvals> => Option.some([approval(draft.request, key)]);
+const approvedBy = (key: Keypair, draft: OpeningDraft) =>
+  approve(draft.request, key);
 
 const untilOpened = async (claim: WalletClaim) => {
   let step = await opening(claim);
@@ -333,20 +345,7 @@ const removeTrust = new TransactionBuilder(repairSource, {
 
 removeTrust.sign(user);
 
-const removeOuter = TransactionBuilder.buildFeeBumpTransaction(
-  feePayer.publicKey(),
-  baseFee,
-  removeTrust,
-  networkPassphrase,
-);
-
-removeOuter.sign(feePayer);
-
-const removal = new Sealed({
-  envelope: removeOuter.toXDR(),
-  hash: hexHash(removeOuter),
-  expiresAt: DateTime.makeUnsafe(Date.now() + 120000),
-});
+const removal = sealedFeeBump(removeTrust, feePayer);
 
 await waitApplied(removal);
 
@@ -394,20 +393,7 @@ const absentTx = new TransactionBuilder(
 
 absentTx.sign(activityUser);
 
-const absentOuter = TransactionBuilder.buildFeeBumpTransaction(
-  feePayer.publicKey(),
-  baseFee,
-  absentTx,
-  networkPassphrase,
-);
-
-absentOuter.sign(feePayer);
-
-const absent = new Sealed({
-  envelope: absentOuter.toXDR(),
-  hash: hexHash(absentOuter),
-  expiresAt: DateTime.makeUnsafe(Date.now() + 120000),
-});
+const absent = sealedFeeBump(absentTx, feePayer);
 
 const bump = new TransactionBuilder(holder, { fee: baseFee, networkPassphrase })
   .addOperation(
@@ -420,35 +406,9 @@ const bump = new TransactionBuilder(holder, { fee: baseFee, networkPassphrase })
 
 bump.sign(activityUser);
 
-const feeBump = TransactionBuilder.buildFeeBumpTransaction(
-  feePayer.publicKey(),
-  baseFee,
-  bump,
-  networkPassphrase,
-);
+const activity = sealedFeeBump(bump, feePayer);
 
-feeBump.sign(feePayer);
-
-const activity = new Sealed({
-  envelope: feeBump.toXDR(),
-  hash: hexHash(feeBump),
-  expiresAt: DateTime.makeUnsafe(Date.now() + 120000),
-});
-
-const alternate = TransactionBuilder.buildFeeBumpTransaction(
-  sponsor.publicKey(),
-  baseFee,
-  bump,
-  networkPassphrase,
-);
-
-alternate.sign(sponsor);
-
-const replacement = new Sealed({
-  envelope: alternate.toXDR(),
-  hash: hexHash(alternate),
-  expiresAt: activity.expiresAt,
-});
+const replacement = sealedFeeBump(bump, sponsor);
 
 await waitApplied(replacement);
 
@@ -646,19 +606,7 @@ console.log(
 
 const depositor = Keypair.random();
 
-await fundWithFriendbot(depositor.publicKey());
-
-const depositorTrust = new TransactionBuilder(
-  await horizon.loadAccount(depositor.publicKey()),
-  { fee: baseFee, networkPassphrase },
-)
-  .addOperation(Operation.changeTrust({ asset: usdc }))
-  .setTimeout(120)
-  .build();
-
-depositorTrust.sign(depositor);
-
-await horizon.submitTransaction(depositorTrust);
+await fundWithUsdcTrustline(depositor);
 
 await fundWithUsdc(depositor.publicKey(), "10");
 
@@ -717,24 +665,6 @@ const result = {
   reserveSponsor: sponsor.publicKey(),
   feePayer: feePayer.publicKey(),
   hashes,
-  checks: [
-    "raw getLedgerEntries extXdr identifies configured sponsor on account and trustline",
-    "unsponsored Friendbot account refused before username claim",
-    "username bound with the signed opening; race loser refused before submission",
-    "two openings drafted before either is approved both settle on their own channels",
-    "0 XLM sponsored opening + USDC trustline",
-    "recovered wallet with a live sponsored account reactivates with no signature",
-    "sponsored trustline-only repair",
-    "settlement discovers inner inclusion under alternate fee payer while original outer is NOT_FOUND",
-    "consumed sequence plus complete inner absence evidence concludes sequence_consumed",
-    "config.memo_required = 1 refuses a memoless payment with SEP-29 evidence",
-    "memo payment to a config.memo_required account drafts with memoRequired and settles",
-    "muxed payment to a config.memo_required account settles to the muxed destination with no memo; a memo with a muxed recipient is refused with MemoNotAllowed",
-    "USDC payment from a plain account is read from getEvents and listed as one deposit",
-  ],
-  deferred: [
-    "Live USDC payment requires Circle testnet USDC funding; covered by local behavioral tests.",
-  ],
 };
 
 console.log(JSON.stringify(result, null, 2));

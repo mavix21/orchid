@@ -1,12 +1,15 @@
 import { Database } from "@workspace/db";
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
-import { sweepBatchSize } from "../policy";
 import { network } from "../record-network";
 import { StoreFailure } from "./Directory.server";
-import { notCheckedSince, stuckSince } from "./sweep-selection.server";
+import {
+  nextToCheck,
+  notCheckedSince,
+  stuckSince,
+} from "./sweep-selection.server";
 import { transfers } from "./tables.server";
 import type {
   Authorized,
@@ -33,23 +36,7 @@ export const stuckTransfers = Effect.fn("Transfers.inFlight")(function* (
   const rows = yield* db
     .update(transfers)
     .set({ sweepCheckedAt: DateTime.toDateUtc(now) })
-    .where(
-      and(
-        stuck,
-        inArray(
-          transfers.id,
-          db
-            .select({ id: transfers.id })
-            .from(transfers)
-            .where(stuck)
-            .orderBy(
-              sql`${transfers.sweepCheckedAt} asc nulls first`,
-              transfers.id,
-            )
-            .limit(sweepBatchSize),
-        ),
-      ),
-    )
+    .where(nextToCheck(stuck, transfers.id, transfers.sweepCheckedAt))
     .returning();
 
   return yield* Effect.forEach(

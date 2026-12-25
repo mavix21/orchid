@@ -142,14 +142,12 @@ export const paymentLinksFlow = Effect.gen(function* () {
         entry.amount === receipt.amount,
     );
 
-    if (matches.length === 0) return new PaymentLinkNotFound();
-
-    if (matches.length > 1)
-      return new PaymentLinkReceiptInvalid({ reason: "ambiguous" });
-
-    const match = matches[0];
+    const [match, ...others] = matches;
 
     if (!match) return new PaymentLinkNotFound();
+
+    if (others.length > 0)
+      return new PaymentLinkReceiptInvalid({ reason: "ambiguous" });
 
     const latest = yield* transfers.latestFrom(sender);
 

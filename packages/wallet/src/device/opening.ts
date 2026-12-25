@@ -6,7 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
-  type Approvals,
+  type Approval,
   type OpeningDraft,
   OpeningPending,
   Username,
@@ -56,7 +56,7 @@ interface SponsorReservation {
   readonly previous: AccountAddress | undefined;
 }
 
-export interface OpeningReviews {
+interface OpeningReviews {
   readonly issued: Ref.Ref<Option.Option<string>>;
   readonly device: SealedDevice | undefined;
 }
@@ -96,30 +96,30 @@ export function deviceOpening(
 
   const observe = Effect.fn("Device.observeOpening")(function* (
     initial: PublicDeviceWallet,
-    first: Option.Option<Approvals>,
+    first: Option.Option<Approval>,
     onDraft: OnDraft,
   ): Effect.fn.Return<
     ReviewOpeningOutcome,
     WalletUnavailable | KeyStoreUnavailable
   > {
     let wallet = initial;
-    let approvals = first;
+    let approval = first;
 
     const step: Effect.Effect<
       OpeningTurn,
       WalletUnavailable | KeyStoreUnavailable
     > = Effect.gen(function* () {
-      const submitted = Option.isSome(approvals);
+      const submitted = Option.isSome(approval);
 
       const response = yield* port.open(
         new WalletClaim({
           username: wallet.username,
           address: wallet.address,
         }),
-        approvals,
+        approval,
       );
 
-      approvals = Option.none();
+      approval = Option.none();
 
       return yield* Match.valueTags(response, {
         OpeningDraft: (draft) =>
@@ -197,8 +197,6 @@ export function deviceOpening(
     const existing = yield* store.readPublic();
 
     if (Option.isNone(existing)) return new NoWallet();
-
-    if (existing.value.backup !== "stored") return new UnsupportedDevice();
 
     const prepared = yield* store.updatePublic((current) =>
       current.address === existing.value.address &&
@@ -287,7 +285,7 @@ export function deviceOpening(
 
     const approved = yield* approveReviewed(device, {
       record,
-      requests: [presented.draft.request],
+      request: presented.draft.request,
       sign: signWithPhrase,
       holds: (wallet) =>
         Effect.zipWith(
@@ -346,7 +344,7 @@ export function deviceOpening(
               : Option.none(),
           )
           .pipe(Effect.asVoid),
-      release: (approvals, reservation) =>
+      release: (approval, reservation) =>
         Effect.suspend(() => {
           released = true;
 
@@ -356,7 +354,7 @@ export function deviceOpening(
             Effect.andThen(
               observe(
                 reservation.wallet,
-                Option.some(approvals),
+                Option.some(approval),
                 afterRelease(presented),
               ),
             ),

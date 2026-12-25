@@ -2,13 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 import {
   AccountAddress,
-  ActivityCursor,
-  ActivityStep,
   AssetOrder,
   AssetOrderId,
   AssetStep,
   Approval,
-  Approvals,
   BackupEnrollment,
   EnrollStep,
   EnrollmentChallengeStep,
@@ -19,7 +16,6 @@ import {
   PasskeyAssertion,
   PasskeyChallenge,
   RestoreStep,
-  SavedBackup,
   SessionStep,
   OpenStep,
   Overview,
@@ -50,12 +46,11 @@ import { accepted, reach } from "./reach";
 import { takeHumanCheck } from "./human-check";
 import { walletHintCookie } from "./wallet-cookie";
 
-const OverviewCall = Schema.Struct({ address: AccountAddress });
+const AddressCall = Schema.Struct({ address: AccountAddress });
 
 const OpenCall = Schema.Struct({
   claim: WalletClaim,
-  approvals: Schema.OptionFromNullOr(Approvals),
-  humanCheck: Schema.OptionFromNullOr(HumanCheckToken),
+  approval: Schema.OptionFromNullOr(Approval),
 });
 
 const TransferCall = Schema.Struct({
@@ -66,14 +61,6 @@ const TransferCall = Schema.Struct({
 const ManageCall = Schema.Struct({
   order: AssetOrder,
   approval: Schema.OptionFromNullOr(Approval),
-});
-
-const PaymentLinksCall = Schema.Struct({ address: AccountAddress });
-
-const ActivityCall = Schema.Struct({
-  address: AccountAddress,
-  before: Schema.optional(ActivityCursor),
-  movedLedger: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 
 const PaymentLinkCall = Schema.Struct({ link: AccountAddress });
@@ -100,7 +87,7 @@ const RequestPayoutCall = Schema.Struct({
 
 const PayoutCall = Schema.Struct({ id: AssetOrderId });
 
-const RestoreChallengeCall = Schema.Struct({});
+const EmptyCall = Schema.Struct({});
 
 const EnrollmentChallengeCall = Schema.Struct({
   claim: WalletClaim,
@@ -109,37 +96,26 @@ const EnrollmentChallengeCall = Schema.Struct({
 
 const EnrollCall = Schema.Struct({
   enrollment: BackupEnrollment,
-  approvals: Approvals,
+  approval: Approval,
 });
 
-const RestoreCall = Schema.Struct({ assertion: PasskeyAssertion });
+const AssertionCall = Schema.Struct({ assertion: PasskeyAssertion });
 
-const SessionChallengeCall = Schema.Struct({});
-
-const RenderedWalletCall = Schema.Struct({});
-
-const RenderedWallet = Schema.Struct({
-  address: AccountAddress,
-  backup: SavedBackup,
-});
+const RenderedWallet = Schema.Struct({ address: AccountAddress });
 
 const RenderedWalletAnswer = Schema.OptionFromNullOr(RenderedWallet);
 
 const decodeHint = Schema.decodeUnknownOption(RenderedWallet);
 
 const deviceHint = () =>
-  Option.flatMap(Option.fromNullishOr(getCookie(walletHintCookie)), (hint) => {
-    const [address, backup] = hint.split(".");
-
-    return decodeHint({ address, backup });
-  });
-
-const BeginSessionCall = Schema.Struct({ assertion: PasskeyAssertion });
+  Option.flatMap(Option.fromNullishOr(getCookie(walletHintCookie)), (address) =>
+    decodeHint({ address }),
+  );
 
 const renderedWalletFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof RenderedWalletCall.Encoded>())
+  .validator(accepted<typeof EmptyCall.Encoded>())
   .handler(({ data }) =>
-    answerSession(RenderedWalletCall, data, RenderedWalletAnswer, () =>
+    answerSession(EmptyCall, data, RenderedWalletAnswer, () =>
       Principal.use((principal) => principal.sessionAddress).pipe(
         Effect.map((session) =>
           Option.filter(deviceHint(), ({ address }) =>
@@ -152,15 +128,15 @@ const renderedWalletFn = createServerFn({ method: "POST" })
 
 export const renderedWallet = reach(
   RenderedWalletAnswer,
-  RenderedWalletCall,
+  EmptyCall,
   {},
   renderedWalletFn,
 );
 
 const overviewFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof OverviewCall.Encoded>())
+  .validator(accepted<typeof AddressCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(OverviewCall, data, Overview, (decoded) =>
+    answerWallet(AddressCall, data, Overview, (decoded) =>
       speakingFor(
         decoded.address,
         Wallet.use((wallet) => wallet.overview(decoded.address)),
@@ -173,9 +149,7 @@ const openFn = createServerFn({ method: "POST" })
   .handler(({ data }) =>
     answerWallet(OpenCall, data, OpenStep, (decoded) =>
       publicly(
-        Wallet.use((wallet) =>
-          wallet.open(decoded.claim, decoded.approvals, decoded.humanCheck),
-        ),
+        Wallet.use((wallet) => wallet.open(decoded.claim, decoded.approval)),
       ),
     ),
   );
@@ -210,25 +184,12 @@ const manageFn = createServerFn({ method: "POST" })
   );
 
 const paymentLinksFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof PaymentLinksCall.Encoded>())
+  .validator(accepted<typeof AddressCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(PaymentLinksCall, data, PaymentLinksStep, (decoded) =>
+    answerWallet(AddressCall, data, PaymentLinksStep, (decoded) =>
       speakingFor(
         decoded.address,
         Wallet.use((wallet) => wallet.paymentLinks(decoded.address)),
-      ),
-    ),
-  );
-
-const activityFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof ActivityCall.Encoded>())
-  .handler(({ data }) =>
-    answerWallet(ActivityCall, data, ActivityStep, (decoded) =>
-      speakingFor(
-        decoded.address,
-        Wallet.use((wallet) =>
-          wallet.activity(decoded.address, decoded.before, decoded.movedLedger),
-        ),
       ),
     ),
   );
@@ -299,9 +260,9 @@ const resolvePaymentLinkFn = createServerFn({ method: "POST" })
   );
 
 const restoreChallengeFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof RestoreChallengeCall.Encoded>())
+  .validator(accepted<typeof EmptyCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(RestoreChallengeCall, data, PasskeyChallenge, () =>
+    answerWallet(EmptyCall, data, PasskeyChallenge, () =>
       publicly(Wallet.use((wallet) => wallet.restoreChallenge())),
     ),
   );
@@ -328,39 +289,39 @@ const enrollFn = createServerFn({ method: "POST" })
     answerWallet(EnrollCall, data, EnrollStep, (decoded) =>
       publicly(
         Wallet.use((wallet) =>
-          wallet.enroll(decoded.enrollment, decoded.approvals),
+          wallet.enroll(decoded.enrollment, decoded.approval),
         ),
       ),
     ),
   );
 
 const restoreFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof RestoreCall.Encoded>())
+  .validator(accepted<typeof AssertionCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(RestoreCall, data, RestoreStep, (decoded) =>
+    answerWallet(AssertionCall, data, RestoreStep, (decoded) =>
       publicly(Wallet.use((wallet) => wallet.restore(decoded.assertion))),
     ),
   );
 
 const sessionChallengeFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof SessionChallengeCall.Encoded>())
+  .validator(accepted<typeof EmptyCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(SessionChallengeCall, data, PasskeyChallenge, () =>
+    answerWallet(EmptyCall, data, PasskeyChallenge, () =>
       publicly(Wallet.use((wallet) => wallet.sessionChallenge())),
     ),
   );
 
 const beginSessionFn = createServerFn({ method: "POST" })
-  .validator(accepted<typeof BeginSessionCall.Encoded>())
+  .validator(accepted<typeof AssertionCall.Encoded>())
   .handler(({ data }) =>
-    answerWallet(BeginSessionCall, data, SessionStep, (decoded) =>
+    answerWallet(AssertionCall, data, SessionStep, (decoded) =>
       publicly(Wallet.use((wallet) => wallet.beginSession(decoded.assertion))),
     ),
   );
 
 export const port: WalletPort = {
   restoreChallenge: () =>
-    reach(PasskeyChallenge, RestoreChallengeCall, {}, restoreChallengeFn),
+    reach(PasskeyChallenge, EmptyCall, {}, restoreChallengeFn),
   enrollmentChallenge: (claim) =>
     Effect.promise(takeHumanCheck).pipe(
       Effect.flatMap((humanCheck) =>
@@ -372,25 +333,18 @@ export const port: WalletPort = {
         ),
       ),
     ),
-  enroll: (enrollment, approvals) =>
-    reach(EnrollStep, EnrollCall, { enrollment, approvals }, enrollFn),
+  enroll: (enrollment, approval) =>
+    reach(EnrollStep, EnrollCall, { enrollment, approval }, enrollFn),
   restore: (assertion) =>
-    reach(RestoreStep, RestoreCall, { assertion }, restoreFn),
+    reach(RestoreStep, AssertionCall, { assertion }, restoreFn),
   sessionChallenge: () =>
-    reach(PasskeyChallenge, SessionChallengeCall, {}, sessionChallengeFn),
+    reach(PasskeyChallenge, EmptyCall, {}, sessionChallengeFn),
   beginSession: (assertion) =>
-    reach(SessionStep, BeginSessionCall, { assertion }, beginSessionFn),
+    reach(SessionStep, AssertionCall, { assertion }, beginSessionFn),
   manage: (order, approval) =>
     reach(AssetStep, ManageCall, { order, approval }, manageFn),
   paymentLinks: (address) =>
-    reach(PaymentLinksStep, PaymentLinksCall, { address }, paymentLinksFn),
-  activity: (address, before, movedLedger) =>
-    reach(
-      ActivityStep,
-      ActivityCall,
-      { address, before, movedLedger },
-      activityFn,
-    ),
+    reach(PaymentLinksStep, AddressCall, { address }, paymentLinksFn),
   paymentLink: (link) =>
     reach(PaymentLinkStep, PaymentLinkCall, { link }, paymentLinkFn),
   claimPaymentLink: (order, approval) =>
@@ -417,17 +371,9 @@ export const port: WalletPort = {
       { sender, receipt },
       resolvePaymentLinkFn,
     ),
-  overview: (address) => reach(Overview, OverviewCall, { address }, overviewFn),
-  open: (claim, approvals) =>
-    Effect.promise(() =>
-      Option.isSome(approvals)
-        ? takeHumanCheck()
-        : Promise.resolve(Option.none<HumanCheckToken>()),
-    ).pipe(
-      Effect.flatMap((humanCheck) =>
-        reach(OpenStep, OpenCall, { claim, approvals, humanCheck }, openFn),
-      ),
-    ),
+  overview: (address) => reach(Overview, AddressCall, { address }, overviewFn),
+  open: (claim, approval) =>
+    reach(OpenStep, OpenCall, { claim, approval }, openFn),
   transfer: (order, approval) =>
     reach(TransferStep, TransferCall, { order, approval }, transferFn),
 };

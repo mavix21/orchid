@@ -18,7 +18,6 @@ export class UnclaimedFunds extends Schema.Class<UnclaimedFunds>(
 
 export class NotOpened extends Schema.TaggedClass<NotOpened>()("NotOpened", {
   profile: Schema.OptionFromNullOr(Profile).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
     Schema.withConstructorDefault(Effect.succeed(Option.none())),
   ),
 }) {}

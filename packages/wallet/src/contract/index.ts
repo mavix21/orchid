@@ -1,4 +1,3 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { SigningRequest } from "./approval";
 import {
@@ -210,6 +209,11 @@ export const PaymentMemo = Schema.Union([
 
 export type PaymentMemo = typeof PaymentMemo.Type;
 
+export const sameMemo = (
+  drafted: PaymentMemo | undefined,
+  ordered: PaymentMemo | undefined,
+) => drafted?.type === ordered?.type && drafted?.value === ordered?.value;
+
 export class MemoNotAllowed extends Schema.TaggedClass<MemoNotAllowed>()(
   "MemoNotAllowed",
   { reason: Schema.Literals(["orchid", "muxed", "payment_link"]) },
@@ -217,10 +221,6 @@ export class MemoNotAllowed extends Schema.TaggedClass<MemoNotAllowed>()(
 
 export const UsernameRecipient = Schema.TaggedStruct("Username", {
   value: Username,
-});
-
-export const PhoneRecipient = Schema.TaggedStruct("Phone", {
-  value: Schema.String,
 });
 
 export const AddressRecipient = Schema.TaggedStruct("Address", {
@@ -233,7 +233,6 @@ export const PaymentLinkRecipient = Schema.TaggedStruct("PaymentLink", {
 
 export const Recipient = Schema.Union([
   UsernameRecipient,
-  PhoneRecipient,
   AddressRecipient,
   PaymentLinkRecipient,
 ]);
@@ -406,8 +405,6 @@ export const DepositId = Schema.String.check(Schema.isUUID(4)).pipe(
   Schema.brand("DepositId"),
 );
 
-export type DepositId = typeof DepositId.Type;
-
 export class DepositActivity extends Schema.TaggedClass<DepositActivity>()(
   "DepositActivity",
   {
@@ -445,11 +442,6 @@ export class UnknownRecipient extends Schema.TaggedClass<UnknownRecipient>()(
   },
 ) {}
 
-export class PhoneNotSupported extends Schema.TaggedClass<PhoneNotSupported>()(
-  "PhoneNotSupported",
-  {},
-) {}
-
 export class InsufficientBalance extends Schema.TaggedClass<InsufficientBalance>()(
   "InsufficientBalance",
   { available: Amount },
@@ -485,7 +477,6 @@ export const TransferStep = Schema.Union([
   Failed,
   NotOpened,
   UnknownRecipient,
-  PhoneNotSupported,
   InsufficientBalance,
   SenderBusy,
   InvalidAddress,
@@ -526,7 +517,6 @@ export class RecipientCheck extends Schema.TaggedClass<RecipientCheck>()(
 
 export const CheckedRecipient = Schema.Union([
   UsernameRecipient,
-  PhoneRecipient,
   AddressRecipient,
 ]);
 
@@ -535,7 +525,6 @@ export type CheckedRecipient = typeof CheckedRecipient.Type;
 export const RecipientStep = Schema.Union([
   RecipientCheck,
   UnknownRecipient,
-  PhoneNotSupported,
   InvalidAddress,
 ]);
 
@@ -545,7 +534,6 @@ export const AssessmentStep = Schema.Union([
   TransferAssessment,
   NotOpened,
   UnknownRecipient,
-  PhoneNotSupported,
   InsufficientBalance,
   SenderBusy,
   InvalidAddress,
@@ -729,10 +717,7 @@ export class Balance extends Schema.Class<Balance>("@workspace/wallet/Balance")(
 
 export class Holding extends Schema.TaggedClass<Holding>()("Holding", {
   profile: Profile,
-  reserveSponsor: Schema.OptionFromNullOr(AccountAddress).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
-
+  reserveSponsor: Schema.OptionFromNullOr(AccountAddress),
   balances: Schema.Array(Balance),
   unclaimedFunds: Schema.Array(UnclaimedFunds),
   latest: Schema.OptionFromNullOr(Receipt),

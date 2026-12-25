@@ -12,13 +12,13 @@ import {
   envelopeIvLength,
   linkSealVersion,
 } from "./sealed-records";
+import { decryptText, encryptText } from "./text-seal";
 
 export { SealedLinkCode, linkSealVersion };
 
 const linkSealDomain = "orchid-payment-link-code-v2";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export class LinkCodeOpened extends Data.TaggedClass("LinkCodeOpened")<{
   readonly code: Redacted.Redacted<LinkCode>;
@@ -51,32 +51,12 @@ export const linkPrfInput = (
   context: LinkPrfContext,
 ): Effect.Effect<Uint8Array<ArrayBuffer>> => sha256(linkTuple(context));
 
-const linkKey = (
-  prf: Redacted.Redacted<Uint8Array<ArrayBuffer>>,
-  usage: "encrypt" | "decrypt",
-) =>
-  Effect.tryPromise(async () => {
-    const rawPrf = Uint8Array.from(Redacted.value(prf));
-
-    try {
-      return await crypto.subtle.deriveKey(
-        {
-          name: "HKDF",
-          hash: "SHA-256",
-          salt: new Uint8Array(),
-          info: encoder.encode(linkSealDomain),
-        },
-        await crypto.subtle.importKey("raw", rawPrf, "HKDF", false, [
-          "deriveKey",
-        ]),
-        { name: "AES-GCM", length: 256 },
-        false,
-        [usage],
-      );
-    } finally {
-      rawPrf.fill(0);
-    }
-  }).pipe(Effect.option);
+const linkTerms = (context: LinkPrfContext, iv: Uint8Array) => ({
+  salt: new Uint8Array(),
+  info: encoder.encode(linkSealDomain),
+  iv,
+  additionalData: linkTuple(context),
+});
 
 export const sealLinkCode = Effect.fn("Device.sealLinkCode")(function* (
   context: LinkSealContext,
@@ -90,27 +70,8 @@ export const sealLinkCode = Effect.fn("Device.sealLinkCode")(function* (
   )
     return Option.none();
 
-  const key = yield* linkKey(prf, "encrypt");
-
-  if (Option.isNone(key)) return Option.none();
-
   const iv = crypto.getRandomValues(new Uint8Array(envelopeIvLength));
-
-  const ciphertext = yield* Effect.tryPromise(async () => {
-    const plaintext = encoder.encode(code);
-
-    try {
-      return new Uint8Array(
-        await crypto.subtle.encrypt(
-          { name: "AES-GCM", iv, additionalData: linkTuple(context) },
-          key.value,
-          plaintext,
-        ),
-      );
-    } finally {
-      plaintext.fill(0);
-    }
-  }).pipe(Effect.option);
+  const ciphertext = yield* encryptText(prf, linkTerms(context, iv), code);
 
   return Option.map(
     ciphertext,
@@ -149,29 +110,11 @@ export const openLinkCode = Effect.fn("Device.openLinkCode")(function* (
   )
     return new SavedLinkCorrupt();
 
-  const key = yield* linkKey(prf, "decrypt");
-
-  if (Option.isNone(key)) return new SavedLinkCorrupt();
-
-  const text = yield* Effect.tryPromise(async () => {
-    const plaintext = new Uint8Array(
-      await crypto.subtle.decrypt(
-        {
-          name: "AES-GCM",
-          iv: Uint8Array.from(sealed.iv),
-          additionalData: linkTuple(expected),
-        },
-        key.value,
-        Uint8Array.from(sealed.ciphertext),
-      ),
-    );
-
-    try {
-      return decoder.decode(plaintext);
-    } finally {
-      plaintext.fill(0);
-    }
-  }).pipe(Effect.option);
+  const text = yield* decryptText(
+    prf,
+    linkTerms(expected, sealed.iv),
+    sealed.ciphertext,
+  );
 
   const code = Option.flatMap(text, Schema.decodeUnknownOption(LinkCode));
 

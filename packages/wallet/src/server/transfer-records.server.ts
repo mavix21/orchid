@@ -18,6 +18,7 @@ import {
   TransferOrder,
 } from "../contract";
 import { Sealed } from "./Chain.server";
+import { StoreFailure } from "./store-failure.server";
 import type { transfers } from "./tables.server";
 
 export const ClaimableKind = Schema.Literals(["username", "paymentLink"]);
@@ -30,7 +31,6 @@ export class Proposed extends Schema.TaggedClass<Proposed>()("Proposed", {
   request: SigningRequest,
   unclaimedFunds: Schema.optional(UnclaimedFundsId),
   claimableKind: Schema.optional(ClaimableKind),
-  attemptUnclaimedFunds: Schema.Array(UnclaimedFundsId),
 }) {}
 
 export class Authorized extends Schema.TaggedClass<Authorized>()("Authorized", {
@@ -39,7 +39,6 @@ export class Authorized extends Schema.TaggedClass<Authorized>()("Authorized", {
   sealed: Sealed,
   unclaimedFunds: Schema.optional(UnclaimedFundsId),
   claimableKind: Schema.optional(ClaimableKind),
-  attemptUnclaimedFunds: Schema.Array(UnclaimedFundsId),
 }) {}
 
 export class Concluded extends Schema.TaggedClass<Concluded>()("Concluded", {
@@ -87,18 +86,19 @@ export type Transfer = Proposed | Authorized | Concluded;
 
 export type TransferRow = typeof transfers.$inferSelect;
 
-export interface ConclusionColumns {
-  readonly status: "settled" | "failed";
-  readonly concludedAt: Date;
-  readonly failure: "expired" | "rejected" | null;
-}
-
 export const OrderJson = Schema.fromJsonString(TransferOrder);
-export const RecipientJson = Schema.fromJsonString(ResolvedRecipient);
 
-export const AttemptsJson = Schema.fromJsonString(
-  Schema.Array(UnclaimedFundsId),
-);
+const orderJson = Schema.encodeSync(OrderJson);
+
+export const sameOrder = (stored: TransferOrder, order: TransferOrder) =>
+  orderJson(stored) === orderJson(order);
+
+export const otherOrder = () =>
+  new StoreFailure({
+    cause: new Error("Transfer id cannot identify a different order"),
+  });
+
+export const RecipientJson = Schema.fromJsonString(ResolvedRecipient);
 
 export const claimableKindOf = (
   order: TransferOrder,
@@ -109,15 +109,6 @@ export const claimableKindOf = (
     : Predicate.isTagged(order.to, "PaymentLink")
       ? "paymentLink"
       : "username";
-
-export const appendAttempt = (
-  existing: ReadonlyArray<UnclaimedFundsId>,
-  unclaimedFunds: Option.Option<UnclaimedFundsId>,
-): ReadonlyArray<UnclaimedFundsId> =>
-  Option.match(unclaimedFunds, {
-    onNone: () => existing,
-    onSome: (id) => (existing.includes(id) ? existing : [...existing, id]),
-  });
 
 export function pending(transfer: Authorized): Pending {
   return new Pending({
@@ -147,19 +138,11 @@ export function readTransferRow(row: TransferRow): Transfer {
           : "username"
       : Schema.decodeSync(ClaimableKind)(row.claimableKind);
 
-  const attemptUnclaimedFunds =
-    row.attemptBalanceIds === null
-      ? unclaimedFunds === undefined
-        ? []
-        : [unclaimedFunds]
-      : Schema.decodeSync(AttemptsJson)(row.attemptBalanceIds);
-
   const fields = {
     order,
     recipient,
     unclaimedFunds,
     claimableKind,
-    attemptUnclaimedFunds,
   };
 
   return Match.value(row.status).pipe(

@@ -16,9 +16,10 @@ import {
   type WalletUnavailable,
   forbidsMemo,
   sameAsset,
+  sameMemo,
 } from "../contract";
-import type { ClaimIssue } from "./claim-reviews";
-import { type LinkCode, linkAddressOf, opensLink } from "./link-code";
+import { type ClaimIssue, claimTurns } from "./claim-turns";
+import { type LinkCode, opensLink } from "./link-code";
 import { OpenedLink, openLink } from "./link-receive";
 import {
   baseAccountOf,
@@ -35,9 +36,7 @@ import {
   type ReviewExternalLinkOutcome,
 } from "./outcomes";
 import { type DraftTiming, draftTiming } from "./payment-reviews";
-import { pollSchedule } from "./polling";
 import { approveWithLinkCode } from "./signing";
-import { sameMemo } from "./transfer-drafts";
 
 const externalReviewJson = Schema.encodeSync(
   Schema.fromJsonString(ExternalLinkReview),
@@ -131,151 +130,34 @@ export function deviceExternalLinkClaim<
 ) {
   type Outcome = ReviewExternalLinkOutcome | Refusal;
 
-  type OnDraft = (
-    draft: ExternalLinkDraft,
-  ) => Effect.Effect<Option.Option<Outcome>>;
-
-  interface ExternalTurn {
-    readonly done: Option.Option<Outcome>;
-    readonly pause: boolean;
-  }
-
-  const afterRelease: OnDraft = () =>
-    Effect.succeed(Option.some(new DraftRejected()));
-
   const standingNow = (shown: ExternalLinkReview) =>
     Effect.map(DateTime.now, (now) =>
       externalStanding(shown, DateTime.toEpochMillis(now)),
     );
 
-  const startPreflight = Ref.modify(state, (current) => [
-    current.ticket + 1,
-    { ticket: current.ticket + 1, issued: Option.none() },
-  ]);
+  const turns = claimTurns<
+    ExternalLinkOrder,
+    ExternalLinkDraft,
+    Exclude<ExternalLinkStep, ExternalLinkDraft> | Refusal,
+    ExternalLinkReview
+  >(state, {
+    submit: port.claimPaymentLink,
+    isDraft: (step) => step instanceof ExternalLinkDraft,
+    isPending: (outcome) => outcome instanceof ExternalLinkPending,
+    json: externalReviewJson,
+    concluded: () => Effect.void,
+  });
 
-  const publish = (ticket: number, snapshot: string) =>
-    Ref.modify(state, (current) =>
-      current.ticket === ticket
-        ? [true, { ticket, issued: Option.some(snapshot) }]
-        : [false, current],
-    );
-
-  const consume = (snapshot: string) =>
-    Ref.modify(state, (current) =>
-      Option.contains(current.issued, snapshot)
-        ? [true, { ticket: current.ticket, issued: Option.none() }]
-        : [false, current],
-    );
-
-  const advance = (
-    order: ExternalLinkOrder,
-    onDraft: OnDraft,
-    released: Option.Option<Approval> = Option.none(),
-  ): Effect.Effect<Outcome, WalletUnavailable> =>
-    Effect.gen(function* () {
-      let approval = released;
-
-      const step: Effect.Effect<ExternalTurn, WalletUnavailable> = Effect.gen(
-        function* () {
-          const submitted = Option.isSome(approval);
-
-          const response = yield* port.claimPaymentLink(order, approval);
-
-          approval = Option.none();
-
-          if (response instanceof ExternalLinkDraft)
-            return {
-              done: yield* onDraft(response),
-              pause: false,
-            };
-
-          if (response instanceof ExternalLinkPending)
-            return {
-              done: Option.some<Outcome>(response),
-              pause: !submitted,
-            };
-
-          return { done: Option.some<Outcome>(response), pause: false };
-        },
-      );
-
-      const last = yield* Effect.repeat(step, {
-        schedule: pollSchedule<ExternalTurn>(
-          (turn) =>
-            Option.isNone(turn.done) ||
-            Option.exists(
-              turn.done,
-              (done) => done instanceof ExternalLinkPending,
-            ),
-          (turn) => turn.pause,
-        ),
-      });
-
-      return Option.getOrElse(last.done, (): Outcome => new DraftRejected());
-    });
-
-  const presenting = (
-    order: ExternalLinkOrder,
-    target: LinkReceiveTarget,
-    redrafted: boolean,
-    ticket: number,
-  ): OnDraft => {
-    let refreshed = false;
-
-    return (draft) =>
-      Effect.gen(function* (): Effect.fn.Return<Option.Option<Outcome>> {
-        const derived = externalReviewOf(
-          order,
-          draft,
-          redrafted || refreshed,
-          target,
-        );
-
-        if (Option.isNone(derived)) return Option.some(new DraftRejected());
-
-        const standing = yield* standingNow(derived.value.review);
-
-        if (standing === "expiring" && !refreshed && !redrafted) {
-          refreshed = true;
-
-          return Option.none();
-        }
-
-        if (
-          standing !== "current" ||
-          !(yield* publish(ticket, externalReviewJson(derived.value.review)))
-        )
-          return Option.some(new DraftRejected());
-
-        return Option.some(derived.value.review);
-      });
-  };
-
-  const redraft = (snapshot: string, shown: ExternalLinkReview) =>
-    Ref.modify(state, (current): [Option.Option<number>, ClaimIssue] =>
-      Option.contains(current.issued, snapshot)
-        ? [
-            Option.some(current.ticket + 1),
-            { ticket: current.ticket + 1, issued: Option.none() },
-          ]
-        : [Option.none(), current],
-    ).pipe(
-      Effect.flatMap((ticket): ReturnType<typeof advance> =>
-        Option.isSome(ticket) && !shown.redrafted
-          ? advance(
-              shown.order,
-              presenting(shown.order, shown, true, ticket.value),
-            )
-          : Effect.succeed(new DraftRejected()),
-      ),
-    );
+  const presenter = (order: ExternalLinkOrder, target: LinkReceiveTarget) => ({
+    reviewOf: (draft: ExternalLinkDraft, redrafted: boolean) =>
+      externalReviewOf(order, draft, redrafted, target),
+    standingNow,
+  });
 
   const review = Effect.fn("Device.reviewExternalLinkClaim")(function* (
     code: LinkCode,
     intent: ExternalLinkIntent,
   ): Effect.fn.Return<Outcome, WalletUnavailable> {
-    if (Option.isNone(linkAddressOf(code))) return new LinkCodeMismatch();
-
     if (forbidsMemo(intent.destination) && intent.memo !== undefined)
       return new MemoNotAllowed({ reason: "muxed" });
 
@@ -291,9 +173,7 @@ export function deviceExternalLinkClaim<
       memo: intent.memo,
     });
 
-    const ticket = yield* startPreflight;
-
-    return yield* advance(order, presenting(order, target, false, ticket));
+    return yield* turns.review(order, presenter(order, target));
   });
 
   const confirm = Effect.fn("Device.confirmExternalLinkClaim")(function* (
@@ -311,15 +191,19 @@ export function deviceExternalLinkClaim<
     const standing = yield* standingNow(presented);
 
     if (standing === "expiring")
-      return yield* redraft(snapshot.value, presented);
+      return yield* turns.redraft(
+        snapshot.value,
+        presented,
+        presenter(presented.order, presented),
+      );
 
     if (standing !== "current") return new DraftRejected();
 
-    if (!(yield* consume(snapshot.value))) return new DraftRejected();
+    if (!(yield* turns.consume(snapshot.value))) return new DraftRejected();
 
-    const [approval] = approveWithLinkCode(code, [presented.draft.request]);
+    const approval = approveWithLinkCode(code, presented.draft.request);
 
-    return yield* advance(presented.order, afterRelease, Option.some(approval));
+    return yield* turns.release(presented.order, approval);
   });
 
   return { review, confirm };

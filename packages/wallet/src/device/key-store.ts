@@ -21,15 +21,12 @@ import {
   localEnvelopeVersion,
 } from "./sealed-records";
 
-export const BackupState = Schema.Literals(["stored"]);
-
 export class PublicDeviceWallet extends Schema.Class<PublicDeviceWallet>(
   "@workspace/wallet/PublicDeviceWallet",
 )({
   address: AccountAddress,
   username: Username,
   reserveSponsor: Schema.optional(AccountAddress),
-  backup: Schema.optional(BackupState),
   transfer: Schema.optional(TransferOrder),
   approvedUntil: Schema.optional(Schema.Number),
   linkReceipt: Schema.optional(PaymentLinkReceipt),
@@ -46,6 +43,26 @@ export class SealedDeviceWallet extends Schema.Class<SealedDeviceWallet>(
   credential: PinnedCredential,
   envelope: LocalPhraseEnvelope,
 }) {}
+
+const sealJson = Schema.encodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      credential: PinnedCredential,
+      envelope: LocalPhraseEnvelope,
+    }),
+  ),
+);
+
+export const sameSeal = (
+  installed: SealedDeviceWallet,
+  address: AccountAddress,
+  { credential, envelope }: Pick<SealedDeviceWallet, "credential" | "envelope">,
+) =>
+  installed.public.address === address &&
+  sealJson({
+    credential: installed.credential,
+    envelope: installed.envelope,
+  }) === sealJson({ credential, envelope });
 
 export class KeyStoreUnavailable extends Schema.TaggedError<KeyStoreUnavailable>()(
   "KeyStoreUnavailable",
@@ -94,9 +111,6 @@ export interface SealedKeyStore {
     Option.Option<SealedDeviceWallet>,
     KeyStoreUnavailable | CorruptDeviceWallet
   >;
-  writeSealed(
-    wallet: SealedDeviceWallet,
-  ): Effect.Effect<void, KeyStoreUnavailable>;
   installSealed(
     wallet: SealedDeviceWallet,
     replacing?: "same-address",

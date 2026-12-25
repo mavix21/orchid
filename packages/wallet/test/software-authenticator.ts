@@ -207,9 +207,7 @@ export class SoftwareAuthenticator {
   enrollWithPrf(challenge: PasskeyChallenge, salt: Uint8Array<ArrayBuffer>) {
     const { credential, registration } = this.createRegistration(challenge);
 
-    return this.prf
-      ? Option.some({ prf: this.evaluate(credential, salt), registration })
-      : Option.none();
+    return { prf: this.evaluate(credential, salt), registration };
   }
 
   readonly passkeys: Passkeys = {

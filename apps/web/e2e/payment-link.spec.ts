@@ -8,6 +8,7 @@ import {
   countPasskeyPrompts,
   enrollWallet,
   freshUsername,
+  recordShares,
   storedLinkCiphertexts,
   storedText,
   submitButton,
@@ -34,24 +35,21 @@ const sharedLink = (text: string) => {
   };
 };
 
-const sharedFundedLink = async (page: Page, senderUsername: string) => {
-  const shared: Array<string> = [];
+const confirmLink = async (page: Page) => {
+  await page.getByTestId("confirm-link").click();
+  await expect(page.getByTestId("link-created")).toBeVisible({
+    timeout: 120_000,
+  });
+};
 
-  await page.exposeFunction("recordShare", (text: string) => {
-    shared.push(text);
-  });
-  await page.addInitScript({
-    content: `Object.defineProperty(navigator, "share", { configurable: true, value: (data) => window.recordShare(data.text) });`,
-  });
+const sharedFundedLink = async (page: Page, senderUsername: string) => {
+  const shared = await recordShares(page);
 
   const { address } = await enrollWallet(page, senderUsername);
 
   await fundWithUsdc(address, "1");
   await reviewLink(page);
-  await page.getByTestId("confirm-link").click();
-  await expect(page.getByTestId("link-created")).toBeVisible({
-    timeout: 120_000,
-  });
+  await confirmLink(page);
   await page.getByTestId("share-link").click();
   await expect.poll(() => shared).toHaveLength(1);
 
@@ -90,10 +88,7 @@ const createUnsavedLink = async (page: Page) => {
     "false",
     { timeout: 30_000 },
   );
-  await page.getByTestId("confirm-link").click();
-  await expect(page.getByTestId("link-created")).toBeVisible({
-    timeout: 120_000,
-  });
+  await confirmLink(page);
 };
 
 const reviewLink = async (page: Page) => {
@@ -113,22 +108,18 @@ test("saves a funded link on the device, re-shares it from the links after leavi
   test.setTimeout(600_000);
 
   const requests: Array<string> = [];
-  const shared: Array<string> = [];
+  const shared = await recordShares(page);
   const copied: Array<string> = [];
 
   page.on("request", (request) => {
     requests.push(`${request.url()}\n${request.postData() ?? ""}`);
   });
 
-  await page.exposeFunction("recordShare", (text: string) => {
-    shared.push(text);
-  });
   await page.exposeFunction("recordCopy", (url: string) => {
     copied.push(url);
   });
   await page.addInitScript({
-    content: `Object.defineProperty(navigator, "share", { configurable: true, value: (data) => window.recordShare(data.text) });
-Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => window.recordCopy(text) } });`,
+    content: `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => window.recordCopy(text) } });`,
   });
 
   const { address, authenticator } = await enrollWallet(page, freshUsername());
@@ -136,11 +127,7 @@ Object.defineProperty(navigator, "clipboard", { configurable: true, value: { wri
   await fundWithUsdc(address, "1");
 
   await reviewLink(page);
-  await page.getByTestId("confirm-link").click();
-
-  await expect(page.getByTestId("link-created")).toBeVisible({
-    timeout: 120_000,
-  });
+  await confirmLink(page);
   await expect(page.getByTestId("top-nav-action")).toBeEnabled();
 
   const envelopes = await storedLinkCiphertexts(page);
@@ -307,7 +294,7 @@ test("receives a link into a wallet created on the link page with two passkey pr
   );
   await expect(recipient.getByTestId("receive-link")).toHaveCount(0);
 
-  const recipientStorage = `${await storedText(recipient)}\n${await recipient.evaluate(() => JSON.stringify(sessionStorage))}`;
+  const recipientStorage = await storedText(recipient);
 
   expect(requests.join("\n")).not.toContain(code);
   expect(requests.join("\n")).not.toMatch(stellarSecret);
@@ -417,10 +404,7 @@ test("closes a revealed saved link when the page is hidden, and when a share fro
 
   await fundWithUsdc(address, "1");
   await reviewLink(page);
-  await page.getByTestId("confirm-link").click();
-  await expect(page.getByTestId("link-created")).toBeVisible({
-    timeout: 120_000,
-  });
+  await confirmLink(page);
   await page.getByTestId("finish-link").click();
   await page.goto("/links");
 

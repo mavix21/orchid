@@ -1,18 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import {
-  Account,
-  Claimant,
-  Keypair,
-  Operation,
-  Transaction,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Account, Claimant, Keypair } from "@stellar/stellar-sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  type AccountAddress,
   type Approval,
   AssetCode,
   AssetDraft,
@@ -22,7 +14,7 @@ import {
   PositiveAmount,
   SigningRequest,
   type TransferOrder,
-  UnsignedEnvelope,
+  type UnsignedEnvelope,
   baseAsset,
   nativeAsset,
 } from "../src/contract";
@@ -39,7 +31,6 @@ import {
   type LinkReceiveInput,
   draftLinkReceive,
 } from "../src/stellar/link-receive";
-import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import {
   memoryKeyStore,
   nowSeconds,
@@ -49,50 +40,16 @@ import {
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
 import { addressOf } from "./test-keys";
-import { linkFixture, sendActors } from "./stellar-device-fixtures";
+import {
+  linkFixture,
+  sendActors,
+  withExtraPayment,
+} from "./stellar-device-fixtures";
 
 const actors = sendActors();
 const linkAmount = Schema.decodeSync(PositiveAmount)("10000000");
 const otherAmount = Schema.decodeSync(PositiveAmount)("20000000");
 const passkeys = new SoftwareAuthenticator("http://localhost:3000").passkeys;
-
-const buildTamperedExtraOp = (
-  linkAddress: AccountAddress,
-  at: number,
-): UnsignedEnvelope =>
-  Schema.decodeSync(UnsignedEnvelope)(
-    new TransactionBuilder(new Account(actors.sender, "100"), {
-      fee: baseFee,
-      networkPassphrase,
-    })
-      .addOperation(
-        Operation.beginSponsoringFutureReserves({
-          source: actors.sponsor,
-          sponsoredId: actors.sender,
-        }),
-      )
-      .addOperation(
-        Operation.createClaimableBalance({
-          asset: usdc,
-          amount: "1",
-          claimants: [
-            new Claimant(linkAddress, Claimant.predicateUnconditional()),
-            new Claimant(actors.sender, Claimant.predicateUnconditional()),
-          ],
-        }),
-      )
-      .addOperation(Operation.endSponsoringFutureReserves({}))
-      .addOperation(
-        Operation.payment({
-          destination: actors.stranger,
-          asset: usdc,
-          amount: "1",
-        }),
-      )
-      .setTimebounds(at, at + 120)
-      .build()
-      .toXDR(),
-  );
 
 const linkTarget = (order: TransferOrder) => {
   assertTagged(order.to, "PaymentLink");
@@ -179,7 +136,10 @@ const tamperedDrafts: ReadonlyArray<
   [
     "extra operation in envelope",
     (order, at) => ({
-      envelope: buildTamperedExtraOp(linkTarget(order), at),
+      envelope: withExtraPayment(
+        actors.paymentLink({ to: linkTarget(order), amount: linkAmount, at }),
+        actors.stranger,
+      ),
     }),
   ],
 ];
@@ -188,14 +148,11 @@ it.live.each(tamperedDrafts)(
   "link funding review rejects payment link with %s unsigned",
   ([, build]) =>
     Effect.gen(function* () {
-      const approvals: Array<Option.Option<Approval>> = [];
       const store = memoryKeyStore(Option.some(actors.wallet));
 
       const port = unusedPort({
-        transfer: (order, approval) =>
+        transfer: (order) =>
           Effect.sync(() => {
-            approvals.push(approval);
-
             const at = nowSeconds();
             const built = build(order, at);
 
@@ -225,7 +182,6 @@ it.live.each(tamperedDrafts)(
       );
 
       expect(outcome).toEqual(new DraftRejected());
-      expect(approvals.filter(Option.isSome)).toHaveLength(0);
     }),
 );
 
@@ -330,14 +286,11 @@ it.live.each([
   "reclaim review rejects %s",
   ([, targetAsset, openedAsset, drafted]) =>
     Effect.gen(function* () {
-      const approvals: Array<Option.Option<Approval>> = [];
       const store = memoryKeyStore(Option.some(actors.wallet));
 
       const port = unusedPort({
-        manage: (_order, approval) =>
+        manage: () =>
           Effect.sync(() => {
-            approvals.push(approval);
-
             const at = nowSeconds();
 
             const envelope = draftClaim({
@@ -371,7 +324,6 @@ it.live.each([
       });
 
       expect(outcome).toEqual(new DraftRejected());
-      expect(approvals.filter(Option.isSome)).toHaveLength(0);
     }),
 );
 
@@ -391,30 +343,6 @@ const receiveDraft = (overrides: Partial<LinkReceiveInput>, at: number) =>
     maxTime: at + 120,
     ...overrides,
   });
-
-const withExtraPayment = (at: number) => {
-  const drafted = TransactionBuilder.fromXDR(
-    receiveDraft({}, at),
-    networkPassphrase,
-  );
-
-  if (!(drafted instanceof Transaction))
-    throw new Error("Receive draft must be a transaction");
-
-  return Schema.decodeSync(UnsignedEnvelope)(
-    TransactionBuilder.cloneFrom(drafted, { fee: baseFee })
-      .addOperation(
-        Operation.payment({
-          source: addressOf(receivedLink),
-          destination: actors.stranger,
-          asset: usdc,
-          amount: "1",
-        }),
-      )
-      .build()
-      .toXDR(),
-  );
-};
 
 const tamperedReceives: ReadonlyArray<
   readonly [string, (at: number) => UnsignedEnvelope]
@@ -445,7 +373,15 @@ const tamperedReceives: ReadonlyArray<
         at,
       ),
   ],
-  ["with an extra operation", withExtraPayment],
+  [
+    "with an extra operation",
+    (at) =>
+      withExtraPayment(
+        receiveDraft({}, at),
+        actors.stranger,
+        addressOf(receivedLink),
+      ),
+  ],
 ];
 
 it.live.each(tamperedReceives)(

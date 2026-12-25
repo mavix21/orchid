@@ -19,7 +19,7 @@ import {
 import { DraftRejected, NoWallet } from "./outcomes";
 import {
   Reserved,
-  Signatures,
+  Signature,
   type WithPhrase,
   approveReviewed,
 } from "./reviewed-approval";
@@ -68,7 +68,7 @@ export const activateSavings = Effect.fn("Device.activateSavings")(function* (
   };
 
   const sign = Effect.fn("Device.signSavingsActivation")(function* (
-    [request]: readonly [ActivationIntent, ...Array<ActivationIntent>],
+    request: ActivationIntent,
     withPhrase: WithPhrase,
   ) {
     const account = yield* withPhrase(savingsAccountOf);
@@ -99,18 +99,18 @@ export const activateSavings = Effect.fn("Device.activateSavings")(function* (
 
     if (!(activation instanceof SavingsActivation)) return activation;
 
-    return new Signatures({ approvals: [activation] });
+    return new Signature({ approval: activation });
   });
 
   return yield* approveReviewed(device, {
     record,
-    requests: [intent],
+    request: intent,
     sign,
     holds: (wallet, request) =>
       Effect.succeed(wallet.address === request.stellarExit),
     reserve: (wallet) => Effect.succeed(new Reserved({ reservation: wallet })),
     unreserve: () => Effect.void,
-    release: ([activation], wallet) =>
+    release: (activation, wallet) =>
       rememberSavingsAccount(device, wallet.address, activation.account).pipe(
         Effect.andThen(port.activate(activation)),
         Effect.map((outcome) =>

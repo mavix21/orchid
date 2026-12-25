@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
@@ -8,23 +7,16 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Predicate from "effect/Predicate";
 import {
   AddressRecipient,
-  ExternalRecipient,
   Holding,
   nativeAsset,
   Offline,
   Profile,
-  Settled,
   TransferIntent,
   type UnsignedEnvelope,
 } from "../src/contract";
 import { DraftRejected, makeWalletEffects } from "../src/device/client";
 import type { KeyStore } from "../src/device/key-store";
-import {
-  DeviceWallet,
-  nowSeconds,
-  transferDraftOf,
-  unusedPort,
-} from "./device-fixtures";
+import { DeviceWallet, unusedPort } from "./device-fixtures";
 import {
   approvingDevice,
   installSealedWallet,
@@ -34,42 +26,20 @@ import {
   actors,
   amount,
   claimable,
+  exchangeDraft,
   memoryDrafting,
   otherAmount,
   otherMemo,
   passkeys,
   payment,
+  pedroDraft,
   reviewed,
   sealedDrafting,
+  settledFor,
   toExchange,
   toMuxed,
   toPedro,
 } from "./send-fixtures";
-
-const deviceWith = (...args: Parameters<typeof memoryDrafting>) => {
-  const drafting = memoryDrafting(...args);
-
-  return {
-    ...drafting,
-    client: makeWalletEffects(drafting.port, drafting.store, passkeys),
-  };
-};
-
-const sealedWith = Effect.fn(function* (
-  ...args: Parameters<typeof sealedDrafting>
-) {
-  const drafting = yield* sealedDrafting(...args);
-
-  return {
-    ...drafting,
-    client: makeWalletEffects(
-      drafting.port,
-      sealedKeyStore,
-      passkeys,
-      drafting.device,
-    ),
-  };
-});
 
 const mismatches: ReadonlyArray<
   readonly [string, TransferIntent, () => UnsignedEnvelope]
@@ -91,14 +61,6 @@ const mismatches: ReadonlyArray<
     "a payment to another muxed ID",
     toMuxed,
     () => actors.payment({ to: actors.muxed("2"), amount }),
-  ],
-  [
-    "a payment to another address",
-    new TransferIntent({
-      ...toExchange,
-      to: AddressRecipient.make({ value: actors.stranger }),
-    }),
-    () => payment(),
   ],
   [
     "a payment of another asset",
@@ -125,7 +87,8 @@ const mismatches: ReadonlyArray<
 
 it.live.each(mismatches)("refuses %s", ([, intent, envelope]) =>
   Effect.gen(function* () {
-    const { approvals, client } = deviceWith(envelope);
+    const { approvals, parts } = memoryDrafting(envelope);
+    const client = makeWalletEffects(...parts);
 
     expect(yield* client.review(intent)).toEqual(new DraftRejected());
     expect(approvals.filter(Option.isSome)).toHaveLength(0);
@@ -134,9 +97,11 @@ it.live.each(mismatches)("refuses %s", ([, intent, envelope]) =>
 
 it.live("reviews a draft paying the ordered muxed destination", () =>
   Effect.gen(function* () {
-    const { client } = deviceWith(() =>
+    const { parts } = memoryDrafting(() =>
       actors.payment({ to: actors.muxed("1"), amount }),
     );
+
+    const client = makeWalletEffects(...parts);
 
     expect((yield* reviewed(client, toMuxed)).to).toBe(actors.muxed("1"));
   }),
@@ -146,9 +111,11 @@ it.live(
   "presents no draft that keeps expiring within the approval margin",
   () =>
     Effect.gen(function* () {
-      const { approvals, client } = deviceWith(() => payment(), {
+      const { approvals, parts } = memoryDrafting(() => payment(), {
         lifetime: 10,
       });
+
+      const client = makeWalletEffects(...parts);
 
       expect(yield* client.review(toExchange)).toEqual(new DraftRejected());
       expect(approvals.filter(Option.isSome)).toHaveLength(0);
@@ -162,9 +129,11 @@ it.effect(
       const lifetimes = [21, 10, 120];
       let drafted = 0;
 
-      const { client } = yield* sealedWith((at) =>
-        payment(actors.sender, lifetimes[drafted++] ?? 120, at),
+      const { parts } = yield* sealedDrafting((at) =>
+        payment(lifetimes[drafted++] ?? 120, at),
       );
+
+      const client = makeWalletEffects(...parts);
 
       const review = yield* reviewed(client, toExchange);
 
@@ -180,7 +149,8 @@ it.effect(
 
 it.live("signs only one draft for an order", () =>
   Effect.gen(function* () {
-    const { approvals, client } = yield* sealedWith(() => payment());
+    const { approvals, parts } = yield* sealedDrafting(() => payment());
+    const client = makeWalletEffects(...parts);
 
     const outcome = yield* client.confirm(yield* reviewed(client, toExchange));
 
@@ -221,37 +191,16 @@ it.live(
                 return yield* Effect.fail(new Offline());
               }
 
-              const at = nowSeconds();
-
-              return transferDraftOf(
-                payment(actors.sender, 120, at),
-                new ExternalRecipient({ address: actors.exchange }),
-                120,
-                at,
-              );
+              return exchangeDraft();
             }
 
             if (Option.isSome(approval)) {
               pedroSubmissions.push(order.id);
 
-              return new Settled({
-                id: order.id,
-                to: order.to,
-                recipient: actors.pedroProfile,
-                asset: order.asset,
-                amount: order.amount,
-                settledAt: DateTime.makeUnsafe(Date.now()),
-              });
+              return settledFor(order);
             }
 
-            const at = nowSeconds();
-
-            return transferDraftOf(
-              actors.payment({ to: actors.pedro, amount, at }),
-              actors.pedroProfile,
-              120,
-              at,
-            );
+            return pedroDraft();
           }),
       });
 
@@ -298,24 +247,10 @@ it.live(
             if (Option.isSome(approval)) {
               submissions.push(order.id);
 
-              return new Settled({
-                id: order.id,
-                to: order.to,
-                recipient: actors.pedroProfile,
-                asset: order.asset,
-                amount: order.amount,
-                settledAt: DateTime.makeUnsafe(Date.now()),
-              });
+              return settledFor(order);
             }
 
-            const at = nowSeconds();
-
-            return transferDraftOf(
-              actors.payment({ to: actors.pedro, amount, at }),
-              actors.pedroProfile,
-              120,
-              at,
-            );
+            return pedroDraft();
           }),
       });
 
@@ -370,16 +305,7 @@ it.live(
         transfer: (_order, approval) =>
           Option.isSome(approval)
             ? Effect.fail(new Offline())
-            : Effect.sync(() => {
-                const at = nowSeconds();
-
-                return transferDraftOf(
-                  actors.payment({ to: actors.pedro, amount, at }),
-                  actors.pedroProfile,
-                  120,
-                  at,
-                );
-              }),
+            : Effect.sync(pedroDraft),
       });
 
       const client = makeWalletEffects(

@@ -8,12 +8,12 @@ import {
   type SigningRequest,
   type UnclaimedFundsId,
   sameAsset,
+  sameMemo,
 } from "../contract";
 import { claimableBalanceOf } from "../stellar/asset-envelopes";
 import { plannedSequence } from "../stellar/asset-plans";
 import { readEnvelope } from "../stellar/envelopes";
 import type { AssetPlan } from "./asset-plan.server";
-import { sameMemo } from "../stellar/memo";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { PreparedLinkReceive } from "./chain-links.server";
 import type { AccountState } from "../stellar/ledger.server";

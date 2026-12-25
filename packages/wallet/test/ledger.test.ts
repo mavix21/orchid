@@ -31,13 +31,12 @@ import {
   rpcOk,
   submittedTransaction,
 } from "./rpc-answering";
+import { randomAddress } from "./test-keys";
 
 const holder = Keypair.random();
 const address = Schema.decodeSync(AccountAddress)(holder.publicKey());
 
-const recipient = Schema.decodeSync(AccountAddress)(
-  Keypair.random().publicKey(),
-);
+const recipient = randomAddress();
 
 const chainSubmitting = (reply: (tx: string) => string) =>
   chainWithHttp(

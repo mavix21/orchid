@@ -3,29 +3,35 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { PasskeyChallenge, Username } from "../src/contract";
-import { PinnedCredential } from "../src/device/assertion";
+import { type AccountAddress, PasskeyChallenge } from "../src/contract";
+import {
+  type AssertionCeremony,
+  AssertionIntent,
+  PinnedCredential,
+  type RelyingParty,
+  verifyPinnedAssertion,
+} from "../src/device/assertion";
 import { browserKeyStore } from "../src/device/browser-key-store";
 import {
   type KeyStore,
   KeyStoreUnavailable,
-  PublicDeviceWallet,
+  type PublicDeviceWallet,
   type SealedDevice,
   SealedDeviceWallet,
 } from "../src/device/key-store";
 import {
   freshInstallationSalt,
   localEnvelopeVersion,
+  type LocalPhraseEnvelope,
+  openLocalEnvelope,
   localPhrasePrfInput,
   sealLocalEnvelope,
 } from "../src/device/local-envelope";
-import {
-  type SecretPhrase,
-  generateSecretPhrase,
-} from "../src/device/secret-phrase";
+import type { SecretPhrase } from "../src/device/secret-phrase";
 import { network } from "../src/device-network";
 import {
   type DeviceWallet,
+  enrolledDeviceWallet,
   publicWalletOf,
   signingKey,
 } from "./device-fixtures";
@@ -41,12 +47,6 @@ export const relyingParty = {
 const dummyChallenge = Schema.decodeSync(PasskeyChallenge)("A".repeat(43));
 
 export type RawStoredEntry =
-  | {
-      readonly address: string;
-      readonly username: string;
-      readonly iv: string;
-      readonly phrase: string;
-    }
   | (Omit<typeof SealedDeviceWallet.Encoded, "credential"> & {
       readonly credential: {
         readonly id: string;
@@ -55,8 +55,7 @@ export type RawStoredEntry =
       };
     })
   | typeof SealedDeviceWallet.Encoded
-  | ReadonlyArray<unknown>
-  | CryptoKey;
+  | ReadonlyArray<unknown>;
 
 const withEntryStore = <A>(
   mode: IDBTransactionMode,
@@ -104,9 +103,7 @@ const sealPhrase = (phrase: SecretPhrase, publicWallet: PublicDeviceWallet) =>
     const salt = freshInstallationSalt();
     const prfInput = yield* localPhrasePrfInput({ network, address, salt });
 
-    const registered = Option.getOrThrow(
-      auth.enrollWithPrf(dummyChallenge, prfInput),
-    );
+    const registered = auth.enrollWithPrf(dummyChallenge, prfInput);
 
     const credential = new PinnedCredential({
       id: registered.registration.id,
@@ -150,17 +147,10 @@ const sealPhrase = (phrase: SecretPhrase, publicWallet: PublicDeviceWallet) =>
     };
   });
 
-export const enrollDisposableWallet = (name = "maria") => {
-  const phrase = generateSecretPhrase();
+export const enrollDisposableWallet = (name?: string) => {
+  const wallet = enrolledDeviceWallet(name);
 
-  return sealPhrase(
-    phrase,
-    new PublicDeviceWallet({
-      address: addressOf(signingKey(phrase)),
-      username: Schema.decodeSync(Username)(name),
-      backup: "stored",
-    }),
-  );
+  return sealPhrase(wallet.phrase, publicWalletOf(wallet));
 };
 
 export const sealedKeyStore: KeyStore = {
@@ -201,3 +191,33 @@ export const installSealedWallet = (wallet: DeviceWallet) =>
 
     return sealed;
   });
+
+export const reopenLocalEnvelope = Effect.fn("Test.reopenLocalEnvelope")(
+  function* (
+    ceremony: AssertionCeremony,
+    party: RelyingParty,
+    credential: PinnedCredential,
+    envelope: LocalPhraseEnvelope,
+    owner: { readonly network: string; readonly address: AccountAddress },
+  ) {
+    const verified = yield* verifyPinnedAssertion(
+      ceremony,
+      party,
+      credential,
+      AssertionIntent.Operation({
+        prf: {
+          first: yield* localPhrasePrfInput({ ...owner, salt: envelope.salt }),
+          second: Option.none(),
+        },
+      }),
+    );
+
+    assertTagged(verified, "OperationVerified");
+
+    return yield* openLocalEnvelope(
+      envelope,
+      { ...owner, credentialId: credential.id },
+      verified.prf.first,
+    );
+  },
+);

@@ -22,10 +22,7 @@ import type { Transaction } from "./transaction.server";
 import type { StoreFailure } from "./Directory.server";
 import { reserved } from "./usernames.server";
 
-export type NameRow = Pick<
-  typeof usernames.$inferSelect,
-  "username" | "address"
->;
+type NameRow = Pick<typeof usernames.$inferSelect, "username" | "address">;
 
 export class Available extends Schema.TaggedClass<Available>()(
   "Available",
@@ -34,10 +31,7 @@ export class Available extends Schema.TaggedClass<Available>()(
 
 export type Unavailable = UsernameTaken | AddressBound | HumanCheckRefused;
 
-export type BindingCheck = Effect.Effect<
-  HumanCheckVerdict,
-  HumanCheckUnavailable
->;
+type BindingCheck = Effect.Effect<HumanCheckVerdict, HumanCheckUnavailable>;
 
 export class BindingUnproven extends Data.TaggedError("BindingUnproven") {}
 
