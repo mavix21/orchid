@@ -195,7 +195,6 @@ export class Deposits extends Context.Service<
                         amount: amount.value,
                         sender: sender.value,
                         hash: payment.hash,
-                        ledger: payment.ledger,
                         closedAt: DateTime.toDateUtc(payment.closedAt),
                       },
                     ]

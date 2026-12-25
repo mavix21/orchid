@@ -477,16 +477,10 @@ export class PaymentRequests extends Context.Service<
         id: PaymentRequestId,
         payment: TransferId,
       ) {
-        const now = yield* Clock.currentTimeMillis;
-
         yield* stored(
           db
             .update(paymentRequests)
-            .set({
-              status: "paid",
-              paidAt: new Date(now),
-              paymentExpiresAt: null,
-            })
+            .set({ status: "paid", paymentExpiresAt: null })
             .where(bindingTo(id, payment)),
         );
       });

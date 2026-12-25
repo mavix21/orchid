@@ -182,7 +182,6 @@ export const backupFlow = Effect.gen(function* () {
           .commitEnrollment(tx, challenge, {
             credentialId: registration.id,
             address: enrollment.address,
-            username: enrollment.username,
             publicKey,
             algorithm,
             counter,
