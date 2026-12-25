@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
   type Approval,
   AssetOrder,
@@ -29,7 +28,6 @@ import { maxSponsoredTrustlines } from "../policy";
 import {
   AssetOrders,
   AssetAuthorized,
-  StoredOrderJson,
   assetPending,
   orderPending,
 } from "./AssetOrders.server";
@@ -42,7 +40,12 @@ import {
   type Rejected,
 } from "./Chain.server";
 import { Directory, StoreFailure } from "./Directory.server";
-import { linkReceiveFlow, walletStep } from "./wallet-link-receive.server";
+import {
+  isWalletReceipt,
+  linkReceiveFlow,
+  walletStep,
+} from "./wallet-link-receive.server";
+import { orSignedMeanwhile, sameStoredOrder } from "./overtaken-order.server";
 import { transferReconcileFlow } from "./wallet-reconcile.server";
 import { live } from "./wallet-reads.server";
 
@@ -92,7 +95,7 @@ export const assetFlow = Effect.gen(function* () {
   const reconcileWallet = (stored: AssetAuthorized) =>
     reconcile(stored).pipe(Effect.flatMap(walletStep));
 
-  const manage = Effect.fn("Wallet.manage")(function* (
+  const attempted = Effect.fn("Wallet.attemptedOrder")(function* (
     order: AssetOrder,
     approval: Option.Option<Approval>,
   ): Effect.fn.Return<AssetStep, StoreFailure | ChainUnreachable> {
@@ -120,8 +123,7 @@ export const assetFlow = Effect.gen(function* () {
     if (Option.isSome(existing)) {
       if (
         !(existing.value.order instanceof AssetOrder) ||
-        Schema.encodeSync(StoredOrderJson)(existing.value.order) !==
-          Schema.encodeSync(StoredOrderJson)(order)
+        !sameStoredOrder(existing.value.order, order)
       )
         return yield* new StoreFailure({
           cause: new Error("Asset order id cannot identify a different order"),
@@ -295,6 +297,22 @@ export const assetFlow = Effect.gen(function* () {
       AssetProposed: (proposed) =>
         Effect.succeed(new AssetDraft({ request: proposed.request })),
     });
+  });
+
+  const manage = Effect.fn("Wallet.manage")(function* (
+    order: AssetOrder,
+    approval: Option.Option<Approval>,
+  ): Effect.fn.Return<AssetStep, StoreFailure | ChainUnreachable> {
+    return yield* orSignedMeanwhile(
+      orders,
+      order,
+      yield* attempted(order, approval),
+      {
+        is: isWalletReceipt,
+        authorized: reconcileWallet,
+        concluded: walletStep,
+      },
+    );
   });
 
   return {

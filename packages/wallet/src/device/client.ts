@@ -271,6 +271,8 @@ export function makeWalletEffects(
       settle(
         receiving.pipe(Effect.flatMap(({ confirm }) => confirm(shown, code))),
       ),
+    resumeLinkReceive: (shown) =>
+      settle(receiving.pipe(Effect.flatMap(({ resume }) => resume(shown)))),
     reviewExternalLinkClaim: (code, intent) =>
       networkOnly(
         externalClaim.pipe(
@@ -282,6 +284,10 @@ export function makeWalletEffects(
         externalClaim.pipe(
           Effect.flatMap(({ confirm }) => confirm(shown, code)),
         ),
+      ),
+    resumeExternalLinkClaim: (shown) =>
+      networkOnly(
+        externalClaim.pipe(Effect.flatMap(({ resume }) => resume(shown))),
       ),
     quotePayout: (code, currency) =>
       networkOnly(

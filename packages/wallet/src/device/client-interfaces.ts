@@ -85,6 +85,9 @@ export interface WalletEffects {
     review: LinkReceiveReview,
     code: LinkCode,
   ): Effect.Effect<ConfirmLinkReceiveOutcome>;
+  resumeLinkReceive(
+    review: LinkReceiveReview,
+  ): Effect.Effect<ReviewLinkReceiveOutcome>;
   reviewExternalLinkClaim(
     code: LinkCode,
     intent: ExternalLinkIntent,
@@ -92,6 +95,9 @@ export interface WalletEffects {
   confirmExternalLinkClaim(
     review: ExternalLinkReview,
     code: LinkCode,
+  ): Effect.Effect<ReviewExternalLinkOutcome>;
+  resumeExternalLinkClaim(
+    review: ExternalLinkReview,
   ): Effect.Effect<ReviewExternalLinkOutcome>;
   quotePayout(
     code: LinkCode,

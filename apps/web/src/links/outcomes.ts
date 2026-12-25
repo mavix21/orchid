@@ -63,15 +63,16 @@ const thenUntouched = (sentence: string) => `${sentence} ${m.send_untouched()}`;
 export const thenStillInLink = (sentence: string) =>
   `${sentence} ${m.link_still_there()}`;
 
-const unavailable = (failure: WalletUnavailable, next: string) =>
-  new LinkScreen(
-    m.link_interrupted_title(),
-    `${unavailableMessage(failure)} ${next}`,
-    "check",
-  );
+export const stillUnknown = (reason: string, next: string) =>
+  new LinkScreen(m.link_interrupted_title(), `${reason} ${next}`, "check");
 
-const creationDeviceFailure = () =>
-  new LinkScreen(m.common_device_failed_title(), m.link_check_first(), "check");
+export const interruptedBy = (failure: WalletUnavailable, next: string) =>
+  stillUnknown(unavailableMessage(failure), next);
+
+export const deviceFailed = (next: string) =>
+  new LinkScreen(m.common_device_failed_title(), next, "check");
+
+const creationDeviceFailure = () => deviceFailed(m.link_check_first());
 
 const unsupportedScreen = (
   reason:
@@ -225,7 +226,9 @@ export const createLinkResult = (
     NoWallet: () =>
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
     UnsupportedDevice: unreadableKey,
-    ...whenUnavailable((failure) => unavailable(failure, m.link_check_first())),
+    ...whenUnavailable((failure) =>
+      interruptedBy(failure, m.link_check_first()),
+    ),
   });
 
 const unprepared = () =>
@@ -282,7 +285,9 @@ export const resolveLinkResult = (
     NoWallet: () =>
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
     UnsupportedDevice: unreadableKey,
-    ...whenUnavailable((failure) => unavailable(failure, m.link_check_first())),
+    ...whenUnavailable((failure) =>
+      interruptedBy(failure, m.link_check_first()),
+    ),
   });
 
 const cannotRecover = (reason: string) =>
@@ -313,12 +318,7 @@ export const reclaimResult = (
   const amount = amountLabel(link.amount, link.asset);
 
   return Match.valueTags(outcome, {
-    DeviceFailure: () =>
-      new LinkScreen(
-        m.common_device_failed_title(),
-        m.link_recheck_recovery(),
-        "check",
-      ),
+    DeviceFailure: () => deviceFailed(m.link_recheck_recovery()),
     AssetSettled: () =>
       new LinkScreen(
         m.link_recovered_title(),
@@ -438,7 +438,7 @@ export const reclaimResult = (
       new LinkScreen(m.common_no_wallet_title(), m.session_no_wallet(), "home"),
     UnsupportedDevice: unreadableKey,
     ...whenUnavailable((failure) =>
-      unavailable(failure, m.link_recheck_recovery()),
+      interruptedBy(failure, m.link_recheck_recovery()),
     ),
   });
 };

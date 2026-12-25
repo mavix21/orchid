@@ -45,6 +45,7 @@ import {
   reserveSponsor,
   settleFunding,
   settleHash,
+  settleSubmitted,
   useDisposableDatabase,
   walletTestLayer,
   world,
@@ -223,7 +224,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a restored wallet reviews receiving a link before its overview was ever read",
+      "a restored wallet receives a link before its overview was ever read and learns the result after a lost answer",
       () =>
         Effect.gen(function* () {
           const giver = yield* openSender("linkgiver");
@@ -259,14 +260,34 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             new DeviceWallet({ ...restored, reserveSponsor: undefined }),
           );
 
-          expect(
-            (yield* makeWalletEffects(
-              wallet,
-              sealedKeyStore,
-              devicePasskeys,
-              approvingDevice(auth),
-            ).reviewLinkReceive(code))._tag,
-          ).toBe("LinkReceiveReview");
+          const client = makeWalletEffects(
+            {
+              ...wallet,
+              manage: (received, approval) =>
+                Option.isSome(approval)
+                  ? wallet
+                      .manage(received, approval)
+                      .pipe(Effect.andThen(Effect.fail(new Offline())))
+                  : wallet.manage(received, approval),
+            },
+            sealedKeyStore,
+            devicePasskeys,
+            approvingDevice(auth),
+          );
+
+          const review = yield* client.reviewLinkReceive(code);
+
+          assertTagged(review, "LinkReceiveReview");
+          expect(yield* client.confirmLinkReceive(review, code)).toEqual(
+            new Offline(),
+          );
+
+          yield* settleSubmitted(review.unclaimedFunds);
+
+          const resumed = yield* client.resumeLinkReceive(review);
+
+          assertTagged(resumed, "AssetSettled");
+          expect(resumed.id).toBe(review.order.id);
         }),
     );
 

@@ -2,10 +2,11 @@ import { expect, layer } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { CloseTrustline, OpenTrustline } from "../src/contract";
+import { CloseTrustline, OpenTrustline, ReceiveLink } from "../src/contract";
 import { AssetOrders } from "../src/server/AssetOrders.server";
 import { Sealed } from "../src/server/Chain.server";
 import { Directory } from "../src/server/Directory.server";
+import { Wallet } from "../src/server/Wallet.server";
 import { WalletInactive } from "../src/server/slot.server";
 import { ReconcileAssetOrder } from "../src/server/work-queue.server";
 import { assertTagged } from "./tagged";
@@ -17,13 +18,17 @@ import {
   draftTransfer,
   euro,
   euroLine,
+  fundHolder,
+  fundLink,
   fundedWallet,
   holdingsFor,
   selfOrder,
   send,
   settleHash,
+  settleSubmitted,
   useDisposableDatabase,
   walletTestLayer,
+  walletWithChain,
   world,
   assetOrder,
   manage,
@@ -61,6 +66,45 @@ const heldTrustline = Effect.gen(function* () {
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
+    it.effect(
+      "a receive checked while its first approval settles answers with that receipt",
+      () =>
+        Effect.gen(function* () {
+          const { wallet, link, unclaimedFunds } = yield* fundLink("overtaken");
+          const recipient = yield* fundedWallet("overtaker");
+
+          fundHolder(recipient);
+
+          const receive = assetOrder(
+            recipient,
+            ReceiveLink.make({ link: addressOf(link), unclaimedFunds }),
+          );
+
+          const drafted = yield* wallet.manage(receive, Option.none());
+
+          assertTagged(drafted, "AssetDraft");
+
+          const firstApproval = Effect.gen(function* () {
+            yield* wallet.manage(receive, approve(drafted.request, link));
+            yield* settleSubmitted(unclaimedFunds);
+          });
+
+          const overtaken = walletWithChain((actual) => ({
+            unclaimedFunds: (ids) =>
+              firstApproval.pipe(
+                Effect.orDie,
+                Effect.andThen(actual.unclaimedFunds(ids)),
+              ),
+          }));
+
+          const checked = yield* Wallet.use((checking) =>
+            checking.manage(receive, Option.none()),
+          ).pipe(Effect.provide(overtaken));
+
+          expect(checked._tag).toBe("AssetSettled");
+        }),
+    );
+
     it.effect(
       "a queue message resubmits a lost asset order submission and concludes it",
       () =>

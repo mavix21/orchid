@@ -64,12 +64,19 @@ const settledHere = (stored: StoredAssetOrder) =>
   (Predicate.isTagged(stored.receipt, "AssetSettled") ||
     Predicate.isTagged(stored.receipt, "ExternalLinkSettled"));
 
-export const walletStep = (
-  step: ReconciledStep,
-): Effect.Effect<AssetPending | AssetSettled | AssetFailed, StoreFailure> =>
+type WalletReceipt = AssetPending | AssetSettled | AssetFailed;
+
+export const isWalletReceipt = (
+  step: AssetStep | ReconciledStep,
+): step is WalletReceipt =>
   Predicate.isTagged(step, "AssetPending") ||
   Predicate.isTagged(step, "AssetSettled") ||
-  Predicate.isTagged(step, "AssetFailed")
+  Predicate.isTagged(step, "AssetFailed");
+
+export const walletStep = (
+  step: ReconciledStep,
+): Effect.Effect<WalletReceipt, StoreFailure> =>
+  isWalletReceipt(step)
     ? Effect.succeed(step)
     : Effect.fail(
         new StoreFailure({

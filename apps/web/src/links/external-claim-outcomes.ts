@@ -8,10 +8,16 @@ import type {
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 
-import { LinkScreen, thenStillInLink } from "@/links/outcomes";
+import {
+  LinkScreen,
+  deviceFailed,
+  interruptedBy,
+  stillUnknown,
+  thenStillInLink,
+} from "@/links/outcomes";
 import { cannotReceive, shortAddress } from "@/send/money";
 import type { DeviceFailure } from "@/send/use-wallet-task";
-import { unavailableMessage, whenUnavailable } from "@/wallet/unavailable";
+import { whenUnavailable } from "@/wallet/unavailable";
 
 import {
   checking,
@@ -77,10 +83,7 @@ const mapResult = (
   const onUnavailable = (failure: WalletUnavailable) =>
     mode.kind === "review"
       ? ExternalClaimResult.RetryLookup({ message: lookupFailedMessage() })
-      : concluded(
-          outcome,
-          notSent(thenStillInLink(unavailableMessage(failure))),
-        );
+      : concluded(outcome, interruptedBy(failure, m.external_recheck()));
 
   return Match.valueTags(outcome, {
     ExternalLinkSettled: () =>
@@ -141,11 +144,16 @@ const mapResult = (
     NotClaimable: () =>
       concluded(outcome, notSent(thenStillInLink(m.link_try_again()))),
     DraftRejected: () =>
-      concluded(outcome, notSent(thenStillInLink(m.claim_request_changed()))),
+      concluded(
+        outcome,
+        mode.kind === "review"
+          ? notSent(thenStillInLink(m.claim_request_changed()))
+          : stillUnknown(m.claim_request_changed(), m.external_recheck()),
+      ),
     DeviceFailure: () =>
       mode.kind === "review"
         ? ExternalClaimResult.RetryLookup({ message: lookupFailedMessage() })
-        : concluded(outcome, notSent(thenStillInLink(m.link_device_failed()))),
+        : concluded(outcome, deviceFailed(m.external_recheck())),
     ...whenUnavailable(onUnavailable),
   });
 };
