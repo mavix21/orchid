@@ -69,6 +69,8 @@ const Block = Schema.Struct({ baseFeePerGas: Quantity });
 
 const Receipt = Schema.NullOr(Schema.Struct({ status: Quantity }));
 
+const receiptWait = Duration.seconds(30);
+
 export class CallReverted extends Schema.TaggedError<CallReverted>()(
   "CallReverted",
   {},
@@ -231,14 +233,21 @@ export const yieldAccountLedger = (
     return yield* call("eth_sendRawTransaction", [signed], HexData);
   });
 
-  const settled = (transaction: Hex) =>
+  const reverted = (transaction: Hex) =>
     call("eth_getTransactionReceipt", [transaction], Receipt).pipe(
+      Effect.orElseSucceed(() => null),
       Effect.repeat({
         schedule: Schedule.spaced(Duration.seconds(2)),
         until: (receipt) => receipt !== null,
         times: 10,
       }),
+      Effect.timeoutOption(receiptWait),
+      Effect.map(
+        Option.exists(
+          (receipt) => receipt !== null && BigInt(receipt.status) === 0n,
+        ),
+      ),
     );
 
-  return { boundExitOf, deployed, accountNonce, submit, settled };
+  return { boundExitOf, deployed, accountNonce, submit, reverted };
 };

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
   type ActivateSavingsStep,
+  SavingsActivated,
   SavingsActivationPending,
   type SavingsActivationStep,
   SavingsNotActivated,
@@ -64,14 +65,21 @@ export function makeSavingsEffects(
   const readActivation = (): Effect.Effect<SavingsActivationOutcome> =>
     settle(activation());
 
-  const confirmed = readActivation().pipe(
-    Effect.repeat({
-      schedule: pollSchedule<SavingsActivationOutcome>(
-        (current) => current instanceof SavingsNotActivated,
-        () => true,
+  const followed = (pending: SavingsActivationPending) =>
+    readActivation().pipe(
+      Effect.repeat({
+        schedule: pollSchedule<SavingsActivationOutcome>(
+          (current) => !(current instanceof SavingsActivated),
+          () => true,
+        ),
+      }),
+      Effect.map((current) =>
+        current instanceof SavingsActivated &&
+        current.account === pending.account
+          ? current
+          : pending,
       ),
-    }),
-  );
+    );
 
   return {
     activation: readActivation,
@@ -79,7 +87,7 @@ export function makeSavingsEffects(
       settle(activate()).pipe(
         Effect.flatMap((outcome): Effect.Effect<ActivateSavingsOutcome> =>
           outcome instanceof SavingsActivationPending
-            ? confirmed
+            ? followed(outcome)
             : Effect.succeed(outcome),
         ),
       ),

@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { hexToBigInt, numberToHex, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -15,6 +17,8 @@ import {
   EvmAddress,
   SavingsActivated,
   SavingsActivation,
+  Offline,
+  SavingsActivationPending,
   SavingsActivationRefused,
   SavingsNotActivated,
   type SavingsPort,
@@ -40,12 +44,14 @@ import {
 } from "../src/server/YieldAccounts.server";
 import { BaseLedger, baseLedgerLayer, relayerSecret } from "./base-ledger";
 import { knownPhrase, signingKey } from "./device-fixtures";
+import { bodyText, jsonResponse } from "./http-answering";
 import {
   approvingDevice,
   clearDatabase,
   enrollDisposableWallet,
   sealedKeyStore,
 } from "./sealed-wallet-fixtures";
+import { rpcOk } from "./rpc-answering";
 import { settingsFor } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 
@@ -53,7 +59,10 @@ const yieldAccountAbi = parseAbi([
   "function stellarExit() view returns (string)",
 ]);
 
-const yieldAccountsFor = (profile: NetworkProfile) =>
+const yieldAccountsFor = (
+  profile: NetworkProfile,
+  http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+) =>
   YieldAccounts.layerFor(profile).pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -61,7 +70,7 @@ const yieldAccountsFor = (profile: NetworkProfile) =>
         Layer.succeed(YieldAccountSettings, {
           relayerSecret: relayerSecretFrom(relayerSecret),
         }),
-        FetchHttpClient.layer,
+        http,
       ),
     ),
   );
@@ -69,6 +78,29 @@ const yieldAccountsFor = (profile: NetworkProfile) =>
 const testLayer = Layer.unwrap(
   Effect.map(BaseLedger, ({ profile }) => yieldAccountsFor(profile)),
 ).pipe(Layer.provideMerge(baseLedgerLayer));
+
+const interruptedAfterSubmission = (method: string, reply: () => Response) =>
+  Layer.effect(
+    HttpClient.HttpClient,
+    Effect.map(HttpClient.HttpClient, (client) => {
+      let submitted = false;
+      let interrupted = false;
+
+      return HttpClient.make((request) => {
+        const body = bodyText(request);
+
+        if (submitted && !interrupted && body.includes(method)) {
+          interrupted = true;
+
+          return Effect.succeed(HttpClientResponse.fromWeb(request, reply()));
+        }
+
+        submitted ||= body.includes("eth_sendRawTransaction");
+
+        return client.execute(request);
+      });
+    }),
+  ).pipe(Layer.provide(FetchHttpClient.layer));
 
 const undeployed = EvmAddress.make(
   "0x000000000000000000000000000000000000dEaD",
@@ -191,6 +223,46 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
       }),
   );
 
+  it.effect("follows a pending activation through a read that fails", () =>
+    Effect.gen(function* () {
+      const { profile } = yield* BaseLedger;
+      yield* Effect.promise(clearDatabase);
+
+      const enrolled = yield* enrollDisposableWallet();
+      yield* browserKeyStore.installSealed(enrolled.record);
+
+      const port = yield* savingsPort;
+      const account = savingsAccountOf(enrolled.phrase);
+
+      let activation: SavingsPort["activation"] = () =>
+        Effect.fail(new Offline());
+
+      const savings = makeSavingsEffects(
+        {
+          ...port,
+          activate: (signed) =>
+            port
+              .activate(signed)
+              .pipe(Effect.as(new SavingsActivationPending({ account }))),
+          activation: (wallet, held) => {
+            const read = activation(wallet, held);
+
+            activation = port.activation;
+
+            return read;
+          },
+        },
+        sealedKeyStore,
+        approvingDevice(enrolled.auth),
+        profile,
+      );
+
+      expect(yield* savings.activate()).toEqual(
+        new SavingsActivated({ account }),
+      );
+    }),
+  );
+
   it.effect(
     "rejects a server answer for another account without signing or storing it",
     () =>
@@ -297,6 +369,44 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
         expect(outcome).toEqual(new SavingsActivationRefused());
         expect(yield* relayerTransactions).toBe(sponsored);
       }),
+  );
+
+  it.effect.each([
+    {
+      name: "is found after one receipt lookup is rate limited",
+      http: interruptedAfterSubmission(
+        "eth_getTransactionReceipt",
+        () => new Response("", { status: 429 }),
+      ),
+      outcome: SavingsActivated,
+    },
+    {
+      name: "is still pending while the ledger serves older account code",
+      http: interruptedAfterSubmission("eth_getCode", () =>
+        jsonResponse(rpcOk("0x")),
+      ),
+      outcome: SavingsActivationPending,
+    },
+    {
+      name: "is still pending while the ledger cannot be read",
+      http: interruptedAfterSubmission(
+        "eth_getCode",
+        () => new Response("", { status: 503 }),
+      ),
+      outcome: SavingsActivationPending,
+    },
+  ])("a submitted activation $name", ({ http, outcome }) =>
+    Effect.gen(function* () {
+      const { profile } = yield* BaseLedger;
+      const { phrase, wallet } = holder();
+      const activation = yield* signedWith({})(phrase, wallet);
+
+      expect(
+        yield* YieldAccounts.use((accounts) =>
+          accounts.activate(activation),
+        ).pipe(Effect.provide(yieldAccountsFor(profile, http))),
+      ).toEqual(new outcome({ account: activation.account }));
+    }),
   );
 
   it.effect(

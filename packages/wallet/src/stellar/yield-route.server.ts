@@ -19,7 +19,7 @@ import {
   baseAsset,
 } from "../contract";
 import type { NetworkProfile } from "../contract/network-profile";
-import type { ChainUnreachable } from "../server/chain-errors.server";
+import { ChainUnreachable } from "../server/chain-errors.server";
 import { rpcReadConcurrency } from "../server/settings.server";
 import type { StellarRpc } from "./ledger.server";
 import { baseFee } from "./network";
@@ -57,6 +57,11 @@ const evmAddressValue = (address: string) =>
 
 const reached = <A>(read: Effect.Effect<A, ChainUnreachable>) =>
   read.pipe(
+    Effect.catchDefect((defect) =>
+      Schema.isSchemaError(defect)
+        ? Effect.fail(new ChainUnreachable({ cause: defect }))
+        : Effect.die(defect),
+    ),
     Effect.tapError((failure) =>
       Effect.logWarning("Stellar RPC unreachable", failure.cause),
     ),
