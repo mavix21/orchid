@@ -42,7 +42,7 @@ const fundedTestnetSecrets = async () => {
   const linkCleanupKeys = generatedLinkCleanupKeys();
 
   await Promise.all([
-    openChannels(sponsorKeys, channelSecret),
+    openChannels(sponsorKeys, feePayerKeys, channelSecret),
     openSandboxPartner(sponsorKeys, feePayerKeys),
   ]);
 

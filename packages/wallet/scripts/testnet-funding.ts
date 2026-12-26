@@ -188,8 +188,14 @@ const requireDistinctAccounts = (
 
 export const openChannels = async (
   sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
   channelSecret: string,
 ) => {
+  requireDistinctAccounts(sponsor, feePayer);
+
+  if ([sponsor.secret, feePayer.secret].includes(channelSecret))
+    throw new Error("The channels need a secret no operating account uses.");
+
   const channels = channelKeypairs(Keypair.fromSecret(channelSecret));
 
   const opened = await Promise.all(

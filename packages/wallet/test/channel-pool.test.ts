@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { assert, expect, layer } from "@effect/vitest";
 import { Account, Keypair } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
@@ -72,7 +73,15 @@ import {
 useDisposableDatabase();
 
 const channelKeys = channelKeypairs(channelRoot);
-const legacyKeys = channelKeypairs(rotatedSigners.feePayer);
+
+const legacyKeys = Array.from({ length: 8 }, (_, index) =>
+  Keypair.fromRawEd25519Seed(
+    createHash("sha256")
+      .update(rotatedSigners.feePayer.rawSecretKey())
+      .update(`orchid channel ${index}`)
+      .digest(),
+  ),
+);
 
 const channelLedger = rpcAnswering((keys) =>
   rpcOk({

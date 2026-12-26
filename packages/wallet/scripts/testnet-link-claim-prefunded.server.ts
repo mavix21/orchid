@@ -69,6 +69,7 @@ await Promise.all(
 
 await openChannels(
   { address: sponsor.publicKey(), secret: sponsor.secret() },
+  { address: feePayer.publicKey(), secret: feePayer.secret() },
   channelRoot.secret(),
 );
 

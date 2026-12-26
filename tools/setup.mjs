@@ -253,6 +253,7 @@ const openSponsoredAccounts = async (testnet) => {
 
   const channels = await testnet.openChannels(
     reserveSponsor,
+    feePayer,
     secrets.get("CHANNEL_SECRET"),
   );
 
