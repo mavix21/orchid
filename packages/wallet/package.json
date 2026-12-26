@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "testnet:verify": "bun scripts/testnet.server.ts",
     "testnet:link-claim": "bun scripts/testnet-link-claim-prefunded.server.ts",
+    "capacity:report": "bun scripts/capacity-report.server.ts",
     "channels:open": "bun scripts/open-channels.ts",
     "contracts:test": "forge test --root contracts",
     "contracts:deploy": "bun scripts/deploy-yield-account.server.ts"
