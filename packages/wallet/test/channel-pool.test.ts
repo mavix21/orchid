@@ -2,25 +2,49 @@ import { expect, layer } from "@effect/vitest";
 import { Account, Keypair } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Chain } from "../src/server/Chain.server";
 import { passkeyChallenges } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
-import { leaseChannel } from "../src/stellar/channel-pool.server";
+import {
+  type LeasePurpose,
+  channelCount,
+  channelKeypairs,
+  leaseChannel,
+} from "../src/stellar/channel-pool.server";
+import { readEnvelope } from "../src/stellar/envelopes";
+import { accountKey } from "../src/stellar/ledger-assets.server";
 import {
   Approval,
   BackupEnrollment,
   ChallengeRefused,
+  ExternalLinkOrder,
   HumanCheckRefused,
   PasskeyChallenge,
+  ReceiveLink,
   SealedPhrase,
+  type SigningRequest,
 } from "../src/contract";
+import {
+  accountEntryXdr,
+  chainWithHttp,
+  rpcAnswering,
+  rpcOk,
+} from "./rpc-answering";
 import { SoftwareAuthenticator } from "./software-authenticator";
+import { rotatedSigners } from "./stellar-settings";
 import { assertTagged } from "./tagged";
 import {
+  addressOf,
+  assetOrder,
+  assetOrderId,
   claimFor,
   create,
   findWallet,
+  fundHolder,
+  fundLink,
   ledgerDown,
   opening,
   overviewOf,
@@ -35,32 +59,188 @@ import {
 
 useDisposableDatabase();
 
-const leasedAddress = (leased: Option.Option<Account>) =>
-  Option.map(leased, (channel) => channel.accountId());
+const channelKeys = channelKeypairs(rotatedSigners.feePayer);
+
+const channelLedger = rpcAnswering((keys) =>
+  rpcOk({
+    entries: channelKeys
+      .filter((key) =>
+        keys.includes(accountKey(addressOf(key)).toXdr("base64")),
+      )
+      .map((key) => ({ xdr: accountEntryXdr(key, 100n) })),
+    latestLedger: 100,
+  }),
+);
+
+const receiveFacts = (request: SigningRequest) => {
+  const facts = Option.getOrThrow(readEnvelope(request.envelope));
+
+  assertTagged(facts, "LinkReceiveFacts");
+
+  return facts;
+};
+
+const someOpening = (): LeasePurpose =>
+  `opening:${addressOf(Keypair.random())}`;
 
 const inTwoMinutes = () => new Date(Date.now() + 120_000);
+
+const retriedAtOnce = (pool: ReadonlyArray<Account>, leasedFor: LeasePurpose) =>
+  Effect.all(
+    [1, 2, 3].map(() => leaseChannel(pool, leasedFor, inTwoMinutes())),
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.map(
+      (leased) =>
+        new Set(
+          leased.map((lease) => Option.getOrThrow(lease).channel.accountId()),
+        ),
+    ),
+  );
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
     it.effect(
-      "hands each channel to one draft at a time until the pool is exhausted",
+      "holds one channel per opening and one per link however often each is retried at once, until the pool is exhausted",
       () =>
         Effect.gen(function* () {
           const pool = [Keypair.random(), Keypair.random()].map(
             (key) => new Account(key.publicKey(), "100"),
           );
 
-          const leased = yield* Effect.all(
-            [1, 2, 3].map(() => leaseChannel(pool, inTwoMinutes())),
+          const address = addressOf(Keypair.random());
+
+          const [opened, received] = yield* Effect.all(
+            [
+              retriedAtOnce(pool, `opening:${address}`),
+              retriedAtOnce(pool, `link:${address}`),
+            ],
             { concurrency: "unbounded" },
           );
 
-          expect(
-            new Set(leased.map(leasedAddress).map(Option.getOrNull)),
-          ).toEqual(
-            new Set([...pool.map((channel) => channel.accountId()), null]),
+          expect(opened.size).toBe(1);
+          expect(received.size).toBe(1);
+          expect(new Set([...opened, ...received])).toEqual(
+            new Set(pool.map((channel) => channel.accountId())),
           );
+          expect(
+            yield* leaseChannel(pool, someOpening(), inTwoMinutes()),
+          ).toEqual(Option.none());
         }),
+    );
+
+    it.effect(
+      "a payment link sign-up keeps its opening and link leases while rival claims share the link's channel, each with its own draft",
+      () =>
+        Effect.gen(function* () {
+          const { link, unclaimedFunds } = yield* fundLink("linkfunder");
+          const { draftOpening, draftLinkReceive } = yield* Chain;
+
+          for (const key of channelKeys) fundHolder(key, { sequence: "100" });
+
+          yield* Effect.gen(function* () {
+            const wallet = yield* Wallet;
+            const recipient = Keypair.random();
+            const claim = claimFor(recipient, "linkreceiver");
+
+            const openings = yield* Effect.all(
+              Array.from({ length: 3 }, () => opening(claim)),
+              { concurrency: "unbounded" },
+            );
+
+            const [opened] = openings;
+
+            assertTagged(opened, "OpeningDraft");
+            expect(openings).toEqual([opened, opened, opened]);
+
+            const payees = Array.from({ length: channelCount }, () =>
+              Keypair.random(),
+            );
+
+            for (const payee of payees) fundHolder(payee);
+
+            const rivals = [...payees, ...payees].map(
+              (payee) =>
+                new ExternalLinkOrder({
+                  id: assetOrderId(),
+                  link: addressOf(link),
+                  unclaimedFunds,
+                  destination: addressOf(payee),
+                }),
+            );
+
+            const claimed = Effect.forEach(
+              rivals,
+              (order) =>
+                wallet.claimPaymentLink(order, Option.none()).pipe(
+                  Effect.map((step) => {
+                    assertTagged(step, "ExternalLinkDraft");
+
+                    return step.request;
+                  }),
+                ),
+              { concurrency: "unbounded" },
+            );
+
+            const drafts = yield* claimed;
+
+            expect(yield* claimed).toEqual(drafts);
+
+            expect(new Set(drafts.map(({ envelope }) => envelope)).size).toBe(
+              rivals.length,
+            );
+
+            const received = yield* wallet.manage(
+              assetOrder(
+                recipient,
+                ReceiveLink.make({ link: addressOf(link), unclaimedFunds }),
+              ),
+              Option.none(),
+            );
+
+            assertTagged(received, "AssetDraft");
+
+            const receives = [...drafts, received.request].map(receiveFacts);
+
+            expect(receives.map(({ destination }) => destination)).toEqual([
+              ...rivals.map(({ destination }) => destination),
+              claim.address,
+            ]);
+
+            const channels = new Set(receives.map(({ channel }) => channel));
+
+            expect(channels.size).toBe(1);
+
+            const facts = Option.getOrThrow(
+              readEnvelope(opened.request.envelope),
+            );
+
+            assertTagged(facts, "OpeningFacts");
+            expect(channels).not.toContain(facts.channel);
+
+            const others = yield* Effect.forEach(
+              Array.from({ length: channelCount - 1 }, (_, index) =>
+                claimFor(Keypair.random(), `applicant${index}`),
+              ),
+              (applicant) =>
+                opening(applicant).pipe(
+                  Effect.map((step) => step._tag),
+                  Effect.catchTag("LedgerUnreachable", (refused) =>
+                    Effect.succeed(refused._tag),
+                  ),
+                ),
+            );
+
+            expect(others).toEqual([
+              ...Array.from({ length: channelCount - 2 }, () => "OpeningDraft"),
+              "LedgerUnreachable",
+            ]);
+          }).pipe(
+            Effect.provide(
+              walletWithChain(() => ({ draftOpening, draftLinkReceive })),
+            ),
+          );
+        }).pipe(Effect.provide(Layer.fresh(chainWithHttp(channelLedger)))),
     );
 
     it.effect(
@@ -75,7 +255,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const leasingWallet = walletWithChain((chain) => ({
             draftOpening: (address) =>
-              leaseChannel(pool, inTwoMinutes()).pipe(
+              leaseChannel(pool, `opening:${address}`, inTwoMinutes()).pipe(
                 Effect.provideService(Database, db),
                 Effect.flatMap(
                   Option.match({
@@ -154,20 +334,83 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         leasedUntil: inTwoMinutes(),
         sequenceAfter: "101",
       },
+      {
+        name: "it expired and a testnet reset lowered its sequence",
+        leasedUntil: new Date(Date.now() - 1000),
+        sequenceAfter: "7",
+      },
     ])(
       "hands a leased channel to the next draft once $name",
       ({ leasedUntil, sequenceAfter }) =>
         Effect.gen(function* () {
           const address = Keypair.random().publicKey();
 
-          yield* leaseChannel([new Account(address, "100")], leasedUntil);
+          yield* leaseChannel(
+            [new Account(address, "100")],
+            someOpening(),
+            leasedUntil,
+          );
+
+          const nextUntil = inTwoMinutes();
 
           const next = yield* leaseChannel(
             [new Account(address, sequenceAfter)],
-            inTwoMinutes(),
+            someOpening(),
+            nextUntil,
           );
 
-          expect(leasedAddress(next)).toEqual(Option.some(address));
+          expect(next).toEqual(
+            Option.some({
+              channel: new Account(address, sequenceAfter),
+              leasedUntil: nextUntil,
+              drafts: 1,
+            }),
+          );
+        }),
+    );
+
+    it.effect(
+      "a retry keeps the leased sequence and expiry behind a lagging ledger, counts its drafts again once the expiry moves on, and takes the next sequence once it is consumed",
+      () =>
+        Effect.gen(function* () {
+          const address = Keypair.random().publicKey();
+          const held = someOpening();
+          const leasedUntil = inTwoMinutes();
+          const later = new Date(leasedUntil.getTime() + 1000);
+
+          const leasedAt = (sequence: string, until: Date) =>
+            leaseChannel([new Account(address, sequence)], held, until);
+
+          yield* leasedAt("100", leasedUntil);
+
+          expect(yield* leasedAt("99", new Date(Date.now() - 1000))).toEqual(
+            Option.some({
+              channel: new Account(address, "100"),
+              leasedUntil,
+              drafts: 2,
+            }),
+          );
+          expect(
+            yield* leaseChannel(
+              [new Account(address, "100")],
+              someOpening(),
+              later,
+            ),
+          ).toEqual(Option.none());
+          expect(yield* leasedAt("100", later)).toEqual(
+            Option.some({
+              channel: new Account(address, "100"),
+              leasedUntil: later,
+              drafts: 1,
+            }),
+          );
+          expect(yield* leasedAt("101", later)).toEqual(
+            Option.some({
+              channel: new Account(address, "101"),
+              leasedUntil: later,
+              drafts: 2,
+            }),
+          );
         }),
     );
   },
