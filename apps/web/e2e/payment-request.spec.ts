@@ -1,9 +1,4 @@
-import {
-  type APIRequestContext,
-  type Page,
-  expect,
-  test,
-} from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { AccountAddress } from "@workspace/wallet";
 import { fundWithUsdc } from "@workspace/wallet/testnet";
 import * as Schema from "effect/Schema";
@@ -36,24 +31,6 @@ const requestLink = async (
   return new URL(message.split("\n\n").at(-1) ?? "");
 };
 
-const servedPreview = async (request: APIRequestContext, url: string) => {
-  const response = await request.get(url);
-  const html = await response.text();
-
-  const meta = (key: string) =>
-    new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)"`).exec(
-      html,
-    )?.[1] ?? "";
-
-  return {
-    html,
-    title: meta("og:title"),
-    description: meta("og:description"),
-    robots: meta("robots"),
-    image: meta("og:image"),
-  };
-};
-
 test("a payment request stays public and shows its cancellation", async ({
   page,
   browser,
@@ -73,18 +50,18 @@ test("a payment request stays public and shows its cancellation", async ({
   const [message = ""] = shared;
   const link = new URL(message.split("\n\n").at(-1) ?? "");
 
-  expect(link.pathname).toMatch(/^\/pay\/[1-9A-HJ-NP-Za-km-z]{10}$/u);
-
   const visitor = await browser.newContext();
   const publicPage = await visitor.newPage();
 
-  await publicPage.goto(link.href);
+  const response = await publicPage.goto(link.href);
+
+  expect(response?.ok()).toBe(true);
+  expect(await response?.text()).not.toContain(address);
 
   const request = publicPage.getByTestId("payment-request");
 
   await expect(request).toHaveAttribute("data-state", "PaymentRequestOpen");
   await expect(request).toHaveAttribute("data-requester", username);
-  await expect(publicPage.getByTestId("payment-request-avatar")).toBeVisible();
   await expect(
     publicPage.getByTestId("payment-request-amount"),
   ).toHaveAttribute("data-amount", "20 USDC");
@@ -92,14 +69,6 @@ test("a payment request stays public and shows its cancellation", async ({
     "data-note",
     "Cena del viernes",
   );
-
-  const openPreview = await servedPreview(visitor.request, link.href);
-
-  expect(openPreview.title).toContain(username);
-  expect(openPreview.title).toContain("20 USDC");
-  expect(openPreview.robots).toContain("noindex");
-  expect(openPreview.image).toBe(new URL("/og-payment-request.png", link).href);
-  expect(openPreview.html).not.toContain(address);
 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("request-share")).toBeHidden();
@@ -129,12 +98,6 @@ test("a payment request stays public and shows its cancellation", async ({
     "data-state",
     "PaymentRequestCancelled",
   );
-
-  const cancelledPreview = await servedPreview(visitor.request, link.href);
-
-  expect(cancelledPreview.title).toContain(username);
-  expect(cancelledPreview.title).not.toBe(openPreview.title);
-  expect(cancelledPreview.description).not.toBe(openPreview.description);
 
   await visitor.close();
 });

@@ -1,11 +1,7 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import type * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import type * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as TestClock from "effect/testing/TestClock";
 import { Chain } from "../src/server/Chain.server";
 import { PayoutPartner } from "../src/server/PayoutPartner.server";
 import { RateLimits } from "../src/server/RateLimits.server";
@@ -38,21 +34,3 @@ export const stellarWallet = (
 
 export const stellarAnswering = (reply: (method: string) => string) =>
   stellarWallet((method) => Effect.succeed(jsonResponse(reply(method))));
-
-export const timeOutRpc = <A, E, R>(
-  started: Latch.Latch,
-  run: Effect.Effect<A, E, R>,
-) =>
-  Clock.currentTimeMillis.pipe(
-    Effect.flatMap((now) =>
-      Effect.gen(function* () {
-        yield* TestClock.setTime(now);
-        const attempt = yield* Effect.forkChild(run);
-
-        yield* started.await;
-        yield* TestClock.adjust("10 seconds");
-
-        return yield* Fiber.join(attempt);
-      }).pipe(Effect.provide(TestClock.layer())),
-    ),
-  );

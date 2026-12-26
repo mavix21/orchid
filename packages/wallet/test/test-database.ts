@@ -8,8 +8,10 @@ const database = testDatabase("wallet");
 
 export const dbLayer = database.layer;
 
+let prepared: Promise<void> | undefined;
+
 export function useMigratedDatabase() {
-  beforeAll(database.prepare);
+  beforeAll(() => (prepared ??= database.prepare()));
 
   beforeEach(async () => {
     await Effect.runPromise(

@@ -85,8 +85,10 @@ const answerSession = servedFor(withSession);
 const answered = async (response: Response) =>
   Schema.decodeSync(Answer)(await response.text());
 
-it("answers a read tool", async () => {
-  const { result } = await answered(await answerSession(checking("ana")));
+it("resolves a mixed-case username from an allowed origin", async () => {
+  const { result } = await answered(
+    await answerSession(checking("@Ana", { origin })),
+  );
 
   expect(result?.structuredContent).toEqual(
     RecipientView.members[0].make({
@@ -160,12 +162,6 @@ it.each<{
     answer: servedFor(overLimit),
     request: checking("ana", { origin: "https://elsewhere.example" }),
     status: 403,
-  },
-  {
-    name: "admits a page from an allowed origin",
-    answer: answerSession,
-    request: checking("ana", { origin }),
-    status: 200,
   },
   {
     name: "refuses a body over the cap whatever length it declares",

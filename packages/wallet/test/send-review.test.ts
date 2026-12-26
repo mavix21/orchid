@@ -93,16 +93,6 @@ const portAnswering = (
   return { approvals, orderIds, port };
 };
 
-const reviewingDevice = (...args: Parameters<typeof portAnswering>) => {
-  const { approvals, port } = portAnswering(...args);
-  const store = memoryKeyStore(Option.some(actors.wallet));
-
-  return {
-    approvals,
-    client: makeWalletEffects(port, store, passkeys),
-  };
-};
-
 const confirmingDevice = Effect.fn(function* (
   answer: Parameters<typeof portAnswering>[0],
   duringPrompt: Effect.Effect<void> = Effect.void,
@@ -179,25 +169,6 @@ const markApproved = (store: KeyStore) =>
       ),
     )
     .pipe(Effect.orDie);
-
-it.live("reviews the envelope's facts without approving the draft", () =>
-  Effect.gen(function* () {
-    const { approvals, client } = reviewingDevice(() =>
-      Effect.succeed(exchangeDraft()),
-    );
-
-    const review = yield* reviewed(client, toExchange);
-
-    expect(review).toMatchObject({
-      to: actors.exchange,
-      asset: baseAsset,
-      amount,
-      memo,
-      claimable: false,
-    });
-    expect(approvals.filter(Option.isSome)).toHaveLength(0);
-  }),
-);
 
 it.live(
   "approves the reviewed order once under the same id after its own prompt, never on a cancelled prompt",
@@ -287,7 +258,7 @@ it.live(
       let settled: Option.Option<Settled> = Option.none();
       let offline = false;
 
-      const device = reviewingDevice(
+      const { port } = portAnswering(
         () => Effect.succeed(pedroDraft()),
         () =>
           offline
@@ -303,21 +274,25 @@ it.live(
               ),
       );
 
-      const review = yield* reviewed(device.client, toPedro);
+      const client = makeWalletEffects(
+        port,
+        memoryKeyStore(Option.some(actors.wallet)),
+        passkeys,
+      );
+
+      const review = yield* reviewed(client, toPedro);
       const receipt = settledFor(review.order);
 
       settled = Option.some(receipt);
-      expect(yield* device.client.resume(review.order.id)).toEqual(receipt);
+      expect(yield* client.resume(review.order.id)).toEqual(receipt);
       expect(
-        (yield* device.client.resume(
+        (yield* client.resume(
           Schema.decodeSync(TransferId)(crypto.randomUUID()),
         ))._tag,
       ).toBe("NoTransfer");
 
       offline = true;
-      expect(yield* device.client.resume(review.order.id)).toEqual(
-        new Offline(),
-      );
+      expect(yield* client.resume(review.order.id)).toEqual(new Offline());
     }),
 );
 
@@ -379,6 +354,13 @@ it.live(
 
       const review = yield* reviewed(client, toExchange);
 
+      expect(review).toMatchObject({
+        to: actors.exchange,
+        asset: baseAsset,
+        amount,
+        memo,
+        claimable: false,
+      });
       expect(yield* client.confirm(review)).toEqual(new UnsupportedDevice());
       expect(
         Option.getOrThrow(yield* lockedStore.readPublic()).approvedUntil,

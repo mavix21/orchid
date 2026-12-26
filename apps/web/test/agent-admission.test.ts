@@ -92,22 +92,25 @@ it("asks a wallet's first turn for a human check and trusts it afterwards", asyn
 it("stops a wallet's turns at the daily cap until the next day", async () => {
   const busy = addressOf();
 
-  await run(Effect.repeat(admitted(busy), { times: agentTurnsPerDay - 1 }));
-
   expect(
     await run(
       Effect.gen(function* () {
+        const db = yield* Database;
+
+        yield* db.execute(
+          sql`insert into agent_turns (address, day, turns) values (${busy}, (now() at time zone 'utc')::date, ${agentTurnsPerDay - 1})`,
+        );
+
+        const last = yield* admitted(busy);
         const capped = yield* admitted(busy);
         const other = yield* admitted(addressOf());
 
-        yield* Database.use((db) =>
-          db.execute(sql`update agent_turns set day = day - 1`),
-        );
+        yield* db.execute(sql`update agent_turns set day = day - 1`);
 
-        return [capped, other, yield* admitted(busy)];
+        return [last, capped, other, yield* admitted(busy)];
       }),
     ),
-  ).toEqual(["RateLimited", "admitted", "admitted"]);
+  ).toEqual(["admitted", "RateLimited", "admitted", "admitted"]);
 });
 
 it("reserves a turn's ceiling, keeps what it spent plus a round when cut short or failed, and stops every wallet once the day's budget is reserved", async () => {
