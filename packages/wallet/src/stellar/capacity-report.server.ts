@@ -1,27 +1,21 @@
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import {
-  and,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  not,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AccountAddress, DestinationAddress } from "../contract";
 import { network } from "../record-network";
 import { inNetwork } from "../server/asset-order-links.server";
 import { receivesLink } from "../server/asset-order-sweep.server";
+import { canSettleAfter, releasedBy } from "../server/chain-sponsorship.server";
+import { unreleasedCommitments } from "../server/Sponsorships.server";
+import { unrecordedAuthorizations } from "../server/unrecorded-authorizations.server";
 import { stored } from "../server/store-failure.server";
 import { unclaimed } from "../server/open-claimables.server";
 import {
@@ -185,45 +179,9 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
             ),
           );
 
-        const openings = yield* tx
-          .select({ envelope: wallets.attemptEnvelope })
-          .from(wallets)
-          .where(
-            and(
-              eq(wallets.network, network),
-              isNotNull(wallets.attemptHash),
-              gt(wallets.attemptExpiresAt, startedAt),
-            ),
-          );
+        const recorded = yield* unreleasedCommitments(tx);
 
-        const payments = yield* tx
-          .select({ envelope: transfers.envelope })
-          .from(transfers)
-          .where(
-            and(
-              eq(transfers.network, network),
-              isNotNull(transfers.hash),
-              gt(transfers.expiresAt, startedAt),
-            ),
-          );
-
-        const orders = yield* tx
-          .select({ envelope: assetOrders.envelope })
-          .from(assetOrders)
-          .where(
-            and(
-              inNetwork,
-              isNotNull(assetOrders.hash),
-              gt(assetOrders.expiresAt, startedAt),
-            ),
-          );
-
-        const cleanups = yield* tx
-          .select({ envelope: assetOrders.linkCleanupEnvelope })
-          .from(assetOrders)
-          .where(
-            and(inNetwork, gt(assetOrders.linkCleanupExpiresAt, startedAt)),
-          );
+        const unrecorded = yield* unrecordedAuthorizations(tx, startedAt);
 
         return {
           wallets: opened.map((wallet) => ({
@@ -235,9 +193,15 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
           receivedLinks: receives.map(
             ({ order }) => Schema.decodeSync(ReceivedLink)(order).action.link,
           ),
-          envelopes: [...openings, ...payments, ...orders, ...cleanups].flatMap(
-            ({ envelope }) => (envelope === null ? [] : [envelope]),
-          ),
+          commitments: [
+            ...recorded,
+            ...unrecorded.map(({ id, envelope, expiresAt }) => ({
+              ...commitmentOf(envelope),
+              id,
+              expiresAt,
+              opens: Option.none<AccountAddress>(),
+            })),
+          ],
         };
       }),
     { accessMode: "read only", isolationLevel: "repeatable read" },
@@ -256,41 +220,42 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
   );
 
   const recordsReadAt = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-  const commitments = records.envelopes.map(commitmentOf);
+
+  const snapshot = yield* ledgerSnapshot(
+    rpc,
+    [
+      ...[
+        reserveSponsor,
+        feePayer,
+        ...records.commitments.map(({ source }) => source),
+        ...records.wallets.map(({ address }) => address),
+        ...records.receivedLinks,
+      ].map(accountKey),
+      ...records.wallets.map(({ address }) => lineKey(address, usdc)),
+    ],
+    recordsReadAt,
+  ).pipe(Effect.retry({ times: 20, schedule: Schedule.spaced("1 second") }));
 
   const { ledger, closedAt, baseReserve, accounts, lines, operating } =
-    yield* ledgerSnapshot(
-      rpc,
-      [
-        ...[
-          reserveSponsor,
-          feePayer,
-          ...commitments.map(({ source }) => source),
-          ...records.wallets.map(({ address }) => address),
-          ...records.receivedLinks,
-        ].map(accountKey),
-        ...records.wallets.map(({ address }) => lineKey(address, usdc)),
-      ],
-      recordsReadAt,
-    ).pipe(Effect.retry({ times: 20, schedule: Schedule.spaced("1 second") }));
+    snapshot;
 
   const sponsor = yield* operating(reserveSponsor);
   const payer = yield* operating(feePayer);
 
-  const absent = commitments.filter((commitment) => {
-    const source = accounts.get(commitment.source)?.account;
-
-    return (
-      source !== undefined &&
-      source.seqNum < commitment.sequence &&
-      closedAt <= commitment.expiresAt
-    );
-  });
+  const released = releasedBy(snapshot, reserveSponsor);
 
   const authorized =
-    BigInt(sum(absent.map(({ reserves }) => reserves))) * baseReserve;
+    BigInt(
+      sum(
+        records.commitments
+          .filter((commitment) => !released(commitment))
+          .map(({ reserves }) => reserves),
+      ),
+    ) * baseReserve;
 
-  const authorizedFees = absent.reduce((total, { fee }) => total + fee, 0n);
+  const authorizedFees = records.commitments
+    .filter(canSettleAfter(snapshot))
+    .reduce((total, { fee }) => total + fee, 0n);
 
   const sponsoredHere = (entry: { readonly raw: LedgerEntry } | undefined) =>
     entry !== undefined && sponsoredBy(entry.raw, reserveSponsor);

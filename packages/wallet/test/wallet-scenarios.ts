@@ -192,8 +192,13 @@ export const settleAttempt = Effect.fn(function* (
 
 export const expireAttempt = (address: AccountAddress) =>
   Database.use((db) =>
-    db.execute(
-      sql`update wallets set "attemptExpiresAt" = now() - interval '1 hour' where address = ${address}`,
+    Effect.andThen(
+      db.execute(
+        sql`update wallets set "attemptExpiresAt" = now() - interval '1 hour' where address = ${address}`,
+      ),
+      db.execute(
+        sql`update sponsorship_commitments set "expiresAt" = now() - interval '1 hour' where opens = ${address}`,
+      ),
     ),
   );
 

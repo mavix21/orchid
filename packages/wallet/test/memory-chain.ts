@@ -50,7 +50,7 @@ import { randomAddress, signedBy } from "./test-keys";
 type PreparedReceive = LinkReceive & { readonly createsLinkAccount: boolean };
 
 type DraftedChange = Data.TaggedEnum<{
-  Opened: {};
+  Opened: { readonly reserves: number };
   Paid: { readonly sequence: string };
   Held: {
     readonly sequence: string;
@@ -78,6 +78,9 @@ const drafts = new Map<string, RecordedDraft>();
 const sealedDrafts = new Map<string, RecordedDraft>();
 
 const reserveSponsor = randomAddress();
+
+const hashOf = (envelope: string) =>
+  bytesToHex(sha256(new TextEncoder().encode(envelope)));
 
 export const exchanges = new Map<
   AccountAddress,
@@ -149,7 +152,7 @@ const createsAccount = DraftedChange.$match({
 });
 
 const reservesFor = DraftedChange.$match({
-  Opened: () => 3,
+  Opened: ({ reserves }) => reserves,
   Paid: () => 0,
   Held: () => 2,
   AssetChanged: ({ plan }) =>
@@ -257,7 +260,7 @@ const seal: Chain["Service"]["seal"] = (request, approval, holder) =>
       return Effect.fail(new ApprovalInvalid());
 
     const envelope = `${request.envelope}.${bytesToHex(approval.signature)}`;
-    const hash = bytesToHex(sha256(new TextEncoder().encode(envelope)));
+    const hash = hashOf(envelope);
 
     sealedDrafts.set(hash, draft);
 
@@ -374,18 +377,17 @@ export const memoryChain = Layer.succeed(
       ),
     validAddress: addressRules.hasValidChecksum,
     draftOpening: (address) =>
-      recordedDraft(address, DraftedChange.Opened()).pipe(
-        Effect.map((request) => new OpeningDraft({ request })),
-      ),
-    sponsorshipCommitment: ({ hash }) => {
-      const draft = Option.getOrThrow(
-        Option.fromNullishOr(sealedDrafts.get(hash)),
-      );
+      recordedDraft(
+        address,
+        DraftedChange.Opened({ reserves: world.accounts.has(address) ? 1 : 3 }),
+      ).pipe(Effect.map((request) => new OpeningDraft({ request }))),
+    sponsorshipCommitment: (envelope) => {
+      const draft = sealedDrafts.get(hashOf(envelope));
 
       return {
-        reserves: reservesFor(draft.change),
+        reserves: draft ? reservesFor(draft.change) : 0,
         fee: 1_000n,
-        source: draft.signer,
+        source: draft ? draft.signer : reserveSponsor,
         sequence: 1n,
       };
     },

@@ -4,7 +4,10 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import type { AccountAddress } from "../contract";
 import { accountKey, lineKey } from "../stellar/ledger-assets.server";
-import { ledgerSnapshot } from "../stellar/ledger-snapshot.server";
+import {
+  type LedgerSnapshot,
+  ledgerSnapshot,
+} from "../stellar/ledger-snapshot.server";
 import { type StellarRpc, sponsoredBy } from "../stellar/ledger.server";
 import { usdc } from "../stellar/network";
 import {
@@ -14,7 +17,6 @@ import {
   unclaimedFundsReserves,
 } from "../stellar/sponsored-reserves.server";
 import type { ChainUnreachable } from "./chain-errors.server";
-import type { Sealed } from "./chain-settlement.server";
 
 export interface SponsorshipCommitment {
   readonly reserves: number;
@@ -23,10 +25,8 @@ export interface SponsorshipCommitment {
   readonly sequence: bigint;
 }
 
-export interface UnreleasedCommitment {
-  readonly hash: string;
-  readonly source: AccountAddress;
-  readonly sequence: bigint;
+export interface UnreleasedCommitment extends SponsorshipCommitment {
+  readonly id: string;
   readonly expiresAt: DateTime.Utc;
   readonly opens: Option.Option<AccountAddress>;
 }
@@ -46,11 +46,38 @@ export interface SponsorshipChain {
     readonly trustline: number;
     readonly unclaimedFunds: number;
   };
-  sponsorshipCommitment(sealed: Sealed): SponsorshipCommitment;
+  sponsorshipCommitment(envelope: string): SponsorshipCommitment;
   sponsorshipCapacity(
     unreleased: ReadonlyArray<UnreleasedCommitment>,
   ): Effect.Effect<SponsorshipCapacity, ChainUnreachable>;
 }
+
+export const canSettleAfter =
+  ({ accounts, closedAt }: LedgerSnapshot) =>
+  ({ source, sequence, reserves, expiresAt }: UnreleasedCommitment) => {
+    const used = accounts.get(source)?.account.seqNum;
+
+    const sequenceLeft = used === undefined ? reserves > 0 : used < sequence;
+
+    return sequenceLeft && closedAt * 1000 <= DateTime.toEpochMillis(expiresAt);
+  };
+
+export const releasedBy =
+  (snapshot: LedgerSnapshot, reserveSponsor: AccountAddress) =>
+  (commitment: UnreleasedCommitment) =>
+    !canSettleAfter(snapshot)(commitment) &&
+    Option.match(commitment.opens, {
+      onNone: () => true,
+      onSome: (address) => {
+        const account = snapshot.accounts.get(address);
+
+        return (
+          account !== undefined &&
+          (snapshot.lines.has(address) ||
+            !sponsoredBy(account.raw, reserveSponsor))
+        );
+      },
+    });
 
 export const sponsorshipChain = (
   rpc: StellarRpc,
@@ -62,67 +89,39 @@ export const sponsorshipChain = (
     trustline: trustlineReserves,
     unclaimedFunds: unclaimedFundsReserves,
   },
-  sponsorshipCommitment: ({ envelope }) => commitmentOf(envelope),
+  sponsorshipCommitment: commitmentOf,
   sponsorshipCapacity: Effect.fn("Chain.sponsorshipCapacity")(
     function* (unreleased) {
       const opening = unreleased.flatMap(({ opens }) => Option.toArray(opens));
 
-      const { closedAt, baseReserve, accounts, lines, operating } =
-        yield* ledgerSnapshot(
-          rpc,
-          [
-            ...[
-              reserveSponsor,
-              feePayer,
-              ...unreleased.map(({ source }) => source),
-              ...opening,
-            ].map(accountKey),
-            ...opening.map((address) => lineKey(address, usdc)),
-          ],
-          0,
-        ).pipe(
-          Effect.retry({ times: 5, schedule: Schedule.spaced("300 millis") }),
-        );
+      const snapshot = yield* ledgerSnapshot(
+        rpc,
+        [
+          ...[
+            reserveSponsor,
+            feePayer,
+            ...unreleased.map(({ source }) => source),
+            ...opening,
+          ].map(accountKey),
+          ...opening.map((address) => lineKey(address, usdc)),
+        ],
+        0,
+      ).pipe(
+        Effect.retry({ times: 5, schedule: Schedule.spaced("300 millis") }),
+      );
 
-      const sponsor = yield* operating(reserveSponsor);
-      const payer = yield* operating(feePayer);
-
-      const neverOpensAgain = (address: AccountAddress) => {
-        const account = accounts.get(address);
-
-        return (
-          account !== undefined &&
-          (lines.has(address) || !sponsoredBy(account.raw, reserveSponsor))
-        );
-      };
-
-      const cannotSettleLater = ({
-        source,
-        sequence,
-        expiresAt,
-      }: UnreleasedCommitment) => {
-        const used = accounts.get(source)?.account.seqNum;
-
-        return (
-          (used !== undefined && used >= sequence) ||
-          closedAt * 1000 > DateTime.toEpochMillis(expiresAt)
-        );
-      };
+      const sponsor = yield* snapshot.operating(reserveSponsor);
+      const payer = yield* snapshot.operating(feePayer);
 
       return {
-        closedAt: DateTime.makeUnsafe(closedAt * 1000),
-        baseReserve,
+        closedAt: DateTime.makeUnsafe(snapshot.closedAt * 1000),
+        baseReserve: snapshot.baseReserve,
         outstanding: sponsor.sponsoring,
         unlocked: sponsor.unlocked,
         feesUnlocked: payer.unlocked,
         released: unreleased
-          .filter((commitment) =>
-            Option.match(commitment.opens, {
-              onNone: () => cannotSettleLater(commitment),
-              onSome: neverOpensAgain,
-            }),
-          )
-          .map(({ hash }) => hash),
+          .filter(releasedBy(snapshot, reserveSponsor))
+          .map(({ id }) => id),
       };
     },
   ),

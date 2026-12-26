@@ -44,7 +44,6 @@ export const commitmentOf = (envelope: string) => {
   return {
     source: decodeAddress(inner.source),
     sequence: BigInt(inner.sequence),
-    expiresAt: Number(inner.timeBounds?.maxTime),
     fee: BigInt(signed.fee),
     reserves: Math.max(
       ...Array.scan(

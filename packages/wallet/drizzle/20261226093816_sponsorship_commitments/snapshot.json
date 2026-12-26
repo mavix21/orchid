@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "7af53234-e04a-4537-9c56-4fd74b94c96b",
+  "id": "92ab59b9-52dc-4321-b32b-16bbf5cfa585",
   "prevIds": ["46f25e1c-f2ff-4a51-b19b-bbf8ad8d7098"],
   "footprints": [
     {
@@ -126,8 +126,8 @@
       "row": {
         "schema": "public",
         "table": "sponsorship_commitments",
-        "name": "exposure",
-        "type": "text",
+        "name": "reserves",
+        "type": "integer",
         "typeSchema": null,
         "notNull": true,
         "dimensions": 0,
@@ -142,7 +142,7 @@
       "row": {
         "schema": "public",
         "table": "sponsorship_commitments",
-        "name": "reserves",
+        "name": "dailyReserves",
         "type": "integer",
         "typeSchema": null,
         "notNull": true,
