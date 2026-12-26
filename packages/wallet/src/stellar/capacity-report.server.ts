@@ -14,9 +14,9 @@ import {
   inArray,
   isNotNull,
   isNull,
-  ne,
   not,
   or,
+  sql,
 } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import * as Array from "effect/Array";
@@ -26,7 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { AccountAddress } from "../contract";
+import { AccountAddress, DestinationAddress } from "../contract";
 import { network } from "../record-network";
 import { inNetwork } from "../server/asset-order-links.server";
 import { receivesLink } from "../server/asset-order-sweep.server";
@@ -43,6 +43,7 @@ import {
   wallets,
 } from "../server/tables.server";
 import type { Transaction } from "../server/transaction.server";
+import { baseAccountOf } from "./destination";
 import type { StroopsPerOperation } from "./fee-bids.server";
 import {
   accountKey,
@@ -125,18 +126,17 @@ const ReceivedLink = Schema.fromJsonString(
   Schema.Struct({ action: Schema.Struct({ link: AccountAddress }) }),
 );
 
+const receivingAddress = sql<string>`coalesce(${assetOrders.wallet}, ${assetOrders.order}::jsonb -> 'action' ->> 'destination')`;
+
+const accountsOf = (rows: ReadonlyArray<{ readonly address: string }>) =>
+  new Set(
+    rows.map(({ address }) =>
+      baseAccountOf(Schema.decodeSync(DestinationAddress)(address)),
+    ),
+  );
+
 const walletsThatHeldFunds = (tx: Transaction) =>
   union(
-    tx
-      .select({ address: assetOrders.wallet })
-      .from(assetOrders)
-      .where(
-        and(
-          inNetwork,
-          eq(assetOrders.status, "settled"),
-          isNotNull(assetOrders.balanceId),
-        ),
-      ),
     tx
       .select({ address: deposits.wallet })
       .from(deposits)
@@ -157,20 +157,20 @@ const walletsThatHeldFunds = (tx: Transaction) =>
           isNull(transfers.balanceId),
         ),
       ),
-  );
-
-const walletsWithActivityOrObligations = (tx: Transaction) =>
-  union(
     tx
-      .select({ address: assetOrders.wallet })
+      .select({ address: receivingAddress.as("address") })
       .from(assetOrders)
       .where(
         and(
           inNetwork,
-          isNotNull(assetOrders.hash),
-          or(not(assetOrders.openedWallet), ne(assetOrders.status, "failed")),
+          eq(assetOrders.status, "settled"),
+          isNotNull(assetOrders.balanceId),
         ),
       ),
+  );
+
+const walletsWithActivityOrObligations = (tx: Transaction) =>
+  union(
     tx
       .select({ address: transfers.sender })
       .from(transfers)
@@ -192,6 +192,22 @@ const walletsWithActivityOrObligations = (tx: Transaction) =>
       .from(paymentRequests)
       .innerJoin(usernames, eq(usernames.username, paymentRequests.requester))
       .where(eq(paymentRequests.network, network)),
+    tx
+      .select({ address: receivingAddress.as("address") })
+      .from(assetOrders)
+      .where(
+        and(
+          inNetwork,
+          or(
+            eq(assetOrders.status, "authorized"),
+            and(
+              isNotNull(assetOrders.wallet),
+              isNotNull(assetOrders.hash),
+              not(assetOrders.openedWallet),
+            ),
+          ),
+        ),
+      ),
   );
 
 const operatorRecords = Effect.fn("CapacityReport.records")(function* (
@@ -272,8 +288,8 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
             ...wallet,
             address: decodeAddress(wallet.address),
           })),
-          heldFunds: new Set(heldFunds.map(({ address }) => address)),
-          inUse: new Set(inUse.map(({ address }) => address)),
+          heldFunds: accountsOf(heldFunds),
+          inUse: accountsOf(inUse),
           receivedLinks: receives.map(
             ({ order }) => Schema.decodeSync(ReceivedLink)(order).action.link,
           ),

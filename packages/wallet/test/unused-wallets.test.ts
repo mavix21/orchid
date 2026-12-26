@@ -1,17 +1,26 @@
 import { expect, layer } from "@effect/vitest";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AddressRecipient, ReceiveLink } from "../src/contract";
+import * as Schema from "effect/Schema";
+import {
+  AddressRecipient,
+  DestinationAddress,
+  ExternalLinkOrder,
+  ReceiveLink,
+} from "../src/contract";
 import { AssetOrders } from "../src/server/AssetOrders.server";
 import { Rejected } from "../src/server/Chain.server";
 import { paymentRequests } from "../src/server/tables.server";
 import { signingKey } from "./device-fixtures";
 import {
+  accountState,
   addressOf,
+  approve,
   assetOrder,
+  assetOrderId,
   authorizeTransfer,
   claimFor,
   create,
@@ -25,6 +34,7 @@ import {
   reserveSponsor,
   selfOrder,
   send,
+  settleSubmitted,
   useDisposableDatabase,
   walletTestLayer,
   world,
@@ -60,6 +70,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const holding = Keypair.random();
           const unexplained = Keypair.random();
           const reopened = Keypair.random();
+          const claimedInto = Keypair.random();
 
           const claim = claimFor(linkSignUp, "link_sign_up");
 
@@ -84,6 +95,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           yield* create(holding, "holding");
           yield* create(unexplained, "unexplained");
           yield* create(reopened, "reopened");
+          yield* create(claimedInto, "claimed_into");
 
           world.accounts.delete(addressOf(reopened));
           assertTagged(
@@ -133,7 +145,40 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               ),
             ]),
           );
+          yield* Database.use((db) =>
+            db.execute(
+              sql`update wallets set "openedAt" = "openedAt" - interval '1 second' where address = ${addressOf(linkSignUp)}`,
+            ),
+          );
           yield* AssetOrders.use((orders) => orders.pruneExpiredDrafts);
+
+          world.accounts.set(addressOf(link), accountState());
+
+          const externalClaim = new ExternalLinkOrder({
+            id: assetOrderId(),
+            link: addressOf(link),
+            unclaimedFunds,
+            destination: Schema.decodeSync(DestinationAddress)(
+              new MuxedAccount(
+                new Account(addressOf(claimedInto), "0"),
+                "42",
+              ).accountId(),
+            ),
+          });
+
+          const claimDraft = yield* wallet.claimPaymentLink(
+            externalClaim,
+            Option.none(),
+          );
+
+          assertTagged(claimDraft, "ExternalLinkDraft");
+          assertTagged(
+            yield* wallet.claimPaymentLink(
+              externalClaim,
+              approve(claimDraft.request, link),
+            ),
+            "ExternalLinkPending",
+          );
 
           const entries = [
             accountOnLedger(reserveSponsor, { balance: 1_000_000_000n }),
@@ -150,20 +195,41 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           ];
 
           expect(
-            yield* reportFrom(entries, { closedAt: ninetiethDay - 1_000 }),
+            yield* reportFrom([...entries, ...agedWallet(claimedInto)], {
+              closedAt: ninetiethDay - 1_000,
+            }),
           ).toMatchObject({
-            permanentWalletReserves: 270_000_000n,
-            unusedWallets: { ordinary: noWallets, paymentLink: noWallets },
+            permanentWalletReserves: 300_000_000n,
+            unusedWallets: { ordinary: noWallets, paymentLink: oneWallet },
             previouslyFundedWallets: noWallets,
             uncertainWallets: oneWallet,
           });
 
           expect(
-            yield* reportFrom(entries, { closedAt: ninetiethDay }),
+            yield* reportFrom([...entries, ...agedWallet(claimedInto)], {
+              closedAt: ninetiethDay,
+            }),
           ).toMatchObject({
-            permanentWalletReserves: 270_000_000n,
+            permanentWalletReserves: 300_000_000n,
             unusedWallets: { ordinary: oneWallet, paymentLink: oneWallet },
             previouslyFundedWallets: { accounts: 2, reserves: 60_000_000n },
+            uncertainWallets: { accounts: 2, reserves: 60_000_000n },
+          });
+
+          yield* settleSubmitted(unclaimedFunds);
+          world.accounts.delete(addressOf(link));
+          assertTagged(
+            yield* wallet.claimPaymentLink(externalClaim, Option.none()),
+            "ExternalLinkSettled",
+          );
+
+          expect(
+            yield* reportFrom(
+              [...entries, ...agedWallet(claimedInto, { lineChangedAt: 160 })],
+              { closedAt: ninetiethDay },
+            ),
+          ).toMatchObject({
+            previouslyFundedWallets: { accounts: 3, reserves: 90_000_000n },
             uncertainWallets: { accounts: 2, reserves: 60_000_000n },
           });
 
