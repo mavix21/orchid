@@ -33,36 +33,6 @@ const keysOf = (configured: typeof original) =>
 
 it.effect.each([
   {
-    name: "reserve sponsor",
-    rotated: { ...original, reserveSponsor: Keypair.random() },
-  },
-  { name: "fee payer", rotated: { ...original, feePayer: Keypair.random() } },
-])(
-  "signs with the new $name key under the same address once its secret rotates",
-  ({ rotated }) =>
-    Effect.gen(function* () {
-      yield* keysOf(original);
-
-      const { reserveSponsor, feePayer } = yield* keysOf(rotated);
-
-      expect({
-        reserveSponsor: [
-          reserveSponsor.address,
-          reserveSponsor.signer.publicKey(),
-        ],
-        feePayer: [feePayer.address, feePayer.signer.publicKey()],
-      }).toEqual({
-        reserveSponsor: [
-          original.reserveSponsorAddress,
-          rotated.reserveSponsor.publicKey(),
-        ],
-        feePayer: [original.feePayerAddress, rotated.feePayer.publicKey()],
-      });
-    }),
-);
-
-it.effect.each([
-  {
     name: "address",
     shared: { ...original, feePayerAddress: original.reserveSponsorAddress },
   },

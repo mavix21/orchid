@@ -101,6 +101,16 @@ it.live.each([
           return [outer.feeSource, outer.innerTransaction.hash()];
         }),
       ).toEqual(Array(2).fill([feePayer, signingPayload(envelope)]));
+      expect(
+        sealed.map((entry, index) => {
+          const outer = decodeFeeBump(entry.envelope);
+          const { feePayer: signer } = index === 0 ? before : rotatedSigners;
+
+          return outer.signatures.map((signature) =>
+            signer.verify(outer.hash(), signature.signature.toBytes()),
+          );
+        }),
+      ).toEqual([[true], [true]]);
     }),
 );
 

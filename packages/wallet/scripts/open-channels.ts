@@ -1,4 +1,8 @@
-import { openChannels, openSandboxPartner } from "./testnet-funding";
+import {
+  openChannels,
+  openSandboxPartner,
+  publicAddress,
+} from "./testnet-funding";
 
 const required = (name: string) => {
   const value = process.env[name];
@@ -8,13 +12,15 @@ const required = (name: string) => {
   return value;
 };
 
+const requiredAddress = (name: string) => publicAddress(name, required(name));
+
 const reserveSponsor = {
-  address: required("RESERVE_SPONSOR_ADDRESS"),
+  address: requiredAddress("RESERVE_SPONSOR_ADDRESS"),
   secret: required("RESERVE_SPONSOR_SECRET"),
 };
 
 const feePayer = {
-  address: required("FEE_PAYER_ADDRESS"),
+  address: requiredAddress("FEE_PAYER_ADDRESS"),
   secret: required("FEE_PAYER_SECRET"),
 };
 

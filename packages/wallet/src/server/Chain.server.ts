@@ -257,6 +257,10 @@ export class Chain extends Context.Service<
         );
       });
 
+      const timeToSubmit = (signingRequest: SigningRequest, now: number) =>
+        DateTime.toEpochMillis(signingRequest.expiresAt) >=
+        now + approvalMargin * 1000;
+
       const approved = (
         signingRequest: SigningRequest,
         approval: Approval,
@@ -308,8 +312,7 @@ export class Chain extends Context.Service<
                   !permitted ||
                   facts.value.maxTime * 1000 !==
                     DateTime.toEpochMillis(signingRequest.expiresAt) ||
-                  DateTime.toEpochMillis(signingRequest.expiresAt) <
-                    now + approvalMargin * 1000
+                  !timeToSubmit(signingRequest, now)
                 )
                   throw new Error("Invalid or stale approval");
 
@@ -353,6 +356,9 @@ export class Chain extends Context.Service<
 
         if (accounts.length > 0)
           return yield* Effect.die(new SigningAuthorityMissing({ accounts }));
+
+        if (!timeToSubmit(signingRequest, yield* Clock.currentTimeMillis))
+          return yield* new ApprovalInvalid();
 
         if (sponsoring) inner.sign(reserveSponsor.signer);
 

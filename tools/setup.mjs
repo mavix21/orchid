@@ -184,6 +184,10 @@ const ensureDevVars = async () => {
   const existing = readDevVars();
   const funded = [];
 
+  for (const { addressKey } of testnetAccounts)
+    if (existing.has(addressKey))
+      testnet.publicAddress(addressKey, existing.get(addressKey));
+
   for (const account of testnetAccounts)
     funded.push(...(await ensureTestnetAccount(testnet, existing, account)));
 

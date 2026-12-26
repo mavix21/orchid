@@ -3,6 +3,7 @@ import { Account, Keypair, xdr } from "@stellar/stellar-sdk";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -170,7 +171,7 @@ it.effect.each([
 );
 
 it.effect(
-  "seal rejects a once-valid approval after Effect Clock enters the margin",
+  "seal rejects a once-valid approval after Effect Clock enters the margin, even while reading the ledger",
   () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(1_700_000_000_000);
@@ -203,7 +204,28 @@ it.effect(
       yield* Chain.use((c) => c.seal(draft, approval, address)).pipe(
         Effect.provide(chainLayer),
       );
-      yield* TestClock.adjust("101 seconds");
+      yield* TestClock.adjust("99 seconds");
+
+      const slowSeal = yield* Chain.use((c) =>
+        c.seal(draft, approval, address),
+      ).pipe(
+        Effect.provide(
+          chainWithHttp(
+            httpClientAnswering(() =>
+              Effect.succeed(
+                jsonResponse(
+                  rpcOk({ entries: operatingEntries, latestLedger: 7 }),
+                ),
+              ).pipe(Effect.delay("2 seconds")),
+            ),
+          ),
+        ),
+        Effect.flip,
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* Fiber.join(slowSeal)).toBeInstanceOf(ApprovalInvalid);
       expect(
         yield* Chain.use((c) => c.seal(draft, approval, address)).pipe(
           Effect.provide(chainLayer),
