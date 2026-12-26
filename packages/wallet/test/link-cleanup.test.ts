@@ -76,7 +76,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               })),
             ),
           );
-          expect(submitted().at(-1)).toBe(first);
+          expect(submitted()).toEqual([first, first, first]);
 
           yield* attend(message, 3);
           expect(submitted().at(-1)).not.toBe(first);
