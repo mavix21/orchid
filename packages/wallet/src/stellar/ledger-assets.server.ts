@@ -70,7 +70,7 @@ export const owns = (address: AccountAddress, accountId: xdr.PublicKey) =>
 const amountOf = (value: bigint) =>
   Schema.decodeSync(Amount)((value < 0n ? 0n : value).toString());
 
-function reservesOf(account: xdr.AccountEntry) {
+export function reservesOf(account: xdr.AccountEntry) {
   const v1 = account.ext.type === "v1" ? account.ext.v1 : undefined;
   const v2 = v1?.ext.type === "v2" ? v1.ext.v2 : undefined;
 
@@ -80,6 +80,19 @@ function reservesOf(account: xdr.AccountEntry) {
     sponsoring: v2?.numSponsoring ?? 0,
     selling: v1?.liabilities.selling ?? 0n,
   };
+}
+
+export function lockedBalance(
+  account: xdr.AccountEntry,
+  ledgerBaseReserve: bigint,
+): bigint {
+  const reserves = reservesOf(account);
+
+  return (
+    BigInt(2 + reserves.subentries + reserves.sponsoring - reserves.sponsored) *
+      ledgerBaseReserve +
+    reserves.selling
+  );
 }
 
 export function holdingsFromEntries(
@@ -105,18 +118,14 @@ export function holdingsFromEntries(
 
   if (!account || account.data.type !== "account") return Option.none();
 
-  const reserves = reservesOf(account.data.value);
-
-  const locked =
-    BigInt(2 + reserves.subentries + reserves.sponsoring - reserves.sponsored) *
-      baseReserve +
-    reserves.selling;
-
   return Option.some({
     nativeTotal: amountOf(account.data.value.balance),
     reserveSponsor: sponsorOf(account.raw),
-    native: amountOf(account.data.value.balance - locked),
-    trustlineSlotsUsed: reserves.subentries,
+    native: amountOf(
+      account.data.value.balance -
+        lockedBalance(account.data.value, baseReserve),
+    ),
+    trustlineSlotsUsed: account.data.value.numSubEntries,
     lines: assets.flatMap((asset) => {
       const line = lineOf(toStellarAsset(asset));
 

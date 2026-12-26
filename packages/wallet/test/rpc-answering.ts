@@ -60,7 +60,7 @@ export const rpcOk = <A>(result: A) =>
 export const rpcMethod = (req: HttpClientRequest.HttpClientRequest) =>
   Schema.decodeSync(MethodReq)(bodyText(req)).method;
 
-const ledgerKeys = (req: HttpClientRequest.HttpClientRequest) =>
+export const requestedLedgerKeys = (req: HttpClientRequest.HttpClientRequest) =>
   Schema.decodeSync(KeysReq)(bodyText(req)).params.keys;
 
 export const submittedTransaction = (
@@ -72,7 +72,7 @@ export const queriedHash = (req: HttpClientRequest.HttpClientRequest) =>
 
 export const rpcAnswering = (reply: (keys: ReadonlyArray<string>) => string) =>
   httpClientAnswering((req) =>
-    Effect.succeed(jsonResponse(reply(ledgerKeys(req)))),
+    Effect.succeed(jsonResponse(reply(requestedLedgerKeys(req)))),
   );
 
 export const accountEntryXdr = (

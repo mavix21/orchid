@@ -17,6 +17,8 @@ import {
 } from "./sweep-selection.server";
 import { assetOrders } from "./tables.server";
 
+export const receivesLink = sql`${assetOrders.order}::jsonb -> 'action' ->> '_tag' in ('ReceiveLink', 'ReceiveLinkExternal')`;
+
 type Decode = (
   row: typeof assetOrders.$inferSelect,
 ) => Effect.Effect<StoredAssetOrder, StoreFailure>;
@@ -56,7 +58,7 @@ export const receivedLinksToClean = Effect.fn(
     inNetwork,
     eq(assetOrders.status, "settled"),
     isNull(assetOrders.linkCleanedAt),
-    sql`${assetOrders.order}::jsonb -> 'action' ->> '_tag' in ('ReceiveLink', 'ReceiveLinkExternal')`,
+    receivesLink,
     lte(assetOrders.concludedAt, stuckSince(now)),
     notCheckedSince(assetOrders.sweepCheckedAt, runStartedAt),
   );
