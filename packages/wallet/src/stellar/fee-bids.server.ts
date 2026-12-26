@@ -25,9 +25,13 @@ const statisticsFreshness = Duration.seconds(30);
 
 const statisticsTimeout = Duration.seconds(2);
 
+const LedgerSequence = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 0xffffffff }),
+);
+
 const FeeStatistics = Schema.Struct({
   inclusionFee: Schema.Struct({ p90: StroopsPerOperation }),
-  latestLedger: Schema.Number,
+  latestLedger: LedgerSequence,
 });
 
 let isolateStatistics:
@@ -39,13 +43,15 @@ let isolateStatistics:
     }
   | undefined;
 
+const isolateReading = (rpcUrl: string) =>
+  isolateStatistics?.rpcUrl === rpcUrl ? isolateStatistics : undefined;
+
 export const feeBids = (rpc: StellarRpc, rpcUrl: string) =>
   Effect.map(FeeCeiling, (ceiling) => {
     const recentFee = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
 
-      const previous =
-        isolateStatistics?.rpcUrl === rpcUrl ? isolateStatistics : undefined;
+      const previous = isolateReading(rpcUrl);
 
       if (
         previous &&
@@ -61,6 +67,11 @@ export const feeBids = (rpc: StellarRpc, rpcUrl: string) =>
         return yield* Effect.fail(
           new Error("Stellar RPC ledger has not advanced"),
         );
+
+      const concurrent = isolateReading(rpcUrl);
+
+      if (concurrent && concurrent.latestLedger > latestLedger)
+        return concurrent.recentFee;
 
       isolateStatistics = {
         rpcUrl,

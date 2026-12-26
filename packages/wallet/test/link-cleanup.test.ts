@@ -13,6 +13,7 @@ import {
   sweep,
   useDisposableDatabase,
   walletTestLayer,
+  walletWithChain,
   world,
   receiveInto,
 } from "./wallet-harness";
@@ -45,7 +46,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a cleanup retry resends the identical signed transaction until it expires",
+      "a cleanup retry resends the identical signed transaction until the ledger passes its expiry",
       () =>
         Effect.gen(function* () {
           const { address, receive } = yield* receivedLink("resend");
@@ -54,20 +55,29 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           world.unmergeable.add(address);
           world.accounts.set(address, accountState());
           yield* attend(message);
-          yield* attend(message, 2);
 
           const submitted = () =>
             world.submittedCleanups.map(({ envelope }) => envelope);
 
           const [first, ...retries] = submitted();
 
-          expect(retries).toEqual([first, first]);
+          expect(retries).toEqual([first]);
 
           yield* Database.use((db) =>
             db.execute(
               sql`update asset_orders set "linkCleanupExpiresAt" = "linkCleanupExpiresAt" - interval '1 hour' where id = ${receive.id}`,
             ),
           );
+
+          yield* attend(message, 2).pipe(
+            Effect.provide(
+              walletWithChain(() => ({
+                pastExpiry: () => Effect.succeed(false),
+              })),
+            ),
+          );
+          expect(submitted().at(-1)).toBe(first);
+
           yield* attend(message, 3);
           expect(submitted().at(-1)).not.toBe(first);
         }),
