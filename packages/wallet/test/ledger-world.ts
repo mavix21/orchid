@@ -48,6 +48,7 @@ const fundedSponsor = {
 
 export const world = {
   sponsor: { ...fundedSponsor },
+  ledgerClosedAt: Option.none<DateTime.Utc>(),
   humanCheckRefused: false,
   accounts: new Map<AccountAddress, LedgerAccount>(),
   evidence: new Map<string, Settlement>(),
@@ -67,6 +68,7 @@ export const world = {
 
 export const resetWorld = () => {
   world.sponsor = { ...fundedSponsor };
+  world.ledgerClosedAt = Option.none();
   world.accounts.clear();
   world.holdings.clear();
   world.claimables.clear();
@@ -175,14 +177,10 @@ export const holdingsReader =
 export const ledgerDown = () =>
   Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
 
-const settledOrDead = ({ id, expiresAt, opens }: UnreleasedCommitment) =>
-  Effect.map(DateTime.now, (now) =>
-    Option.match(opens, {
-      onNone: () =>
-        world.evidence.has(id) || DateTime.isLessThan(expiresAt, now),
-      onSome: (address) => world.accounts.has(address),
-    }),
-  );
+const concluded = (
+  { id, expiresAt }: UnreleasedCommitment,
+  now: DateTime.Utc,
+) => world.evidence.has(id) || DateTime.isLessThan(expiresAt, now);
 
 export const worldChain: Pick<
   Chain["Service"],
@@ -235,13 +233,23 @@ export const worldChain: Pick<
   sponsorshipCapacity: Effect.fnUntraced(function* (unreleased) {
     if (world.ledgerDown) return yield* ledgerDown();
 
+    const now = yield* DateTime.now;
+
     return {
       ...world.sponsor,
-      closedAt: yield* DateTime.now,
+      closedAt: Option.getOrElse(world.ledgerClosedAt, () => now),
       baseReserve: 5_000_000n,
-      released: (yield* Effect.filter(unreleased, settledOrDead)).map(
-        ({ id }) => id,
-      ),
+      concluded: unreleased
+        .filter((commitment) => concluded(commitment, now))
+        .map(({ id }) => id),
+      released: unreleased
+        .filter((commitment) =>
+          Option.match(commitment.opens, {
+            onNone: () => concluded(commitment, now),
+            onSome: (address) => world.accounts.has(address),
+          }),
+        )
+        .map(({ id }) => id),
     };
   }),
   pastExpiry: (sealed) =>

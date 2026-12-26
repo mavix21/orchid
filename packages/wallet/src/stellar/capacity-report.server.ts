@@ -6,7 +6,6 @@ import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AccountAddress, DestinationAddress } from "../contract";
@@ -181,7 +180,11 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
 
         const recorded = yield* unreleasedCommitments(tx);
 
-        const unrecorded = yield* unrecordedAuthorizations(tx, startedAt);
+        const unrecorded = yield* unrecordedAuthorizations(
+          tx,
+          startedAt,
+          commitmentOf,
+        );
 
         return {
           wallets: opened.map((wallet) => ({
@@ -193,15 +196,7 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
           receivedLinks: receives.map(
             ({ order }) => Schema.decodeSync(ReceivedLink)(order).action.link,
           ),
-          commitments: [
-            ...recorded,
-            ...unrecorded.map(({ id, envelope, expiresAt }) => ({
-              ...commitmentOf(envelope),
-              id,
-              expiresAt,
-              opens: Option.none<AccountAddress>(),
-            })),
-          ],
+          commitments: [...recorded, ...unrecorded],
         };
       }),
     { accessMode: "read only", isolationLevel: "repeatable read" },

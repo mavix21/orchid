@@ -56,6 +56,7 @@ import {
   oneWallet,
   closedBeforeTheRecords,
   advancedMidRead,
+  longBehind,
   reportFrom,
   sponsorshipCapacityFrom,
 } from "./capacity-fixtures";
@@ -389,7 +390,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                 Option.some(halfOpened),
               ),
             ],
-            { closedAt, unusableReads: [advancedMidRead] },
+            { closedAt, unusableReads: [advancedMidRead, longBehind] },
           );
 
           expect(capacity).toEqual({
@@ -398,6 +399,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             outstanding: 200_000_000n,
             unlocked: 750_000_000n,
             feesUnlocked: 80_000_000n,
+            concluded: [
+              "used",
+              "expired",
+              "opened",
+              "opening failed",
+              "half opened",
+            ],
             released: ["used", "expired", "opened"],
           });
         }),

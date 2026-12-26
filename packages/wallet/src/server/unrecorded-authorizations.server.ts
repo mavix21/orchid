@@ -1,10 +1,15 @@
 import type { Database } from "@workspace/db";
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { network } from "../record-network";
 import { inNetwork } from "./asset-order-links.server";
+import type {
+  SponsorshipCommitment,
+  UnreleasedCommitment,
+} from "./chain-sponsorship.server";
 import {
   assetOrders,
   sponsorshipCommitments,
@@ -16,7 +21,8 @@ export const unrecordedAuthorizations = Effect.fn(
   "Sponsorships.unrecordedAuthorizations",
 )(function* (
   executor: Pick<Database["Service"], "select">,
-  expiringAfter: Date,
+  expiringFrom: Date,
+  commitmentOf: (envelope: string) => SponsorshipCommitment,
 ) {
   const authorizations = unionAll(
     executor
@@ -32,7 +38,7 @@ export const unrecordedAuthorizations = Effect.fn(
         and(
           eq(wallets.network, network),
           isNotNull(wallets.attemptHash),
-          gt(wallets.attemptExpiresAt, expiringAfter),
+          gte(wallets.attemptExpiresAt, expiringFrom),
         ),
       ),
     executor
@@ -48,7 +54,7 @@ export const unrecordedAuthorizations = Effect.fn(
         and(
           eq(transfers.network, network),
           isNotNull(transfers.hash),
-          gt(transfers.expiresAt, expiringAfter),
+          gte(transfers.expiresAt, expiringFrom),
         ),
       ),
     executor
@@ -64,7 +70,7 @@ export const unrecordedAuthorizations = Effect.fn(
         and(
           inNetwork,
           isNotNull(assetOrders.hash),
-          gt(assetOrders.expiresAt, expiringAfter),
+          gte(assetOrders.expiresAt, expiringFrom),
         ),
       ),
     executor
@@ -79,7 +85,7 @@ export const unrecordedAuthorizations = Effect.fn(
       })
       .from(assetOrders)
       .where(
-        and(inNetwork, gt(assetOrders.linkCleanupExpiresAt, expiringAfter)),
+        and(inNetwork, gte(assetOrders.linkCleanupExpiresAt, expiringFrom)),
       ),
   ).as("authorizations");
 
@@ -99,8 +105,10 @@ export const unrecordedAuthorizations = Effect.fn(
     )
     .where(isNull(sponsorshipCommitments.hash));
 
-  return rows.map(({ expiresAt, ...row }) => ({
-    ...row,
+  return rows.map(({ id, envelope, expiresAt }): UnreleasedCommitment => ({
+    ...commitmentOf(envelope),
+    id,
     expiresAt: DateTime.makeUnsafe(expiresAt),
+    opens: Option.none(),
   }));
 });

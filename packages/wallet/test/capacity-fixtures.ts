@@ -152,6 +152,8 @@ export const closedBeforeTheRecords = {
   closesIn: -5_000,
 };
 
+export const longBehind = { header: 200, entries: 200, closesIn: -120_000 };
+
 export const advancedMidRead = { header: 200, entries: 201, closesIn: 1_000 };
 
 interface LedgerReads {

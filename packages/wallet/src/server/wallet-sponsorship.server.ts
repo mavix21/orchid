@@ -17,34 +17,14 @@ export const sponsorshipFlow = Effect.gen(function* () {
   const budget = yield* SponsorshipLimits;
 
   const reconciledCapacity = Effect.gen(function* () {
-    const unrecorded = (yield* sponsorships.unrecorded).map(
-      ({ id, envelope, expiresAt }) => ({
-        ...chain.sponsorshipCommitment(envelope),
-        id,
-        expiresAt,
-        opens: Option.none<AccountAddress>(),
-      }),
-    );
+    const commitmentOf = chain.sponsorshipCommitment;
 
     const capacity = yield* chain.sponsorshipCapacity([
       ...(yield* sponsorships.unreleased),
-      ...unrecorded,
+      ...(yield* sponsorships.unrecorded(commitmentOf)),
     ]);
 
-    const pending = unrecorded.filter(
-      ({ id }) => !capacity.released.includes(id),
-    );
-
-    return {
-      ...capacity,
-      unrecorded: {
-        reserves: pending.reduce(
-          (total, { reserves }) => total + BigInt(reserves),
-          0n,
-        ),
-        fees: pending.reduce((total, { fee }) => total + fee, 0n),
-      },
-    };
+    return { ...capacity, commitmentOf };
   });
 
   const refusal = Effect.fn("Wallet.sponsorshipRefusal")(function* (

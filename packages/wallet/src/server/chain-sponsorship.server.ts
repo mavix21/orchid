@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -37,6 +38,7 @@ export interface SponsorshipCapacity {
   readonly outstanding: bigint;
   readonly unlocked: bigint;
   readonly feesUnlocked: bigint;
+  readonly concluded: ReadonlyArray<string>;
   readonly released: ReadonlyArray<string>;
 }
 
@@ -51,6 +53,8 @@ export interface SponsorshipChain {
     unreleased: ReadonlyArray<UnreleasedCommitment>,
   ): Effect.Effect<SponsorshipCapacity, ChainUnreachable>;
 }
+
+export const ledgerLag = Duration.minutes(1);
 
 export const canSettleAfter =
   ({ accounts, closedAt }: LedgerSnapshot) =>
@@ -105,7 +109,9 @@ export const sponsorshipChain = (
           ].map(accountKey),
           ...opening.map((address) => lineKey(address, usdc)),
         ],
-        0,
+        DateTime.toEpochMillis(
+          DateTime.subtractDuration(yield* DateTime.now, ledgerLag),
+        ) / 1000,
       ).pipe(
         Effect.retry({ times: 5, schedule: Schedule.spaced("300 millis") }),
       );
@@ -119,6 +125,9 @@ export const sponsorshipChain = (
         outstanding: sponsor.sponsoring,
         unlocked: sponsor.unlocked,
         feesUnlocked: payer.unlocked,
+        concluded: unreleased
+          .filter((commitment) => !canSettleAfter(snapshot)(commitment))
+          .map(({ id }) => id),
         released: unreleased
           .filter(releasedBy(snapshot, reserveSponsor))
           .map(({ id }) => id),
