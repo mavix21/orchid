@@ -224,8 +224,10 @@ export const sponsorshipCommitments = pgTable(
     releasedAt: timestamp({ withTimezone: true }),
   },
   (table) => [
-    primaryKey({ columns: [table.network, table.purpose] }),
-    index("sponsorship_commitments_hash").on(table.hash),
+    primaryKey({ columns: [table.network, table.hash] }),
+    uniqueIndex("sponsorship_commitments_unreleased")
+      .on(table.network, table.purpose)
+      .where(sql`${table.releasedAt} is null`),
     index("sponsorship_commitments_admitted").on(table.admittedAt),
     index("sponsorship_commitments_released").on(table.releasedAt),
     check("sponsorship_commitments_reserves", sql`${table.reserves} > 0`),

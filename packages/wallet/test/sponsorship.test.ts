@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import { Database } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -280,9 +281,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a wallet repaired on the day it signed up still counts as a whole sign-up that day",
+      "a repair adds to the sign-up it follows, both in the daily count and for an approval that read an older ledger",
       () =>
         Effect.gen(function* () {
+          const signedUpAt = yield* DateTime.now;
           const maria = yield* fundedWallet("maria");
           const claim = claimFor(maria, "maria");
 
@@ -306,6 +308,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             yield* late.open.pipe(within({ daily: reserves(5) })),
             "SponsorshipUnavailable",
           );
+          world.ledgerClosedAt = Option.some(signedUpAt);
+          assertTagged(
+            yield* late.open.pipe(within({ outstanding: reserves(5) })),
+            "SponsorshipUnavailable",
+          );
+          world.ledgerClosedAt = Option.none();
           assertTagged(
             yield* late.open.pipe(within({ daily: reserves(6) })),
             "OpeningPending",

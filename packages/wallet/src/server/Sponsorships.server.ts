@@ -16,17 +16,17 @@ import {
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AccountAddress, SponsorshipUnavailable } from "../contract";
 import { network } from "../record-network";
-import type {
-  SponsorshipCapacity,
-  SponsorshipCommitment,
-  UnreleasedCommitment,
+import {
+  type SponsorshipCapacity,
+  type SponsorshipCommitment,
+  type UnreleasedCommitment,
+  ledgerLag,
 } from "./chain-sponsorship.server";
 import type { Sealed } from "./chain-settlement.server";
 import type { SponsorshipBudget } from "./sponsorship-limits.server";
@@ -41,8 +41,10 @@ export class SponsorshipRefused extends Data.TaggedError(
   "SponsorshipRefused",
 ) {}
 
+type CommitmentReader = (envelope: string) => SponsorshipCommitment;
+
 export interface ReconciledCapacity extends SponsorshipCapacity {
-  readonly unrecorded: { readonly reserves: bigint; readonly fees: bigint };
+  readonly commitmentOf: CommitmentReader;
 }
 
 interface SponsorshipUse {
@@ -60,12 +62,6 @@ export interface SponsorshipRequest {
 
 const sponsorshipLock = sql`select pg_advisory_xact_lock(hashtextextended('sponsorship', 0))`;
 
-const ledgerLag = Duration.minutes(1);
-
-type UnrecordedAuthorization = Effect.Success<
-  ReturnType<typeof unrecordedAuthorizations>
->[number];
-
 const inNetwork = eq(sponsorshipCommitments.network, network);
 
 const total = (
@@ -78,8 +74,8 @@ const total = (
 
 const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
   executor: Pick<Database["Service"], "select">,
-  { closedAt, released, unrecorded }: ReconciledCapacity,
-  replacing: Option.Option<string>,
+  { closedAt, concluded, released, commitmentOf }: ReconciledCapacity,
+  admitting: Option.Option<Pick<SponsorshipRequest, "purpose" | "sealed">>,
 ) {
   const ledgerClosedAt = DateTime.toDateUtc(closedAt);
 
@@ -93,9 +89,9 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
       gt(sponsorshipCommitments.releasedAt, ledgerClosedAt),
     ),
     notInArray(sponsorshipCommitments.hash, [...released]),
-    Option.match(replacing, {
+    Option.match(admitting, {
       onNone: () => undefined,
-      onSome: (purpose) =>
+      onSome: ({ purpose }) =>
         or(
           ne(sponsorshipCommitments.purpose, purpose),
           isNotNull(sponsorshipCommitments.releasedAt),
@@ -106,6 +102,7 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
   const payable = and(
     pending,
     gte(sponsorshipCommitments.expiresAt, ledgerClosedAt),
+    notInArray(sponsorshipCommitments.hash, [...concluded]),
   );
 
   const admittedToday = gte(sponsorshipCommitments.admittedAt, today);
@@ -119,9 +116,25 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
     .from(sponsorshipCommitments)
     .where(and(inNetwork, or(pending, admittedToday)));
 
+  const unrecorded = (yield* unrecordedAuthorizations(
+    executor,
+    ledgerClosedAt,
+    commitmentOf,
+  )).filter(
+    ({ id }) =>
+      !concluded.includes(id) &&
+      !Option.exists(admitting, ({ sealed }) => sealed.hash === id),
+  );
+
   return {
-    pendingReserves: BigInt(use?.pendingReserves ?? 0) + unrecorded.reserves,
-    pendingFees: BigInt(use?.pendingFees ?? 0) + unrecorded.fees,
+    pendingReserves: unrecorded.reduce(
+      (sum, { reserves }) => sum + BigInt(reserves),
+      BigInt(use?.pendingReserves ?? 0),
+    ),
+    pendingFees: unrecorded.reduce(
+      (sum, { fee }) => sum + fee,
+      BigInt(use?.pendingFees ?? 0),
+    ),
     admittedToday: BigInt(use?.admittedToday ?? 0),
   };
 });
@@ -199,18 +212,23 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
 ) {
   yield* tx.execute(sponsorshipLock);
 
+  const unreleased = and(
+    inNetwork,
+    eq(sponsorshipCommitments.purpose, purpose),
+    isNull(sponsorshipCommitments.releasedAt),
+  );
+
   const [held] = yield* tx
     .select({ reserves: sponsorshipCommitments.reserves })
     .from(sponsorshipCommitments)
-    .where(
-      and(
-        inNetwork,
-        eq(sponsorshipCommitments.purpose, purpose),
-        isNull(sponsorshipCommitments.releasedAt),
-      ),
-    );
+    .where(unreleased)
+    .for("update");
 
-  const use = yield* sponsorshipUse(tx, capacity, Option.some(purpose));
+  const use = yield* sponsorshipUse(
+    tx,
+    capacity,
+    Option.some({ purpose, sealed }),
+  );
 
   if (!held || held.reserves < commitment.reserves)
     yield* checkReserves(commitment.reserves, exposure, use, capacity, budget);
@@ -219,28 +237,36 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
 
   const attempt = {
     hash: sealed.hash,
-    reserves: commitment.reserves,
     fee: commitment.fee,
     source: commitment.source,
     sequence: commitment.sequence,
     expiresAt: DateTime.toDateUtc(sealed.expiresAt),
     opens: Option.getOrNull(opens),
-    releasedAt: null,
   };
 
-  yield* tx
-    .insert(sponsorshipCommitments)
-    .values({
-      ...attempt,
-      purpose,
-      network,
-      dailyReserves: exposure === "new" ? commitment.reserves : 0,
-      admittedAt: DateTime.toDateUtc(yield* DateTime.now),
-    })
-    .onConflictDoUpdate({
-      target: [sponsorshipCommitments.network, sponsorshipCommitments.purpose],
-      set: attempt,
-    });
+  if (held)
+    yield* tx
+      .update(sponsorshipCommitments)
+      .set({
+        ...attempt,
+        reserves: Math.max(held.reserves, commitment.reserves),
+      })
+      .where(unreleased);
+  else
+    yield* tx
+      .insert(sponsorshipCommitments)
+      .values({
+        ...attempt,
+        purpose,
+        network,
+        reserves: commitment.reserves,
+        dailyReserves: exposure === "new" ? commitment.reserves : 0,
+        admittedAt: DateTime.toDateUtc(yield* DateTime.now),
+      })
+      .onConflictDoUpdate({
+        target: [sponsorshipCommitments.network, sponsorshipCommitments.hash],
+        set: { releasedAt: null },
+      });
 });
 
 export type Admission = (
@@ -294,10 +320,9 @@ export class Sponsorships extends Context.Service<
       hashes: ReadonlyArray<string>,
       ledgerClosedAt: DateTime.Utc,
     ): Effect.Effect<void, StoreFailure>;
-    readonly unrecorded: Effect.Effect<
-      ReadonlyArray<UnrecordedAuthorization>,
-      StoreFailure
-    >;
+    unrecorded(
+      commitmentOf: CommitmentReader,
+    ): Effect.Effect<ReadonlyArray<UnreleasedCommitment>, StoreFailure>;
     checkNew(
       reserves: number,
       capacity: ReconciledCapacity,
@@ -312,14 +337,16 @@ export class Sponsorships extends Context.Service<
 
       return Sponsorships.of({
         unreleased: stored(unreleasedCommitments(db)),
-        unrecorded: stored(
-          Effect.flatMap(DateTime.now, (now) =>
-            unrecordedAuthorizations(
-              db,
-              DateTime.toDateUtc(DateTime.subtractDuration(now, ledgerLag)),
+        unrecorded: (commitmentOf) =>
+          stored(
+            Effect.flatMap(DateTime.now, (now) =>
+              unrecordedAuthorizations(
+                db,
+                DateTime.toDateUtc(DateTime.subtractDuration(now, ledgerLag)),
+                commitmentOf,
+              ),
             ),
           ),
-        ),
         release: (hashes, ledgerClosedAt) =>
           hashes.length === 0
             ? Effect.void

@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "92ab59b9-52dc-4321-b32b-16bbf5cfa585",
+  "id": "5e4e3fd6-d01c-4bba-852b-3d45818131d5",
   "prevIds": ["46f25e1c-f2ff-4a51-b19b-bbf8ad8d7098"],
   "footprints": [
     {
@@ -24,18 +24,19 @@
         "index",
         "public",
         "sponsorship_commitments",
-        "sponsorship_commitments_hash"
+        "sponsorship_commitments_unreleased"
       ],
       "writes": [
-        "s|idx|public.sponsorship_commitments_hash",
-        "n|idx|public.sponsorship_commitments_hash",
-        "e|idx|public.sponsorship_commitments_hash",
-        "n|rel|public.sponsorship_commitments_hash"
+        "s|idx|public.sponsorship_commitments_unreleased",
+        "n|idx|public.sponsorship_commitments_unreleased",
+        "e|idx|public.sponsorship_commitments_unreleased",
+        "n|rel|public.sponsorship_commitments_unreleased"
       ],
       "reads": [
         "n|tbl|public.sponsorship_commitments",
         "n|sch|public",
-        "n|col|public.sponsorship_commitments.hash"
+        "n|col|public.sponsorship_commitments.network",
+        "n|col|public.sponsorship_commitments.purpose"
       ]
     },
     {
@@ -286,19 +287,26 @@
       "row": {
         "schema": "public",
         "table": "sponsorship_commitments",
-        "name": "sponsorship_commitments_hash",
+        "name": "sponsorship_commitments_unreleased",
         "nameExplicit": true,
         "columns": [
           {
-            "value": "hash",
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "purpose",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,
             "opclass": null
           }
         ],
-        "isUnique": false,
-        "where": null,
+        "isUnique": true,
+        "where": "\"releasedAt\" is null",
         "with": "",
         "method": "btree",
         "concurrently": false,
@@ -359,7 +367,7 @@
         "schema": "public",
         "table": "sponsorship_commitments",
         "name": "sponsorship_commitments_pkey",
-        "columns": ["network", "purpose"],
+        "columns": ["network", "hash"],
         "nameExplicit": false,
         "entityType": "pks"
       }
