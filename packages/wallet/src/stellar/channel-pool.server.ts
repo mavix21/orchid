@@ -74,8 +74,8 @@ export const leaseChannel = Effect.fn("Chain.leaseChannel")(function* (
       };
 
       const channel =
-        legacy.find((held) => reusable(held) && !free(held)) ??
         candidates.find(reusable) ??
+        legacy.find((held) => reusable(held) && !free(held)) ??
         candidates.find(free);
 
       if (!channel) return Option.none();

@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Chain } from "../src/server/Chain.server";
-import { channelLeases, passkeyChallenges } from "../src/server/tables.server";
+import { passkeyChallenges } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import {
   type LeasePurpose,
@@ -34,17 +34,16 @@ import {
 import {
   accountEntryXdr,
   chainWithHttp,
+  feeStatsReply,
+  httpClientAnswering,
+  jsonResponse,
   operatingEntries,
+  requestedLedgerKeys,
   rpcAnswering,
+  rpcMethod,
   rpcOk,
 } from "./rpc-answering";
-import {
-  address,
-  chainReading,
-  decodeFeeBump,
-  decodeTx,
-  holder,
-} from "./sealing-fixtures";
+import { address, decodeFeeBump, decodeTx, holder } from "./sealing-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { channelRoot, rotatedSigners } from "./stellar-settings";
 import { assertTagged } from "./tagged";
@@ -86,12 +85,34 @@ const channelLedger = rpcAnswering((keys) =>
   }),
 );
 
-const transitionChain = chainReading([
-  ...operatingEntries,
-  ...[...legacyKeys, ...channelKeys].map((key) => ({
-    xdr: accountEntryXdr(key, 100n),
-  })),
-]);
+const transitionLedger = (legacySequence: () => bigint) =>
+  httpClientAnswering((req) =>
+    Effect.sync(() => {
+      if (rpcMethod(req) === "getFeeStats")
+        return jsonResponse(feeStatsReply("100"));
+
+      const requested = requestedLedgerKeys(req);
+
+      const channels = [
+        ...channelKeys.map((key) => ({ key, sequence: 100n })),
+        ...legacyKeys.map((key) => ({ key, sequence: legacySequence() })),
+      ].filter(({ key }) =>
+        requested.includes(accountKey(addressOf(key)).toXdr("base64")),
+      );
+
+      return jsonResponse(
+        rpcOk({
+          entries: [
+            ...operatingEntries,
+            ...channels.map(({ key, sequence }) => ({
+              xdr: accountEntryXdr(key, sequence),
+            })),
+          ],
+          latestLedger: 100,
+        }),
+      );
+    }),
+  );
 
 const receiveFacts = (request: SigningRequest) => {
   const facts = Option.getOrThrow(readEnvelope(request.envelope));
@@ -265,10 +286,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "live legacy leases keep their channel until they end while new work and later retries use the new pool",
-      () =>
-        Effect.gen(function* () {
-          const db = yield* Database;
+      "live legacy leases keep their channel until the ledger consumes them, then stay on the new pool with all other work even behind a lagging ledger",
+      () => {
+        let legacySequence = 100n;
+
+        return Effect.gen(function* () {
           const chain = yield* Chain;
           const [openingKey, receiveKey] = legacyKeys;
           const newPool = channelKeys.map(addressOf);
@@ -352,14 +374,20 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             expect.arrayContaining(yield* channelsFor(randomAddress())),
           );
 
-          yield* db
-            .update(channelLeases)
-            .set({ leasedUntil: new Date(Date.now() - 1000) });
+          legacySequence = 101n;
 
-          expect(newPool).toEqual(
-            expect.arrayContaining(yield* channelsFor(address)),
-          );
-        }).pipe(Effect.provide(Layer.fresh(transitionChain))),
+          const moved = yield* channelsFor(address);
+
+          legacySequence = 100n;
+
+          expect(newPool).toEqual(expect.arrayContaining(moved));
+          expect(yield* channelsFor(address)).toEqual(moved);
+        }).pipe(
+          Effect.provide(
+            Layer.fresh(chainWithHttp(transitionLedger(() => legacySequence))),
+          ),
+        );
+      },
     );
 
     it.effect(

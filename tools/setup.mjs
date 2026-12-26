@@ -190,13 +190,9 @@ const retainCleanupFallback = ({ fallbackAddress, fallbackSecret }) => {
   report(`kept the link cleanup fallback's secret outside the app in ${path}.`);
 };
 
-const ensureDevVars = async () => {
+const ensureDevVars = async (testnet) => {
   if (!existsSync(devVarsPath) && linkMainCheckoutDevVars())
     report("linked apps/web/.dev.vars to the main checkout.");
-
-  const testnet = await import(
-    Bun.resolveSync("@workspace/wallet/testnet", join(repoRoot, "apps/web"))
-  );
 
   const existing = readDevVars();
   const funded = [];
@@ -208,31 +204,11 @@ const ensureDevVars = async () => {
   for (const account of testnetAccounts)
     funded.push(...(await ensureTestnetAccount(testnet, existing, account)));
 
-  const secrets = new Map([...existing, ...funded]);
-
-  const [reserveSponsor, feePayer] = testnetAccounts.map(
-    ({ addressKey, secretKey }) => ({
-      address: secrets.get(addressKey),
-      secret: secrets.get(secretKey),
-    }),
-  );
-
-  const channelSecret =
-    existing.get("CHANNEL_SECRET") ?? testnet.generatedSecret();
-
-  const channels = await testnet.openChannels(reserveSponsor, channelSecret);
-
-  if (channels > 0)
-    report(`the reserve sponsor opened ${channels} channel accounts.`);
-
-  if (await testnet.openSandboxPartner(reserveSponsor, feePayer))
-    report("the reserve sponsor opened the sandbox payout partner.");
-
   const cleanup = testnet.generatedLinkCleanupKeys();
 
   const generated = [
     ...funded,
-    ["CHANNEL_SECRET", channelSecret],
+    ["CHANNEL_SECRET", testnet.generatedSecret()],
     ["LINK_CLEANUP_SECRET", cleanup.secret],
     ["LINK_CLEANUP_FALLBACK_ADDRESS", cleanup.fallbackAddress],
     ["SESSION_SECRET", randomBytes(32).toString("base64url")],
@@ -265,6 +241,28 @@ const ensureDevVars = async () => {
   );
 };
 
+const openSponsoredAccounts = async (testnet) => {
+  const secrets = readDevVars();
+
+  const [reserveSponsor, feePayer] = testnetAccounts.map(
+    ({ addressKey, secretKey }) => ({
+      address: secrets.get(addressKey),
+      secret: secrets.get(secretKey),
+    }),
+  );
+
+  const channels = await testnet.openChannels(
+    reserveSponsor,
+    secrets.get("CHANNEL_SECRET"),
+  );
+
+  if (channels > 0)
+    report(`the reserve sponsor opened ${channels} channel accounts.`);
+
+  if (await testnet.openSandboxPartner(reserveSponsor, feePayer))
+    report("the reserve sponsor opened the sandbox payout partner.");
+};
+
 const flags = new Set(process.argv.slice(2));
 
 try {
@@ -272,7 +270,13 @@ try {
   run("bun", ["install"], repoRoot);
   await ensurePostgres();
   run("bun", ["run", "db:migrate:local"], repoRoot);
-  await ensureDevVars();
+
+  const testnet = await import(
+    Bun.resolveSync("@workspace/wallet/testnet", join(repoRoot, "apps/web"))
+  );
+
+  await ensureDevVars(testnet);
+  await openSponsoredAccounts(testnet);
 
   if (flags.has("--e2e"))
     run(
