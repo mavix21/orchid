@@ -4,9 +4,11 @@ import {
   Keypair,
   NotFoundError,
   Operation,
+  rpc,
   StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
+import { networkProfiles } from "../src/contract/network-profile";
 import { channelKeypairs } from "../src/stellar/channel-pool.server";
 import { sandboxPartnerKeypair } from "../src/stellar/sandbox-partner";
 import { networkPassphrase, usdc } from "../src/stellar/network";
@@ -128,7 +130,14 @@ export const fundWithUsdc = async (address: string, amount: string) => {
 
   payment.sign(funder);
 
-  return horizon.submitTransaction(payment);
+  const funded = await horizon.submitTransaction(payment);
+  const ledger = new rpc.Server(networkProfiles.testnet.stellar.rpcUrl);
+  const visible = await ledger.pollTransaction(funded.hash);
+
+  if (visible.status !== rpc.Api.GetTransactionStatus.SUCCESS)
+    throw new Error("The test wallet funding did not settle on the wallet RPC");
+
+  return funded;
 };
 
 export const publicAddress = (name: string, value: string) => {

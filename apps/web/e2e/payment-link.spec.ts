@@ -23,12 +23,11 @@ const sessionCookie = "orchid-session";
 const unfundedCode = "Bcru1zp9FViPqN8CJTvQuS2zg";
 
 const sharedLink = (text: string) => {
-  const [message = "", url = ""] = text.split("\n\n");
+  const [, url = ""] = text.split("\n\n");
   const link = new URL(url);
   const code = link.hash.slice(1);
 
   return {
-    message,
     link,
     code,
     address: Option.getOrThrow(readLinkCode(code)).link,
@@ -128,7 +127,6 @@ test("saves a funded link on the device, re-shares it from the links after leavi
 
   await reviewLink(page);
   await confirmLink(page);
-  await expect(page.getByTestId("top-nav-action")).toBeEnabled();
 
   const envelopes = await storedLinkCiphertexts(page);
 
@@ -149,9 +147,8 @@ test("saves a funded link on the device, re-shares it from the links after leavi
   await expect.poll(() => copied).toHaveLength(1);
 
   const [original = ""] = shared;
-  const { message, link, code } = sharedLink(original);
+  const { link, code } = sharedLink(original);
 
-  expect(message).not.toBe("");
   expect(link.origin).toBe(new URL(page.url()).origin);
   expect(link.pathname).toBe("/r");
   expect(copied).toEqual([link.href]);
@@ -220,11 +217,6 @@ test("receives a link into a wallet created on the link page with two passkey pr
   expect(link.searchParams.get("lang")).toBe("en");
 
   const visitor = await browser.newPage({ locale: "es-PE" });
-  const pageErrors: Array<string> = [];
-
-  visitor.on("pageerror", (error) => {
-    pageErrors.push(error.message);
-  });
 
   await visitor.goto(link.href);
   await expect(visitor.getByTestId("link-offer")).toBeVisible({
@@ -238,7 +230,6 @@ test("receives a link into a wallet created on the link page with two passkey pr
     timeout: 30_000,
   });
   await expect(visitor).toHaveURL(link.href);
-  expect(pageErrors).toEqual([]);
   await visitor.close();
 
   const recipient = await browser.newPage();

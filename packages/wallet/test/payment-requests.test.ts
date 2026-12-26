@@ -93,26 +93,34 @@ useMigratedDatabase();
 layer(testLayer, { excludeTestServices: true, concurrent: false })(
   "payment requests",
   (it) => {
-    it.effect("answers a retried create with the request's current state", () =>
-      Effect.gen(function* () {
-        yield* seedWallet(maria, "active", "maria");
+    it.effect(
+      "hides the requester's address and returns the cancelled request on retry",
+      () =>
+        Effect.gen(function* () {
+          yield* seedWallet(maria, "active", "maria");
 
-        const requests = yield* PaymentRequests;
-        const created = yield* requests.create(maria, newRequest());
+          const requests = yield* PaymentRequests;
+          const created = yield* requests.create(maria, newRequest());
 
-        assertTagged(created, "PaymentRequestOpen");
-        expect(created).toMatchObject({
-          ...newRequest(),
-          requester: "maria",
-        });
-        expect(yield* requests.create(maria, newRequest())).toEqual(created);
+          assertTagged(created, "PaymentRequestOpen");
+          expect(created).toMatchObject({
+            ...newRequest(),
+            requester: "maria",
+          });
 
-        yield* requests.cancel(maria, created.id);
+          const open = yield* requests.read(created.id);
 
-        const retried = yield* requests.create(maria, newRequest());
+          assertTagged(open, "PaymentRequestOpen");
+          expect(
+            Schema.encodeSync(Schema.fromJsonString(PaymentRequestStep))(open),
+          ).not.toContain(maria);
 
-        assertTagged(retried, "PaymentRequestCancelled");
-      }),
+          yield* requests.cancel(maria, created.id);
+
+          const retried = yield* requests.create(maria, newRequest());
+
+          assertTagged(retried, "PaymentRequestCancelled");
+        }),
     );
 
     it.effect.each([
@@ -139,24 +147,6 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
 
         assertTagged(created, "PaymentRequestOpen");
         expect(yield* requests.read(created.id)).toEqual(created);
-      }),
-    );
-
-    it.effect("reads an open request without the requester's address", () =>
-      Effect.gen(function* () {
-        yield* seedWallet(maria, "active", "maria");
-
-        const requests = yield* PaymentRequests;
-        const { id } = newRequest();
-
-        yield* requests.create(maria, newRequest());
-
-        const open = yield* requests.read(id);
-
-        assertTagged(open, "PaymentRequestOpen");
-        expect(
-          Schema.encodeSync(Schema.fromJsonString(PaymentRequestStep))(open),
-        ).not.toContain(maria);
       }),
     );
 

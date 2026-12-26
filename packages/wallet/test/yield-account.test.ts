@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { expect, layer } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -42,6 +43,7 @@ import {
   YieldAccounts,
   relayerSecretFrom,
 } from "../src/server/YieldAccounts.server";
+import { advanceAfter } from "./advance-time";
 import { BaseLedger, baseLedgerLayer, relayerSecret } from "./base-ledger";
 import { knownPhrase, signingKey } from "./device-fixtures";
 import { bodyText, jsonResponse } from "./http-answering";
@@ -79,19 +81,20 @@ const testLayer = Layer.unwrap(
   Effect.map(BaseLedger, ({ profile }) => yieldAccountsFor(profile)),
 ).pipe(Layer.provideMerge(baseLedgerLayer));
 
-const interruptedAfterSubmission = (method: string, reply: () => Response) =>
+const interruptedAfterSubmission = (
+  method: string,
+  reply: () => Response,
+  interrupted: Latch.Latch,
+) =>
   Layer.effect(
     HttpClient.HttpClient,
     Effect.map(HttpClient.HttpClient, (client) => {
       let submitted = false;
-      let interrupted = false;
 
       return HttpClient.make((request) => {
         const body = bodyText(request);
 
-        if (submitted && !interrupted && body.includes(method)) {
-          interrupted = true;
-
+        if (submitted && body.includes(method) && interrupted.openUnsafe()) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, reply()));
         }
 
@@ -234,8 +237,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
       const port = yield* savingsPort;
       const account = savingsAccountOf(enrolled.phrase);
 
-      let activation: SavingsPort["activation"] = () =>
-        Effect.fail(new Offline());
+      const offline = yield* Latch.make();
 
       const savings = makeSavingsEffects(
         {
@@ -244,22 +246,19 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
             port
               .activate(signed)
               .pipe(Effect.as(new SavingsActivationPending({ account }))),
-          activation: (wallet, held) => {
-            const read = activation(wallet, held);
-
-            activation = port.activation;
-
-            return read;
-          },
+          activation: (wallet, held) =>
+            offline.openUnsafe()
+              ? Effect.fail(new Offline())
+              : port.activation(wallet, held),
         },
         sealedKeyStore,
         approvingDevice(enrolled.auth),
         profile,
       );
 
-      expect(yield* savings.activate()).toEqual(
-        new SavingsActivated({ account }),
-      );
+      expect(
+        yield* advanceAfter(offline, "3 seconds", savings.activate()),
+      ).toEqual(new SavingsActivated({ account }));
     }),
   );
 
@@ -374,38 +373,38 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })((it) => {
   it.effect.each([
     {
       name: "is found after one receipt lookup is rate limited",
-      http: interruptedAfterSubmission(
-        "eth_getTransactionReceipt",
-        () => new Response("", { status: 429 }),
-      ),
+      method: "eth_getTransactionReceipt",
+      reply: () => new Response("", { status: 429 }),
       outcome: SavingsActivated,
     },
     {
       name: "is still pending while the ledger serves older account code",
-      http: interruptedAfterSubmission("eth_getCode", () =>
-        jsonResponse(rpcOk("0x")),
-      ),
+      method: "eth_getCode",
+      reply: () => jsonResponse(rpcOk("0x")),
       outcome: SavingsActivationPending,
     },
     {
       name: "is still pending while the ledger cannot be read",
-      http: interruptedAfterSubmission(
-        "eth_getCode",
-        () => new Response("", { status: 503 }),
-      ),
+      method: "eth_getCode",
+      reply: () => new Response("", { status: 503 }),
       outcome: SavingsActivationPending,
     },
-  ])("a submitted activation $name", ({ http, outcome }) =>
+  ])("a submitted activation $name", ({ method, reply, outcome }) =>
     Effect.gen(function* () {
       const { profile } = yield* BaseLedger;
       const { phrase, wallet } = holder();
       const activation = yield* signedWith({})(phrase, wallet);
 
-      expect(
-        yield* YieldAccounts.use((accounts) =>
-          accounts.activate(activation),
-        ).pipe(Effect.provide(yieldAccountsFor(profile, http))),
-      ).toEqual(new outcome({ account: activation.account }));
+      const interrupted = yield* Latch.make();
+      const http = interruptedAfterSubmission(method, reply, interrupted);
+
+      const submit = YieldAccounts.use((accounts) =>
+        accounts.activate(activation),
+      ).pipe(Effect.provide(yieldAccountsFor(profile, http)));
+
+      expect(yield* advanceAfter(interrupted, "2 seconds", submit)).toEqual(
+        new outcome({ account: activation.account }),
+      );
     }),
   );
 

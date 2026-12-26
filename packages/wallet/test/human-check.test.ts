@@ -47,11 +47,6 @@ const verifyWith = (
 
 it.effect.each([
   [
-    "a passing check",
-    () => jsonResponse(JSON.stringify({ success: true })),
-    Option.none(),
-  ],
-  [
     "a reused or expired token",
     () =>
       jsonResponse(
@@ -60,16 +55,16 @@ it.effect.each([
           "error-codes": ["timeout-or-duplicate"],
         }),
       ),
-    Option.some(new HumanCheckRefused()),
   ],
   [
     "a failure without error codes",
     () => jsonResponse(JSON.stringify({ success: false })),
-    Option.some(new HumanCheckRefused()),
   ],
-] as const)("Siteverify answering %s", ([, reply, verdict]) =>
+] as const)("refuses Siteverify answering %s", ([, reply]) =>
   Effect.gen(function* () {
-    expect(yield* verifyWith(reply)).toEqual(verdict);
+    expect(yield* verifyWith(reply)).toEqual(
+      Option.some(new HumanCheckRefused()),
+    );
   }),
 );
 
@@ -91,7 +86,10 @@ it.effect.each([
         JSON.stringify({ success: false, "error-codes": ["internal-error"] }),
       ),
   ],
-  ["a server error", () => new Response("down", { status: 502 })],
+  [
+    "a server error",
+    () => new Response(JSON.stringify({ success: true }), { status: 502 }),
+  ],
   ["a body that is not JSON", () => new Response("<html>", { status: 200 })],
 ] as const)(
   "Siteverify answering %s leaves the binding undecided",
@@ -118,7 +116,7 @@ it.effect("Siteverify receives the secret and the token and nothing else", () =>
   Effect.gen(function* () {
     const sent: Array<{ url: string; body: string }> = [];
 
-    yield* verifyWith((request) => {
+    const verdict = yield* verifyWith((request) => {
       sent.push({
         url: request.url,
         body: bodyText(request),
@@ -127,6 +125,7 @@ it.effect("Siteverify receives the secret and the token and nothing else", () =>
       return jsonResponse(JSON.stringify({ success: true }));
     });
 
+    expect(verdict).toEqual(Option.none());
     expect(sent).toEqual([
       {
         url: "https://challenges.cloudflare.com/turnstile/v0/siteverify",

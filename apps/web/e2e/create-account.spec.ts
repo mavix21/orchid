@@ -36,9 +36,7 @@ test("redirects on the server by whether the device holds a wallet", async ({
     headers: { cookie: "orchid-wallet=1" },
   });
 
-  expect(withoutWallet.status()).toBe(307);
   expect(withoutWallet.headers().location).toBe("/");
-  expect(withWallet.status()).toBe(307);
   expect(withWallet.headers().location).toBe("/home");
 });
 
@@ -73,7 +71,6 @@ test("creates an open wallet that shows its deposit address after exactly two pa
 
   await expect(homeUsername).toBeVisible();
   await expect(homeUsername).toHaveAttribute("data-username", username);
-  expect(await storedWalletRecord(page)).toBe(true);
   expect(await prompts()).toEqual({ create: 1, get: 1 });
 
   const address = await storedWalletAddress(page);

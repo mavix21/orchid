@@ -23,6 +23,5 @@ test("an embedded browser is handed off before the account form mounts and the c
 
   const copied = await page.evaluate(() => navigator.clipboard.readText());
 
-  expect(copied).toBe(page.url());
-  expect(new URL(copied).hash).toBe("#kept");
+  expect(copied).toBe(new URL("/create-account#kept", page.url()).href);
 });

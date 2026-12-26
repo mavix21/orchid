@@ -12,7 +12,8 @@ import {
   submittedTransaction,
   testnetReply,
 } from "./rpc-answering";
-import { stellarAnswering, stellarWallet, timeOutRpc } from "./stellar-wallet";
+import { advanceAfter } from "./advance-time";
+import { stellarAnswering, stellarWallet } from "./stellar-wallet";
 import { assertTagged } from "./tagged";
 import {
   findTransfer,
@@ -89,8 +90,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
 
           expect(
-            (yield* timeOutRpc(
+            (yield* advanceAfter(
               started,
+              "10 seconds",
               send(signed.order).pipe(Effect.provide(stellar)),
             ))._tag,
           ).toBe("Pending");

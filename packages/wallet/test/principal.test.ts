@@ -17,6 +17,7 @@ import {
   Principal,
   SessionCookie,
 } from "../src/server/Principal.server";
+import { concealFailure } from "../src/server/failures.server";
 import { RateLimits } from "../src/server/RateLimits.server";
 import { assertTagged } from "./tagged";
 import {
@@ -193,7 +194,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
         );
 
         assertTagged(
-          yield* Effect.flip(atRequest(busyCookie, speaksFor(busy), limits)),
+          yield* atRequest(busyCookie, speaksFor(busy), limits).pipe(
+            Effect.catchCause(concealFailure),
+            Effect.flip,
+          ),
           "RateLimited",
         );
 
