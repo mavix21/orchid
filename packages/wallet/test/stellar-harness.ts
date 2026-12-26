@@ -159,7 +159,16 @@ const fakeChain = Layer.effect(
       linkCleanup,
       () => Effect.succeed([]),
       account,
-      () => Effect.sync(() => sourceOf(channel)),
+      () =>
+        Effect.map(Clock.currentTimeMillis, (ms) => {
+          const minTime = Math.floor(ms / 1000);
+
+          return {
+            channel: sourceOf(channel),
+            minTime,
+            maxTime: minTime + 120,
+          };
+        }),
       () => Effect.void,
       Effect.succeed(Schema.decodeSync(StroopsPerOperation)("100")),
     );

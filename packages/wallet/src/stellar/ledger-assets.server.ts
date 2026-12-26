@@ -59,6 +59,11 @@ export const parse = (entries: ReadonlyArray<LedgerEntry>) =>
     data: xdr.LedgerEntryData.fromXdr(raw.xdr, "base64"),
   }));
 
+export const accountsIn = (entries: ReadonlyArray<LedgerEntry>) =>
+  parse(entries).flatMap(({ data }) =>
+    data.type === "account" ? [data.value] : [],
+  );
+
 export const owns = (address: AccountAddress, accountId: xdr.PublicKey) =>
   accountId.equals(Keypair.fromPublicKey(address).xdrPublicKey());
 

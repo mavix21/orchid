@@ -1,17 +1,19 @@
 import { Account, Keypair, hash } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import { lte, or } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AccountAddress } from "../contract";
+import { paymentLifetime } from "../policy";
 import { ChainUnreachable } from "../server/chain-errors.server";
-import type { AccountState } from "./ledger.server";
-import { rpcReadConcurrency } from "../server/settings.server";
-import { StoreFailure } from "../server/store-failure.server";
+import { stored } from "../server/store-failure.server";
 import { channelLeases } from "../server/tables.server";
+import { accountKey, accountsIn, owns } from "./ledger-assets.server";
+import type { StellarRpc } from "./ledger.server";
 
 export const channelCount = 8;
 
@@ -32,42 +34,88 @@ export const channelKeypairs = (feePayer: Keypair) =>
     channelKeypair(feePayer, index),
   );
 
+export type LeasePurpose =
+  | `opening:${AccountAddress}`
+  | `link:${AccountAddress}`;
+
 export const leaseChannel = Effect.fn("Chain.leaseChannel")(function* (
   candidates: ReadonlyArray<Account>,
+  leasedFor: LeasePurpose,
   leasedUntil: Date,
 ) {
   const db = yield* Database;
-  const now = new Date(DateTime.toEpochMillis(yield* DateTime.now));
 
-  return yield* Effect.findFirst(candidates, (channel) => {
-    const current = BigInt(channel.sequenceNumber());
-    const lease = { sequence: current + 1n, leasedUntil };
-
-    return db
-      .insert(channelLeases)
-      .values({ address: channel.accountId(), ...lease })
-      .onConflictDoUpdate({
-        target: channelLeases.address,
-        set: lease,
-        setWhere: or(
-          lte(channelLeases.leasedUntil, now),
-          lte(channelLeases.sequence, current),
-        ),
-      })
-      .returning({ address: channelLeases.address })
-      .pipe(
-        Effect.map((leased) => leased.length > 0),
-        Effect.mapError((cause) => new StoreFailure({ cause })),
+  const leasing = db.transaction((tx) =>
+    Effect.gen(function* () {
+      yield* tx.execute(
+        sql`lock table ${channelLeases} in share row exclusive mode`,
       );
-  });
+
+      const leases = yield* tx.select().from(channelLeases);
+      const now = new Date(DateTime.toEpochMillis(yield* DateTime.now));
+
+      const leaseOf = (channel: Account) =>
+        leases.find(({ address }) => address === channel.accountId());
+
+      const liveLeaseOf = (channel: Account) => {
+        const lease = leaseOf(channel);
+
+        return lease && lease.leasedUntil > now ? lease : undefined;
+      };
+
+      const reusable = (channel: Account) =>
+        leaseOf(channel)?.leasedFor === leasedFor;
+
+      const free = (channel: Account) => {
+        const live = liveLeaseOf(channel);
+
+        return !live || live.sequence <= BigInt(channel.sequenceNumber());
+      };
+
+      const channel = candidates.find(reusable) ?? candidates.find(free);
+
+      if (!channel) return Option.none();
+
+      const live = liveLeaseOf(channel);
+      const next = BigInt(channel.sequenceNumber()) + 1n;
+
+      const lease = {
+        leasedFor,
+        sequence: live && live.sequence > next ? live.sequence : next,
+        ...(live && live.leasedUntil >= leasedUntil
+          ? { leasedUntil: live.leasedUntil, drafts: live.drafts + 1 }
+          : { leasedUntil, drafts: 1 }),
+      };
+
+      yield* tx
+        .insert(channelLeases)
+        .values({ address: channel.accountId(), ...lease })
+        .onConflictDoUpdate({ target: channelLeases.address, set: lease });
+
+      return Option.some({
+        channel: new Account(
+          channel.accountId(),
+          (lease.sequence - 1n).toString(),
+        ),
+        leasedUntil: lease.leasedUntil,
+        drafts: lease.drafts,
+      });
+    }),
+  );
+
+  return yield* stored(leasing);
 });
+
+export interface ChannelLease {
+  readonly channel: Account;
+  readonly minTime: number;
+  readonly maxTime: number;
+}
 
 export const channelPool = (
   channels: ReadonlyArray<Keypair>,
   db: EffectPgDatabase,
-  account: (
-    address: AccountAddress,
-  ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
+  rpc: StellarRpc,
 ) => {
   const addresses = channels.map((channel) =>
     Schema.decodeSync(AccountAddress)(channel.publicKey()),
@@ -78,21 +126,23 @@ export const channelPool = (
       Option.fromUndefinedOr(
         channels.find((channel) => channel.publicKey() === address),
       ),
-    lease: Effect.fn("Chain.leaseChannelUntil")(function* (maxTime: number) {
-      const opened = yield* Effect.forEach(
-        addresses,
-        (address) =>
-          account(address).pipe(
-            Effect.map(
-              Option.map((state) => new Account(address, state.sequence)),
-            ),
-          ),
-        { concurrency: rpcReadConcurrency },
+    lease: Effect.fn("Chain.leaseChannelUntil")(function* (
+      leasedFor: LeasePurpose,
+    ) {
+      const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+      const { entries = [] } = yield* rpc.entries(addresses.map(accountKey));
+      const accounts = accountsIn(entries);
+
+      const opened = addresses.flatMap((address) =>
+        accounts
+          .filter(({ accountId }) => owns(address, accountId))
+          .map(({ seqNum }) => new Account(address, seqNum.toString())),
       );
 
       const leased = yield* leaseChannel(
-        opened.flatMap(Option.toArray),
-        new Date((maxTime + ledgerCloseGrace) * 1000),
+        opened,
+        leasedFor,
+        new Date((now + paymentLifetime + ledgerCloseGrace) * 1000),
       ).pipe(Effect.provideService(Database, db));
 
       if (Option.isNone(leased))
@@ -100,7 +150,10 @@ export const channelPool = (
           cause: new Error("Every channel is leased"),
         });
 
-      return leased.value;
+      const { channel, leasedUntil, drafts } = leased.value;
+      const maxTime = leasedUntil.getTime() / 1000 - ledgerCloseGrace;
+
+      return { channel, minTime: maxTime - paymentLifetime - drafts, maxTime };
     }),
   };
 };

@@ -193,7 +193,7 @@ export class Chain extends Context.Service<
         );
       });
 
-      const channels = channelPool(channelKeys, yield* Database, account);
+      const channels = channelPool(channelKeys, yield* Database, rpc);
 
       const source = Effect.fn("Chain.source")(function* (
         address: AccountAddress,
@@ -215,24 +215,20 @@ export class Chain extends Context.Service<
       const draftOpen = Effect.fn("Chain.draftOpening")(function* (
         address: AccountAddress,
       ) {
-        const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-
-        const [channel, current] = yield* Effect.all(
-          [channels.lease(now + paymentLifetime), account(address)],
+        const [lease, current] = yield* Effect.all(
+          [channels.lease(`opening:${address}`), account(address)],
           { concurrency: rpcReadConcurrency },
         );
 
         return new OpeningDraft({
           request: request(
             draftOpening({
-              channel,
+              ...lease,
               reserveSponsor: sponsorAddress,
               address,
-              minTime: now,
-              maxTime: now + paymentLifetime,
               createAccount: Option.isNone(current),
             }),
-            now + paymentLifetime,
+            lease.maxTime,
           ),
         });
       });
@@ -461,7 +457,7 @@ export class Chain extends Context.Service<
         linkCleanup,
         authoritiesMissing,
         account,
-        channels.lease,
+        (link) => channels.lease(`link:${link}`),
         (envelope) => send(envelope).pipe(Effect.ignore),
         feeBid,
       );

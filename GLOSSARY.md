@@ -32,7 +32,7 @@ _Avoid_: Fee payer when referring to reserves.
 
 **Fee payer**: The account paying transaction fees; this role is distinct from reserve sponsorship.
 
-**Channel**: An Orchid account that holds no funds and serves as the transaction source of an opening or a link receive, so drafts made at the same time never compete for one sequence number. Each draft leases its own channel until the draft settles or expires.
+**Channel**: An Orchid account that holds no funds and serves as the transaction source of an opening or a link receive, so openings and links drafted at the same time never compete for one sequence number. Each opening and each **Payment link** leases at most one channel, which its **Drafts** share, until one settles or all expire.
 _Avoid_: Fee payer or reserve sponsor when referring to the transaction source.
 
 **Asset**: Something a wallet can hold and send, such as XLM or USDC. An identifier, which only the network can interpret, tells it apart from every other asset; its display code is what people read, and different assets can share one. Each asset has a precision: how many decimal places its amounts carry and the largest amount it allows.
