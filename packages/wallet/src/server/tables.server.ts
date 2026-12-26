@@ -207,6 +207,33 @@ export const channelLeases = pgTable("channel_leases", {
   leasedUntil: timestamp({ withTimezone: true }).notNull(),
 });
 
+export const sponsorshipCommitments = pgTable(
+  "sponsorship_commitments",
+  {
+    network: text().notNull(),
+    purpose: text().notNull(),
+    reserves: integer().notNull(),
+    dailyReserves: integer().notNull(),
+    fee: bigint({ mode: "bigint" }).notNull(),
+    hash: text().notNull(),
+    source: text().notNull(),
+    sequence: bigint({ mode: "bigint" }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    opens: text(),
+    admittedAt: timestamp({ withTimezone: true }).notNull(),
+    releasedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.network, table.hash] }),
+    uniqueIndex("sponsorship_commitments_unreleased")
+      .on(table.network, table.purpose)
+      .where(sql`${table.releasedAt} is null and ${table.reserves} > 0`),
+    index("sponsorship_commitments_admitted").on(table.admittedAt),
+    index("sponsorship_commitments_released").on(table.releasedAt),
+    check("sponsorship_commitments_reserves", sql`${table.reserves} >= 0`),
+  ],
+);
+
 export const paymentRequests = pgTable(
   "payment_requests",
   {

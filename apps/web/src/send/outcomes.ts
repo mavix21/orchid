@@ -113,6 +113,12 @@ export const sendResult = (
         m.send_unclaimed_limit({ limit }),
         "home",
       ),
+    SponsorshipUnavailable: () =>
+      new SendScreen(
+        m.send_unclaimed_unavailable_title(),
+        `${m.send_unclaimed_unavailable()} ${m.send_untouched()}`,
+        "home",
+      ),
     AssetUnsupported: () =>
       new SendScreen(m.activity_not_sent(), m.send_untouched(), "home"),
     SenderBusy: busy,

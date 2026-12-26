@@ -75,6 +75,7 @@ const isReceipt = (step: TransferStep): step is Pending | Settled | Failed =>
 
 const needsUnclaimedFunds = (step: TransferStep) =>
   Predicate.isTagged(step, "UnclaimedFundsLimitReached") ||
+  Predicate.isTagged(step, "SponsorshipUnavailable") ||
   (Predicate.isTagged(step, "TransferDraft") &&
     step.unclaimedFunds !== undefined);
 

@@ -17,6 +17,7 @@ import {
   Profile,
   type RateLimited,
   type SessionRequired,
+  SponsorshipUnavailable,
   WalletClaim,
 } from "../contract";
 import { Chain, ChainUnreachable, Sealed, ifApproved } from "./Chain.server";
@@ -31,6 +32,7 @@ import { HumanCheck, type HumanCheckVerdict } from "./HumanCheck.server";
 import { Principal } from "./Principal.server";
 import { type SealedOpening, openingAttempt } from "./opening-attempt.server";
 import { ReconcileOpening, WorkQueue, announcer } from "./work-queue.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { confirmedReads, live } from "./wallet-reads.server";
 
 export const openingFlow = Effect.gen(function* () {
@@ -41,6 +43,7 @@ export const openingFlow = Effect.gen(function* () {
   const principal = yield* Principal;
   const { readStanding } = yield* confirmedReads;
   const announce = announcer(yield* WorkQueue);
+  const sponsorship = yield* sponsorshipFlow;
   const unchecked = checkedBinding(Effect.succeed(Option.none()));
 
   const admittedApplicant = (
@@ -143,6 +146,23 @@ export const openingFlow = Effect.gen(function* () {
       : new OpeningPending();
   };
 
+  const draftFor = Effect.fn("Wallet.draftOpening")(function* <E>(
+    claim: WalletClaim,
+    admission: Effect.Effect<HumanCheckVerdict, E>,
+  ) {
+    const unproven = yield* admission;
+
+    if (Option.isSome(unproven)) return unproven.value;
+
+    if (!(yield* directory.bound(claim))) {
+      const refusal = yield* sponsorship.refusal("opening");
+
+      if (Option.isSome(refusal)) return refusal.value;
+    }
+
+    return yield* chain.draftOpening(claim.address);
+  });
+
   const openWith = Effect.fn("Wallet.open")(function* <E>(
     claim: WalletClaim,
     approval: Option.Option<Approval>,
@@ -167,11 +187,10 @@ export const openingFlow = Effect.gen(function* () {
     const usable = standing === "open";
 
     if (Option.isNone(existing)) {
-      const unproven = yield* admission;
+      const drafted = yield* draftFor(claim, admission);
 
-      if (Option.isSome(unproven)) return unproven.value;
+      if (!(drafted instanceof OpeningDraft)) return drafted;
 
-      const drafted = yield* chain.draftOpening(claim.address);
       const written = yield* directory.start(claim.address, drafted);
 
       return draftedOrPending(written);
@@ -228,12 +247,23 @@ export const openingFlow = Effect.gen(function* () {
 
       if (Option.isNone(sealed)) return pending;
 
-      const written = yield* directory.seal(row, sealed.value, claim, binding);
+      const written = yield* directory.seal(
+        row,
+        sealed.value,
+        claim,
+        binding,
+        yield* sponsorship.admission(
+          `opening:${claim.address}`,
+          sealed.value,
+          Option.some(claim.address),
+        ),
+      );
 
       if (
         Predicate.isTagged(written, "UsernameTaken") ||
         Predicate.isTagged(written, "AddressBound") ||
-        written instanceof HumanCheckRefused
+        written instanceof HumanCheckRefused ||
+        written instanceof SponsorshipUnavailable
       )
         return written;
 
@@ -247,11 +277,10 @@ export const openingFlow = Effect.gen(function* () {
       return new OpeningPending();
     }
 
-    const unproven = yield* admission;
+    const drafted = yield* draftFor(claim, admission);
 
-    if (Option.isSome(unproven)) return unproven.value;
+    if (!(drafted instanceof OpeningDraft)) return drafted;
 
-    const drafted = yield* chain.draftOpening(claim.address);
     const written = yield* directory.draft(row, drafted);
 
     return draftedOrPending(written);
@@ -277,5 +306,12 @@ export const openingFlow = Effect.gen(function* () {
       Effect.succeed(Option.none()),
     );
 
-  return { open, openWith, admittedApplicant, resume, reconcileOpening };
+  return {
+    open,
+    openWith,
+    admittedApplicant,
+    newOpeningRefusal: sponsorship.refusal("opening"),
+    resume,
+    reconcileOpening,
+  };
 });

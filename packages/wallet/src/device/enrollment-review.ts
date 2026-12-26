@@ -6,6 +6,7 @@ import {
   InvalidResponse,
   type EnrollStep,
   type OpenStep,
+  type SponsorshipUnavailable,
   type UsernameTaken,
   type WalletPort,
   type WalletUnavailable,
@@ -35,7 +36,11 @@ export const enrollmentReviewRequest = (
     current: Awaiting,
     redrafted: boolean,
   ): Effect.fn.Return<
-    OpeningReview | UsernameTaken | ChallengeRefused | InvalidResponse,
+    | OpeningReview
+    | UsernameTaken
+    | ChallengeRefused
+    | SponsorshipUnavailable
+    | InvalidResponse,
     WalletUnavailable
   > {
     const step = yield* requestDraft(port, current);
@@ -57,6 +62,7 @@ export const enrollmentReviewRequest = (
       },
       UsernameTaken: Effect.succeed,
       ChallengeRefused: Effect.succeed,
+      SponsorshipUnavailable: Effect.succeed,
       RegistrationRefused: unexpected,
       HumanCheckRefused: () => Effect.succeed(new ChallengeRefused()),
       OpeningPending: unexpected,

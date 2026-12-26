@@ -14,6 +14,7 @@ import {
   sameAsset,
 } from "../src/contract";
 import type { Chain, Sealed, Settlement } from "../src/server/Chain.server";
+import type { UnreleasedCommitment } from "../src/server/chain-sponsorship.server";
 import { ChainUnreachable } from "../src/server/chain-errors.server";
 import { LinkCleanup } from "../src/server/chain-links.server";
 import { paymentLifetime } from "../src/policy";
@@ -39,7 +40,22 @@ export interface LedgerAccount {
   readonly balance: Option.Option<Amount>;
 }
 
+const fundedSponsor = {
+  outstanding: 0n,
+  unlocked: 100_000_000_000n,
+  feesUnlocked: 100_000_000_000n,
+};
+
+interface LedgerView {
+  readonly sponsor: typeof fundedSponsor;
+  readonly accounts: ReadonlyMap<AccountAddress, LedgerAccount>;
+  readonly evidence: ReadonlyMap<string, Settlement>;
+  readonly closedAt: DateTime.Utc;
+}
+
 export const world = {
+  sponsor: { ...fundedSponsor },
+  laggingLedger: Option.none<LedgerView>(),
   humanCheckRefused: false,
   accounts: new Map<AccountAddress, LedgerAccount>(),
   evidence: new Map<string, Settlement>(),
@@ -58,6 +74,8 @@ export const world = {
 };
 
 export const resetWorld = () => {
+  world.sponsor = { ...fundedSponsor };
+  world.laggingLedger = Option.none();
   world.accounts.clear();
   world.holdings.clear();
   world.claimables.clear();
@@ -166,6 +184,13 @@ export const holdingsReader =
 export const ledgerDown = () =>
   Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
 
+export const currentLedger = () => ({
+  sponsor: { ...world.sponsor },
+  accounts: new Map(world.accounts),
+  evidence: new Map(world.evidence),
+  closedAt: DateTime.nowUnsafe(),
+});
+
 export const worldChain: Pick<
   Chain["Service"],
   | "issuer"
@@ -173,6 +198,8 @@ export const worldChain: Pick<
   | "sealLinkCleanup"
   | "submitLinkCleanup"
   | "pastExpiry"
+  | "sponsoredReserves"
+  | "sponsorshipCapacity"
 > = {
   issuer: (asset) =>
     Effect.succeed(
@@ -211,6 +238,42 @@ export const worldChain: Pick<
 
       if (!world.unmergeable.has(link)) world.accounts.delete(link);
     }),
+  sponsoredReserves: { opening: 3, trustline: 1, unclaimedFunds: 2 },
+  sponsorshipCapacity: Effect.fnUntraced(function* (unreleased) {
+    if (world.ledgerDown) return yield* ledgerDown();
+
+    const { sponsor, accounts, evidence, closedAt } = Option.getOrElse(
+      world.laggingLedger,
+      currentLedger,
+    );
+
+    const open = ({ opens }: UnreleasedCommitment) =>
+      Option.exists(opens, (address) => {
+        const account = accounts.get(address);
+
+        return account !== undefined && Option.isSome(account.balance);
+      });
+
+    const concluded = (commitment: UnreleasedCommitment) =>
+      open(commitment) ||
+      evidence.has(commitment.id) ||
+      DateTime.isLessThan(commitment.expiresAt, closedAt);
+
+    const idsOf = (matching: (commitment: UnreleasedCommitment) => boolean) =>
+      unreleased.filter(matching).map(({ id }) => id);
+
+    return {
+      ...sponsor,
+      closedAt,
+      baseReserve: 5_000_000n,
+      concluded: idsOf(concluded),
+      released: idsOf((commitment) =>
+        Option.isSome(commitment.opens)
+          ? open(commitment)
+          : concluded(commitment),
+      ),
+    };
+  }),
   pastExpiry: (sealed) =>
     Effect.map(
       Clock.currentTimeMillis,

@@ -143,6 +143,8 @@ const mapResult = (
       ),
     NotClaimable: () =>
       concluded(outcome, notSent(thenStillInLink(m.link_try_again()))),
+    SponsorshipUnavailable: () =>
+      concluded(outcome, notSent(thenStillInLink(m.common_unavailable_now()))),
     DraftRejected: () =>
       concluded(
         outcome,

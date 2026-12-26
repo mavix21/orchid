@@ -4,6 +4,11 @@ export { WalletSettings } from "./settings.server";
 
 export { FeeCeiling, StroopsPerOperation } from "../stellar/fee-bids.server";
 
+export {
+  SponsorshipBudget,
+  SponsorshipLimits,
+} from "./sponsorship-limits.server";
+
 export { Wallet } from "./Wallet.server";
 
 export { YieldRoute } from "./YieldRoute.server";

@@ -42,6 +42,10 @@ import { type DraftChain, draftChain } from "./chain-drafts.server";
 import { channelPool } from "../stellar/channel-pool.server";
 import { type LinkChain, linkChain } from "./chain-links.server";
 import { type DepositChain, depositChain } from "./chain-deposits.server";
+import {
+  type SponsorshipChain,
+  sponsorshipChain,
+} from "./chain-sponsorship.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
 import { missingAuthorities } from "../stellar/signing-authority.server";
@@ -128,7 +132,8 @@ export class Chain extends Context.Service<
     DestinationChain &
     DraftChain &
     LinkChain &
-    DepositChain & {
+    DepositChain &
+    SponsorshipChain & {
       validAddress(address: DestinationAddress): boolean;
       pastExpiry(
         signed: Pick<Sealed, "expiresAt">,
@@ -476,6 +481,7 @@ export class Chain extends Context.Service<
         ),
         ...draftChain(account, linkCleanup),
         ...depositChain(rpc),
+        ...sponsorshipChain(rpc, sponsorAddress, feePayer.address),
         validAddress: addressRules.hasValidChecksum,
         pastExpiry,
         draftOpening: draftOpen,

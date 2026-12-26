@@ -185,6 +185,10 @@ const fakeChain = Layer.effect(
       ...links,
       holdings,
       ...worldChain,
+      sponsorshipCommitment: (envelope) =>
+        world.submittedCleanups.some((cleanup) => cleanup.envelope === envelope)
+          ? { reserves: 0, fee: 1_000n, source: feePayer, sequence: 1n }
+          : real.sponsorshipCommitment(envelope),
       draftAsset: (addr, plan) =>
         draftWith((w) =>
           draftPlan(plan, { source: sourceOf(addr), reserveSponsor, ...w }),

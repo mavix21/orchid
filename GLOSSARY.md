@@ -35,6 +35,13 @@ _Avoid_: Fee payer when referring to reserves.
 
 **Fee payer**: The account paying transaction fees; this role is distinct from reserve sponsorship.
 
+**Sponsorship commitment**: The reserves that one signed operation can lock before the network shows its result. It is counted once however often the operation is retried, and only ledger evidence frees it.
+_Avoid_: Reservation, which describes a payment waiting to be accepted.
+
+**New sponsorship**: Sponsoring something Orchid has not promised yet: a sign-up, an added **Trustline**, a **Payment link** or a payment that becomes **Unclaimed funds**. Receiving, claiming and repairing a **Wallet** are not new sponsorship.
+
+**Redemption floor**: The part of the **Reserve sponsor**'s capacity that **New sponsorship** cannot use, kept for receiving, claiming and repairs.
+
 **Channel**: An Orchid account that holds no funds and serves as the transaction source of an opening or a link receive, so openings and links drafted at the same time never compete for one sequence number. Each opening and each **Payment link** leases at most one channel, which its **Drafts** share, until one settles or all expire.
 _Avoid_: Fee payer or reserve sponsor when referring to the transaction source.
 

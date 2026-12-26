@@ -65,6 +65,7 @@ import {
   Transfers,
 } from "./Transfers.server";
 import { otherOrder, sameOrder } from "./transfer-records.server";
+import { Sponsorships } from "./Sponsorships.server";
 import { AssetOrders, assetPending } from "./AssetOrders.server";
 import { assetFlow } from "./wallet-assets.server";
 import { openingFlow } from "./wallet-opening.server";
@@ -75,6 +76,7 @@ import { HumanCheck } from "./HumanCheck.server";
 import { concealFailure } from "./failures.server";
 import { backupFlow } from "./wallet-backup.server";
 import { activityFlow } from "./wallet-activity.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { paymentLinksFlow } from "./wallet-payment-links.server";
 import { payoutFlow } from "./wallet-payouts.server";
 import { confirmedReads, live } from "./wallet-reads.server";
@@ -124,6 +126,7 @@ export class Wallet extends Context.Service<
       const assetActions = yield* assetFlow;
       const { delivery, draft } = yield* deliveryFlow;
       const check = yield* transferCheckFlow;
+      const sponsorship = yield* sponsorshipFlow;
       const checkLinkAsset = yield* paymentLinkAssetRefusal;
       const { quotaFull } = yield* claimableQuotaFlow;
       const links = yield* paymentLinksFlow;
@@ -228,7 +231,11 @@ export class Wallet extends Context.Service<
         requirement: MemoRule,
         mayRetry: boolean,
       ): Effect.fn.Return<TransferStep, StoreFailure | ChainUnreachable> {
-        const authorized = yield* transfers.authorize(stored, sealed);
+        const authorized = yield* transfers.authorize(
+          stored,
+          sealed,
+          yield* sponsorship.admission(`transfer:${stored.order.id}`, sealed),
+        );
 
         const retried = () =>
           mayRetry
@@ -271,6 +278,7 @@ export class Wallet extends Context.Service<
                 : yield* redrafted(stored, requirement);
             }),
           WalletInactive: () => Effect.succeed(new NotOpened()),
+          SponsorshipUnavailable: Effect.succeed,
           Proposed: (proposed) => resumed(proposed, requirement),
           Authorized: reconcile,
           Concluded: signedStep,
@@ -513,6 +521,7 @@ export class Wallet extends Context.Service<
       AssetOrders.layer,
       Backups.layer,
       Deposits.layer,
+      Sponsorships.layer,
       Chain.layer,
       HumanCheck.layer,
     ]),

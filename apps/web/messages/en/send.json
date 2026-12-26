@@ -68,6 +68,8 @@
   "send_memo_not_allowed_orchid": "Payments between Orchid users don't carry a memo",
   "send_unclaimed_limit_title": "Wait for your payments to be accepted",
   "send_unclaimed_limit": "You have {limit} payments waiting to be accepted",
+  "send_unclaimed_unavailable_title": "We can't send this payment right now",
+  "send_unclaimed_unavailable": "The other account isn't ready to receive this money yet, and we can't hold it for them right now. Try again later.",
   "send_payment_in_progress_title": "You have a payment in progress",
   "send_approval_outstanding": "You have a signed payment that hasn't finished. Wait for its result before sending another",
   "send_draft_rejected_title": "We didn't sign this payment",

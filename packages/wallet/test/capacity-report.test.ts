@@ -7,13 +7,14 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
+  type AccountAddress,
   AssetOrder,
   OpeningDraft,
   ReceiveLink,
   SigningRequest,
 } from "../src/contract";
 import { LinkCleanup } from "../src/server/chain-links.server";
-import { transfers } from "../src/server/tables.server";
+import { sponsorshipCommitments, transfers } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { channelKeypair } from "../src/stellar/channel-pool.server";
 import { draftOpening } from "../src/stellar/envelopes";
@@ -55,7 +56,9 @@ import {
   oneWallet,
   closedBeforeTheRecords,
   advancedMidRead,
+  longBehind,
   reportFrom,
+  sponsorshipCapacityFrom,
 } from "./capacity-fixtures";
 
 useDisposableDatabase();
@@ -182,6 +185,18 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               .where(eq(transfers.id, lucia.transferId)),
           ).pipe(Effect.map((rows) => rows[0]?.expiresAt.getTime()));
 
+          yield* Database.use((db) =>
+            db
+              .update(sponsorshipCommitments)
+              .set({ releasedAt: null })
+              .where(
+                eq(
+                  sponsorshipCommitments.purpose,
+                  `transfer:${lucia.transferId}`,
+                ),
+              ),
+          );
+
           const stored = yield* walletTables;
 
           const unsettledLedger = [
@@ -251,14 +266,14 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           ).toEqual({
             ...unsettled,
             available: {
-              reserveSponsor: 760_000_000n,
+              reserveSponsor: 730_000_000n,
               feePayer: 70_000_000n,
             },
             outstandingSponsorship: {
               onLedger: 200_000_000n,
-              authorized: 0n,
+              authorized: 30_000_000n,
             },
-            remainingOpenings: 25n,
+            remainingOpenings: 24n,
             feeRunway: { ...unsettled.feeRunway, transactions: 700n },
           });
 
@@ -311,6 +326,89 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(yield* walletTables).toEqual(stored);
         }).pipe(Effect.provide(signingChain)),
+    );
+
+    it.effect(
+      "frees a commitment only once one ledger shows it cannot settle later and any wallet it opens is open",
+      () =>
+        Effect.gen(function* () {
+          const closedAt = Math.floor(Date.now() / 1000) * 1000;
+
+          const [settled, waiting, missing, opened, halfOpened] = [
+            Keypair.random(),
+            Keypair.random(),
+            Keypair.random(),
+            Keypair.random(),
+            Keypair.random(),
+          ].map(addressOf);
+
+          const commitment = (
+            id: string,
+            source: AccountAddress,
+            expiresIn: number,
+            opens = Option.none<AccountAddress>(),
+          ) => ({
+            id,
+            reserves: 3,
+            fee: 1_000n,
+            source,
+            sequence: 1001n,
+            expiresAt: DateTime.makeUnsafe(closedAt + expiresIn),
+            opens,
+          });
+
+          const capacity = yield* sponsorshipCapacityFrom(
+            [
+              accountOnLedger(reserveSponsor, {
+                balance: 1_000_000_000n,
+                sponsoring: 20,
+                selling: 30_000_000n,
+              }),
+              accountOnLedger(feePayer, { balance: 100_000_000n }),
+              accountOnLedger(settled, { sequence: 1001n }),
+              accountOnLedger(waiting, { sequence: 1000n }),
+              ...openedWallet(opened),
+              ...openedWallet(halfOpened).slice(0, 1),
+            ],
+            [
+              commitment("used", settled, 60_000),
+              commitment("waiting", waiting, 0),
+              commitment("expired", waiting, -1_000),
+              commitment("source missing", missing, 60_000),
+              commitment("opened", settled, 60_000, Option.some(opened)),
+              commitment("repairing", waiting, 60_000, Option.some(opened)),
+              commitment(
+                "opening failed",
+                settled,
+                -1_000,
+                Option.some(missing),
+              ),
+              commitment(
+                "half opened",
+                settled,
+                -1_000,
+                Option.some(halfOpened),
+              ),
+            ],
+            { closedAt, unusableReads: [advancedMidRead, longBehind] },
+          );
+
+          expect(capacity).toEqual({
+            closedAt: DateTime.makeUnsafe(closedAt),
+            baseReserve: 10_000_000n,
+            outstanding: 200_000_000n,
+            unlocked: 750_000_000n,
+            feesUnlocked: 80_000_000n,
+            concluded: [
+              "used",
+              "expired",
+              "opened",
+              "opening failed",
+              "half opened",
+            ],
+            released: ["used", "expired", "opened"],
+          });
+        }),
     );
 
     it.effect("reports an exhausted sponsor without refusing openings", () =>

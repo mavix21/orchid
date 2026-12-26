@@ -1,0 +1,386 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b519b349-f3a4-453a-9f60-d48625b77a8b",
+  "prevIds": ["46f25e1c-f2ff-4a51-b19b-bbf8ad8d7098"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "sponsorship_commitments"],
+      "writes": [
+        "s|tbl|public.sponsorship_commitments",
+        "n|tbl|public.sponsorship_commitments",
+        "e|tbl|public.sponsorship_commitments",
+        "n|rel|public.sponsorship_commitments",
+        "n|type|public.sponsorship_commitments",
+        "n|rel|public.sponsorship_commitments_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sponsorship_commitments",
+        "sponsorship_commitments_unreleased"
+      ],
+      "writes": [
+        "s|idx|public.sponsorship_commitments_unreleased",
+        "n|idx|public.sponsorship_commitments_unreleased",
+        "e|idx|public.sponsorship_commitments_unreleased",
+        "n|rel|public.sponsorship_commitments_unreleased"
+      ],
+      "reads": [
+        "n|tbl|public.sponsorship_commitments",
+        "n|sch|public",
+        "n|col|public.sponsorship_commitments.network",
+        "n|col|public.sponsorship_commitments.purpose"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sponsorship_commitments",
+        "sponsorship_commitments_admitted"
+      ],
+      "writes": [
+        "s|idx|public.sponsorship_commitments_admitted",
+        "n|idx|public.sponsorship_commitments_admitted",
+        "e|idx|public.sponsorship_commitments_admitted",
+        "n|rel|public.sponsorship_commitments_admitted"
+      ],
+      "reads": [
+        "n|tbl|public.sponsorship_commitments",
+        "n|sch|public",
+        "n|col|public.sponsorship_commitments.admittedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sponsorship_commitments",
+        "sponsorship_commitments_released"
+      ],
+      "writes": [
+        "s|idx|public.sponsorship_commitments_released",
+        "n|idx|public.sponsorship_commitments_released",
+        "e|idx|public.sponsorship_commitments_released",
+        "n|rel|public.sponsorship_commitments_released"
+      ],
+      "reads": [
+        "n|tbl|public.sponsorship_commitments",
+        "n|sch|public",
+        "n|col|public.sponsorship_commitments.releasedAt"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "sponsorship_commitments",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "network",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "purpose",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "reserves",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "dailyReserves",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "fee",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sequence",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "expiresAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "opens",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "admittedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "releasedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sponsorship_commitments_unreleased",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "network",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "purpose",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"releasedAt\" is null and \"reserves\" > 0",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sponsorship_commitments_admitted",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "admittedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sponsorship_commitments_released",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "releasedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sponsorship_commitments_pkey",
+        "columns": ["network", "hash"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sponsorship_commitments",
+        "name": "sponsorship_commitments_reserves",
+        "value": "\"reserves\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
