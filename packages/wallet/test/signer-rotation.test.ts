@@ -300,22 +300,27 @@ it.live.each([
   }),
 );
 
-it.live("the offline fallback alone can merge a received link", () =>
-  Effect.gen(function* () {
-    const rpc = stellarRpc(
-      yield* HttpClient.HttpClient,
-      testRpcUrl,
-      defaultRpcTimeout,
-    );
+it.live(
+  "the offline fallback alone can merge a received link, and the link's own key cannot",
+  () =>
+    Effect.gen(function* () {
+      const rpc = stellarRpc(
+        yield* HttpClient.HttpClient,
+        testRpcUrl,
+        defaultRpcTimeout,
+      );
 
-    expect(
-      yield* missingAuthorities(rpc)([
+      const missing = yield* missingAuthorities(rpc)([
         { address, signer: linkCleanupFallback, threshold: "high" },
-      ]),
-    ).toEqual([]);
-  }).pipe(
-    Effect.provide(
-      rpcAnswering(() => rpcOk({ entries: [receivedLink], latestLedger: 100 })),
+        { address, signer: holder, threshold: "high" },
+      ]);
+
+      expect(missing.map(({ signer }) => signer)).toEqual([holder]);
+    }).pipe(
+      Effect.provide(
+        rpcAnswering(() =>
+          rpcOk({ entries: [receivedLink], latestLedger: 100 }),
+        ),
+      ),
     ),
-  ),
 );
