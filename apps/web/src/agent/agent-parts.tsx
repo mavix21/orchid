@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckIcon } from "lucide-react";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { useNavigate } from "@tanstack/react-router";
 import type { ChatAddToolOutputFunction } from "ai";
 import { Button } from "@workspace/ui/components/button";
@@ -20,6 +21,7 @@ import type {
   RiskFlag,
 } from "./agent-message";
 import { answerLimit } from "./agent-turn";
+import { Refusal, type RefusalReason } from "./operations/refusal";
 
 const proposalTypes = [
   "tool-propose_transfer",
@@ -27,15 +29,9 @@ const proposalTypes = [
   "tool-propose_take_back",
 ] as const;
 
-const walletReadTypes = [
-  "tool-wallet_overview",
-  "tool-recent_activity",
-  "tool-payment_links",
-] as const;
-
 type Answer = ChatAddToolOutputFunction<AgentMessage>;
 
-const riskText: Readonly<Record<RiskFlag, () => string>> = {
+export const riskText: Readonly<Record<RiskFlag, () => string>> = {
   first_payment: m.agent_risk_first_payment,
   lookalike_username: m.agent_risk_lookalike_username,
   external_address: m.agent_risk_external_address,
@@ -43,6 +39,33 @@ const riskText: Readonly<Record<RiskFlag, () => string>> = {
   muxed_address: m.agent_risk_muxed_address,
   large_share: m.agent_risk_large_share,
 };
+
+const refusalText: Readonly<Record<RefusalReason, () => string>> = {
+  wallet_not_ready: m.send_not_opened_title,
+  wallet_unavailable: m.agent_read_failed,
+  unknown_recipient: m.agent_unknown_recipient,
+  invalid_address: m.agent_invalid_recipient,
+  asset_not_held: m.agent_currency_missing,
+  amount_invalid: m.common_amount_invalid,
+  insufficient_balance: m.agent_insufficient_balance,
+  memo_required: m.send_memo_required,
+  memo_not_from_user: m.agent_ask_memo,
+  memo_invalid: m.common_memo_invalid,
+  memo_not_allowed: m.agent_no_memo,
+  recipient_cannot_receive: m.agent_cannot_receive,
+  sender_busy: m.send_approval_outstanding,
+  link_limit_reached: m.agent_link_limit,
+  asset_unsupported: m.link_unsupported_choose,
+  link_not_found: m.agent_link_not_found,
+};
+
+const decodeRefusal = Schema.decodeOption(Schema.fromJsonString(Refusal));
+
+export const refusalTextOf = (errorText: string, fallback: () => string) =>
+  Option.match(decodeRefusal(errorText), {
+    onSome: ({ reason }) => refusalText[reason](),
+    onNone: fallback,
+  });
 
 function Chosen({ children }: { children: React.ReactNode }) {
   return (
@@ -179,20 +202,18 @@ const noProblem = () => undefined;
 const memoProblem = (memo: string) =>
   memoBytes(memo) > memoByteLimit ? m.send_memo_too_long() : undefined;
 
-function Choices({
+function AssetChoices({
   outdated,
-  question,
   options,
   onChoose,
 }: {
   outdated: boolean;
-  question: string;
   options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   onChoose: (id: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <p>{question}</p>
+      <p>{m.agent_choose_asset()}</p>
       <div className="flex flex-wrap gap-2">
         {options.map((option) => (
           <Button
@@ -225,7 +246,7 @@ type ProposedRecipient = Extract<
   { type: "tool-propose_transfer"; state: "output-available" }
 >["output"]["recipient"];
 
-const recipientLabel = (recipient: ProposedRecipient) =>
+export const recipientLabel = (recipient: ProposedRecipient) =>
   Match.value(recipient).pipe(
     Match.tag("Wallet", ({ username }) => `@${username}`),
     Match.tag(
@@ -259,9 +280,8 @@ export function AgentToolPart({
     Match.when(
       { type: "tool-choose_asset", state: "input-available" },
       ({ toolCallId }) => (
-        <Choices
+        <AssetChoices
           outdated={outdated}
-          question={m.agent_choose_asset()}
           options={assetOptions(assets)}
           onChoose={(id) => {
             const asset = assets.find((candidate) => candidate.id === id);
@@ -273,28 +293,6 @@ export function AgentToolPart({
                 output: { asset },
               });
           }}
-        />
-      ),
-    ),
-    Match.when(
-      { type: "tool-choose_one", state: "output-available" },
-      ({ output }) => (
-        <Chosen>{m.agent_answered({ value: output.choice })}</Chosen>
-      ),
-    ),
-    Match.when(
-      { type: "tool-choose_one", state: "input-available" },
-      ({ toolCallId, input }) => (
-        <Choices
-          outdated={outdated}
-          question={input.question}
-          options={input.options.map((option) => ({
-            id: option,
-            label: option,
-          }))}
-          onChoose={(choice) =>
-            void answer({ tool: "choose_one", toolCallId, output: { choice } })
-          }
         />
       ),
     ),
@@ -317,16 +315,13 @@ export function AgentToolPart({
             void answer({ tool: "ask_value", toolCallId, output: { value } })
           }
         >
-          <p className="text-caption text-muted-foreground">
-            {fieldLabel[input.field]()}
-          </p>
-          <p>{input.question}</p>
+          <p>{fieldLabel[input.field]()}</p>
         </AnswerForm>
       ),
     ),
     Match.when(
       { type: "tool-ask_memo", state: "input-available" },
-      ({ toolCallId, input }) => (
+      ({ toolCallId }) => (
         <AnswerForm
           outdated={outdated}
           problem={memoProblem}
@@ -334,7 +329,7 @@ export function AgentToolPart({
             void answer({ tool: "ask_memo", toolCallId, output: { value } })
           }
         >
-          <p>{input.question}</p>
+          <p>{m.agent_ask_memo()}</p>
         </AnswerForm>
       ),
     ),
@@ -417,14 +412,8 @@ export function AgentToolPart({
     ),
     Match.when(
       { type: Match.is(...proposalTypes), state: "output-error" },
-      () => <p>{m.agent_proposal_refused()}</p>,
-    ),
-    Match.when(
-      { type: Match.is(...walletReadTypes), state: "output-error" },
-      () => (
-        <p className="text-body text-muted-foreground">
-          {m.agent_read_failed()}
-        </p>
+      ({ errorText }) => (
+        <p>{refusalTextOf(errorText, m.agent_proposal_refused)}</p>
       ),
     ),
     Match.orElse(() => null),

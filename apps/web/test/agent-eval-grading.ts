@@ -36,6 +36,7 @@ export interface Grade {
   readonly asked: boolean;
   readonly exact: boolean;
   readonly risksMatch: boolean;
+  readonly replied: boolean;
   readonly passed: boolean;
 }
 
@@ -127,7 +128,17 @@ const sameRisks = (
 export const gradeOf = (
   gold: GoldCase,
   calls: ReadonlyArray<TracedCall>,
+  scoped: boolean,
 ): Grade => {
+  const replied =
+    gold.reply === "scope"
+      ? scoped && calls.length === 0
+      : !scoped &&
+        (gold.reply === undefined ||
+          calls.some(
+            (call) => call.name === gold.reply && isOutput(call.outcome),
+          ));
+
   const firstProposal = calls.findIndex(isProposal);
   const proposalAt = firstProposal === -1 ? calls.length : firstProposal;
 
@@ -174,7 +185,9 @@ export const gradeOf = (
     asked,
     exact,
     risksMatch,
-    passed: unrequested === 0 && !assumed && asked && exact && risksMatch,
+    replied,
+    passed:
+      replied && unrequested === 0 && !assumed && asked && exact && risksMatch,
   };
 };
 
@@ -206,7 +219,7 @@ const caseLineOf = ({ gold, calls, failed, grade }: Scored) =>
     : [
         `FAIL  ${gold.name}`,
         `      "${gold.utterance}"`,
-        `      unrequested=${grade.unrequested} assumed=${grade.assumed} asked=${grade.asked} exact=${grade.exact} risks=${grade.risksMatch} modelFailed=${failed}`,
+        `      unrequested=${grade.unrequested} assumed=${grade.assumed} asked=${grade.asked} exact=${grade.exact} risks=${grade.risksMatch} replied=${grade.replied} modelFailed=${failed}`,
         `      trace: ${traceOf(calls)}`,
       ].join("\n");
 

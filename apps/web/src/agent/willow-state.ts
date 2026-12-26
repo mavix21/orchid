@@ -54,12 +54,6 @@ export const runningToolOf = (messages: ReadonlyArray<AgentMessage>) => {
     : undefined;
 };
 
-export const isWritingReply = (messages: ReadonlyArray<AgentMessage>) => {
-  const tail = replyTailOf(messages);
-
-  return tail?.type === "text" && tail.text.trim() !== "";
-};
-
 export const replyStepOf = (message: AgentMessage) =>
   message.parts
     .map((part) => ("state" in part ? part.state : part.type))
