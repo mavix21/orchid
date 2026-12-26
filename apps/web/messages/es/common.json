@@ -56,6 +56,7 @@
   "common_no_wallet_title": "No hay una cuenta aquí",
   "common_device_failed_title": "Algo falló en este dispositivo",
   "common_other_operation": "Tienes otra operación en curso.",
+  "common_unavailable_now": "No podemos hacer esto en este momento. Inténtalo más tarde.",
   "common_account_load_failed": "No pudimos cargar tu cuenta",
   "common_account_cannot_receive": "Esa cuenta no existe en Stellar",
   "common_recipient_no_trustline": "Esa cuenta no acepta {asset} todavía",

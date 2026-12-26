@@ -42,6 +42,7 @@ import {
   type WalletRow,
 } from "./Directory.server";
 import type { Holdings } from "./holdings.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { type Authorized, Transfers, pending } from "./Transfers.server";
 import {
@@ -73,6 +74,7 @@ export const transferCheckFlow = Effect.gen(function* () {
   const { route } = yield* deliveryFlow;
   const { quotaReached } = yield* claimableQuotaFlow;
   const checkLinkAsset = yield* paymentLinkAssetRefusal;
+  const sponsorship = yield* sponsorshipFlow;
 
   const observing: TransferEffects = {
     settle: (held) => Effect.succeed(pending(held)),
@@ -309,6 +311,10 @@ export const transferCheckFlow = Effect.gen(function* () {
       return new UnclaimedFundsLimitReached({
         limit: claimableQuota.paymentLink,
       });
+
+    const unsponsored = yield* sponsorship.refusal("unclaimedFunds");
+
+    if (Option.isSome(unsponsored)) return unsponsored.value;
 
     return new PaymentLinkAssessment();
   });

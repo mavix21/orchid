@@ -48,6 +48,7 @@ import {
 } from "./wallet-link-receive.server";
 import { orSignedMeanwhile, sameStoredOrder } from "./overtaken-order.server";
 import { transferReconcileFlow } from "./wallet-reconcile.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { live } from "./wallet-reads.server";
 
 export const assetFlow = Effect.gen(function* () {
@@ -56,6 +57,7 @@ export const assetFlow = Effect.gen(function* () {
   const directory = yield* Directory;
   const transfers = yield* Transfers;
   const reconcileTransfer = yield* transferReconcileFlow;
+  const sponsorship = yield* sponsorshipFlow;
 
   const reconcileOrder = Effect.fn("Wallet.reconcileAsset")(function* (
     stored: AssetAuthorized,
@@ -266,18 +268,30 @@ export const assetFlow = Effect.gen(function* () {
 
         if (Option.isNone(sealed))
           return new AssetDraft({ request: stored.request });
-        const authorized = yield* orders.authorize(stored, sealed.value);
+
+        const authorized = yield* orders.authorize(
+          stored,
+          sealed.value,
+          yield* sponsorship.admission(`asset:${order.id}`, sealed.value),
+        );
 
         return yield* Match.valueTags(authorized, {
           SlotOccupied: () =>
             Effect.succeed(new AssetDraft({ request: stored.request })),
           WalletInactive: () => Effect.succeed(new NotOpened()),
+          SponsorshipUnavailable: Effect.succeed,
           AssetAuthorized: reconcileWallet,
           AssetConcluded: (concluded) => walletStep(concluded.receipt),
           AssetProposed: (proposed) =>
             Effect.succeed(new AssetDraft({ request: proposed.request })),
         });
       }
+    }
+
+    if (Predicate.isTagged(plan, "OpenTrustline")) {
+      const unsponsored = yield* sponsorship.refusal("trustline");
+
+      if (Option.isSome(unsponsored)) return unsponsored.value;
     }
 
     const request = yield* chain.draftAsset(order.wallet, plan);

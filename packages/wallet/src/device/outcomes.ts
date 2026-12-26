@@ -43,6 +43,7 @@ import {
   type NotSponsored,
   type Opened,
   type OpeningPending,
+  type SponsorshipUnavailable,
   Username,
   type HumanCheckRefused,
   type UsernameTaken,
@@ -174,6 +175,7 @@ export type DeviceOverview =
 export type CreateOutcome =
   | InvalidAddress
   | NotSponsored
+  | SponsorshipUnavailable
   | Opened
   | OpeningPending
   | UsernameTaken

@@ -9,7 +9,7 @@ import type {
   SenderBusy,
   UnclaimedFundsLimitReached,
 } from "./index";
-import type { NotOpened } from "./standing";
+import type { NotOpened, SponsorshipUnavailable } from "./standing";
 
 export const TransferId = Schema.String.check(Schema.isUUID(4)).pipe(
   Schema.brand("TransferId"),
@@ -131,4 +131,5 @@ export type PaymentLinkAssessmentStep =
   | SenderBusy
   | InvalidAddress
   | UnclaimedFundsLimitReached
+  | SponsorshipUnavailable
   | AssetUnsupported;

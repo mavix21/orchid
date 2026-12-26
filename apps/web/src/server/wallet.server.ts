@@ -20,6 +20,8 @@ import {
   RequestPayments,
   SessionCookie,
   type SessionGrant,
+  SponsorshipBudget,
+  SponsorshipLimits,
   StroopsPerOperation,
   Wallet,
   WalletSettings,
@@ -45,7 +47,16 @@ import { servedOrigins } from "./served-origins.server";
 import { workQueueLayer } from "./work-queue.server";
 
 export const walletSettingsLayer = Layer.suspend(() =>
-  Layer.merge(
+  Layer.mergeAll(
+    Layer.succeed(
+      SponsorshipLimits,
+      Schema.decodeSync(SponsorshipBudget)({
+        newSponsorship: env.NEW_SPONSORSHIP,
+        daily: env.SPONSORSHIP_DAILY_LIMIT_STROOPS,
+        outstanding: env.SPONSORSHIP_OUTSTANDING_LIMIT_STROOPS,
+        redemptionFloor: env.SPONSORSHIP_REDEMPTION_FLOOR_STROOPS,
+      }),
+    ),
     Layer.succeed(
       FeeCeiling,
       Schema.decodeSync(StroopsPerOperation)(

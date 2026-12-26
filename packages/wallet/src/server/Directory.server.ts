@@ -11,6 +11,7 @@ import {
   HumanCheckRefused,
   OpeningDraft,
   Profile,
+  type SponsorshipUnavailable,
   Username,
   WalletClaim,
 } from "../contract";
@@ -21,6 +22,10 @@ import { markRecovered, noAttempt } from "./recovered-wallets.server";
 import type { SealedOpening } from "./opening-attempt.server";
 import { stuckOpenings } from "./opening-sweep.server";
 import { walletLock } from "./slot.server";
+import {
+  type Admission,
+  orSponsorshipUnavailable,
+} from "./Sponsorships.server";
 import { StoreFailure, stored } from "./store-failure.server";
 import { usernames, wallets } from "./tables.server";
 import {
@@ -81,7 +86,11 @@ export class Directory extends Context.Service<
       sealed: Sealed,
       claim: WalletClaim,
       binding: Binding,
-    ): Effect.Effect<WalletRow | Unavailable, StoreFailure>;
+      admit: Admission,
+    ): Effect.Effect<
+      WalletRow | Unavailable | SponsorshipUnavailable,
+      StoreFailure
+    >;
     activate(
       row: WalletRow,
     ): Effect.Effect<Option.Option<Profile>, StoreFailure>;
@@ -194,6 +203,7 @@ export class Directory extends Context.Service<
         sealed: Sealed,
         claim: WalletClaim,
         binding: Binding,
+        admit: Admission,
       ) {
         const unchanged = and(
           scope,
@@ -231,6 +241,8 @@ export class Directory extends Context.Service<
               })
               .where(unchanged)
               .returning();
+
+            yield* admit(tx, prepared === "verified" ? "new" : "protected");
 
             return written[0];
           }),
@@ -351,8 +363,12 @@ export class Directory extends Context.Service<
         unopened: (row) => stored(unopened(row)),
         start: (address, initial) => stored(start(address, initial)),
         draft: (row, request) => stored(draft(row, request)),
-        seal: (row, sealed, claim, binding) =>
-          stored(proven(seal(row, sealed, claim, binding))),
+        seal: (row, sealed, claim, binding, admit) =>
+          stored(
+            orSponsorshipUnavailable(
+              proven(seal(row, sealed, claim, binding, admit)),
+            ),
+          ),
         activate: (row) => stored(activate(row)),
         recover: (row) =>
           stored(markRecovered(row).pipe(Effect.provideService(Database, db))),

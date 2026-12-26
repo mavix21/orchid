@@ -25,6 +25,7 @@ import { Transfers } from "../src/server/Transfers.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { assertTagged } from "./tagged";
 import {
+  admitted,
   accountState,
   addressOf,
   approve,
@@ -273,6 +274,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
                 hash: "late",
                 expiresAt: stale.request.expiresAt,
               }),
+              admitted,
             ),
           ).pipe(Effect.flip);
           expect(yield* authorizedTransfers).toEqual([]);

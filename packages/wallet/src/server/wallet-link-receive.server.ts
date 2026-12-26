@@ -50,6 +50,7 @@ import { StoreFailure } from "./Directory.server";
 import { recoverablePaymentLinks } from "./unclaimed-funds.server";
 import { type FundedLink, Transfers } from "./Transfers.server";
 import { externalLinkClaimFlow } from "./wallet-link-external.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { live } from "./wallet-reads.server";
 
 type Reconcile = (
@@ -90,6 +91,7 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
     const chain = yield* Chain;
     const orders = yield* AssetOrders;
     const transfers = yield* Transfers;
+    const sponsorship = yield* sponsorshipFlow;
 
     const liveLink = Effect.fn("Wallet.liveLink")(function* (
       link: AccountAddress,
@@ -369,12 +371,17 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
         if (Option.isNone(sealed) || !(yield* current(stored.request)))
           return new AssetDraft({ request: stored.request });
 
-        const authorized = yield* orders.authorize(stored, sealed.value);
+        const authorized = yield* orders.authorize(
+          stored,
+          sealed.value,
+          yield* sponsorship.admission(`asset:${order.id}`, sealed.value),
+        );
 
         return yield* Match.valueTags(authorized, {
           SlotOccupied: () =>
             Effect.succeed(new AssetDraft({ request: stored.request })),
           WalletInactive: () => Effect.succeed(new NotOpened()),
+          SponsorshipUnavailable: Effect.succeed,
           AssetAuthorized: (entry) =>
             settled(entry).pipe(Effect.flatMap(walletStep)),
           AssetConcluded: (concluded) => walletStep(concluded.receipt),

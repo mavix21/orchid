@@ -11,6 +11,7 @@ import {
   LinkRecipient,
   RecipientCannotReceive,
   type ResolvedRecipient,
+  type SponsorshipUnavailable,
   type TransferOrder,
   sameAsset,
   needsTrustline,
@@ -20,6 +21,7 @@ import { Chain } from "./Chain.server";
 import { type QuotaCheck, claimableQuotaFlow } from "./claimable-quota.server";
 import type { Holdings } from "./holdings.server";
 import { rpcReadConcurrency } from "./settings.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 
 export type TransferTerms = Pick<
   TransferOrder,
@@ -37,6 +39,7 @@ export const DeliveryRoute = Data.taggedEnum<DeliveryRoute>();
 type DeliveryRefusal =
   | AssetUnsupported
   | UnclaimedFundsLimitReached
+  | SponsorshipUnavailable
   | RecipientCannotReceive;
 
 export const isDeliveryRoute = (
@@ -92,6 +95,7 @@ export const deliveryFlow = Effect.gen(function* () {
   const chain = yield* Chain;
   const { quotaFull } = yield* claimableQuotaFlow;
   const checkLinkAsset = yield* paymentLinkAssetRefusal;
+  const sponsorship = yield* sponsorshipFlow;
 
   const route = Effect.fn("Wallet.deliveryRoute")(function* (
     terms: TransferTerms,
@@ -108,6 +112,10 @@ export const deliveryFlow = Effect.gen(function* () {
         return new UnclaimedFundsLimitReached({
           limit: claimableQuota.paymentLink,
         });
+
+      const unsponsored = yield* sponsorship.refusal("unclaimedFunds");
+
+      if (Option.isSome(unsponsored)) return unsponsored.value;
 
       return DeliveryRoute.PaymentLink({ address: recipient.address });
     }
@@ -139,6 +147,10 @@ export const deliveryFlow = Effect.gen(function* () {
         return new UnclaimedFundsLimitReached({
           limit: claimableQuota.username,
         });
+
+      const unsponsored = yield* sponsorship.refusal("unclaimedFunds");
+
+      if (Option.isSome(unsponsored)) return unsponsored.value;
 
       return DeliveryRoute.Claimable({ address: recipient.address });
     }

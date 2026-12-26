@@ -152,6 +152,12 @@ const readOutcome = (
       ),
     NotSponsored: () =>
       concluded(m.opening_not_sponsored_title(), m.opening_not_sponsored()),
+    SponsorshipUnavailable: () =>
+      concluded(
+        m.opening_unavailable_title(),
+        m.opening_unavailable(),
+        m.common_retry(),
+      ),
     InvalidAddress: () =>
       concluded(m.opening_invalid_address_title(), m.opening_invalid_address()),
     NoWallet: () =>

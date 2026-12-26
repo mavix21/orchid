@@ -15,6 +15,7 @@ import {
   AssetOrderId,
   type UnclaimedFundsId,
   type SigningRequest,
+  type SponsorshipUnavailable,
 } from "../contract";
 import { maxSponsoredTrustlines } from "../policy";
 import { assetColumns, assetFromColumns, network } from "../record-network";
@@ -25,6 +26,10 @@ import {
   Rejected,
   Sealed,
 } from "./Chain.server";
+import {
+  type Admission,
+  orSponsorshipUnavailable,
+} from "./Sponsorships.server";
 import { StoreFailure, stored } from "./store-failure.server";
 import {
   authorizeExternalOrder,
@@ -106,14 +111,19 @@ export class AssetOrders extends Context.Service<
     authorize(
       proposed: AssetProposed,
       sealed: Sealed,
+      admit: Admission,
     ): Effect.Effect<
-      StoredAssetOrder | SlotOccupied | WalletInactive,
+      StoredAssetOrder | SlotOccupied | WalletInactive | SponsorshipUnavailable,
       StoreFailure
     >;
     authorizeExternal(
       proposed: AssetProposed,
       sealed: Sealed,
-    ): Effect.Effect<StoredAssetOrder | SlotOccupied, StoreFailure>;
+      admit: Admission,
+    ): Effect.Effect<
+      StoredAssetOrder | SlotOccupied | SponsorshipUnavailable,
+      StoreFailure
+    >;
 
     conclude(
       id: AssetOrderId,
@@ -285,7 +295,11 @@ export class AssetOrders extends Context.Service<
           : yield* found(proposed.order.id);
       });
 
-      const authorize = (proposed: AssetProposed, sealed: Sealed) =>
+      const authorize = (
+        proposed: AssetProposed,
+        sealed: Sealed,
+        admit: Admission,
+      ) =>
         db.transaction((tx) =>
           Effect.gen(function* () {
             if (!(proposed.order instanceof AssetOrder))
@@ -333,7 +347,13 @@ export class AssetOrders extends Context.Service<
             if (paying[0] || (held[0] && held[0].id !== id))
               return new SlotOccupied();
 
-            return yield* commitAuthorization(tx, proposed, sealed, decode);
+            return yield* commitAuthorization(
+              tx,
+              proposed,
+              sealed,
+              decode,
+              admit,
+            );
           }),
         );
 
@@ -456,7 +476,11 @@ export class AssetOrders extends Context.Service<
       const announce = announcer(yield* WorkQueue);
 
       const announceAuthorized = (
-        outcome: StoredAssetOrder | SlotOccupied | WalletInactive,
+        outcome:
+          | StoredAssetOrder
+          | SlotOccupied
+          | WalletInactive
+          | SponsorshipUnavailable,
       ) =>
         Predicate.isTagged(outcome, "AssetAuthorized")
           ? announce(new ReconcileAssetOrder({ id: outcome.order.id }))
@@ -477,13 +501,17 @@ export class AssetOrders extends Context.Service<
           stored(propose(order, request, opens)),
         redraft: (proposed, request, opens) =>
           stored(redraft(proposed, request, opens)),
-        authorize: (proposed, sealed) =>
+        authorize: (proposed, sealed, admit) =>
           stored(
-            authorize(proposed, sealed).pipe(Effect.tap(announceAuthorized)),
+            authorize(proposed, sealed, admit).pipe(
+              orSponsorshipUnavailable,
+              Effect.tap(announceAuthorized),
+            ),
           ),
-        authorizeExternal: (proposed, sealed) =>
+        authorizeExternal: (proposed, sealed, admit) =>
           stored(
-            authorizeExternalOrder(proposed, sealed, decode).pipe(
+            authorizeExternalOrder(proposed, sealed, decode, admit).pipe(
+              orSponsorshipUnavailable,
               Effect.provideService(Database, db),
               Effect.tap(announceAuthorized),
             ),

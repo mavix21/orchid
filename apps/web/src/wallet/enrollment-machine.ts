@@ -138,6 +138,7 @@ const refusalMessage = (refusal: Refusal, moment: Moment) =>
     CorruptDeviceWallet: () => m.corrupt_device_wallet(),
     ChallengeRefused: () => m.enrollment_lapsed(),
     RegistrationRefused: () => m.enrollment_registration_refused(),
+    SponsorshipUnavailable: () => m.enrollment_unavailable(),
     UnsupportedDevice: () => m.device_cannot_store_key(),
     LinkCodeMismatch: () => m.enrollment_link_mismatch(),
     ...whenUnavailable(unavailableMessage),

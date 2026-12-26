@@ -52,7 +52,12 @@ import {
   PayoutUnavailable,
   LocalAmount,
 } from "./payouts";
-import { NeedsReopening, NotOpened, UnclaimedFunds } from "./standing";
+import {
+  NeedsReopening,
+  NotOpened,
+  SponsorshipUnavailable,
+  UnclaimedFunds,
+} from "./standing";
 
 export * from "./approval";
 
@@ -153,6 +158,7 @@ export const OpenStep = Schema.Union([
   HumanCheckRefused,
   InvalidAddress,
   NotSponsored,
+  SponsorshipUnavailable,
 ]);
 
 export type OpenStep = typeof OpenStep.Type;
@@ -162,6 +168,7 @@ export const EnrollmentChallengeStep = Schema.Union([
   UsernameTaken,
   AddressBound,
   HumanCheckRefused,
+  SponsorshipUnavailable,
 ]);
 
 export type EnrollmentChallengeStep = typeof EnrollmentChallengeStep.Type;
@@ -176,6 +183,7 @@ export const EnrollStep = Schema.Union([
   NotSponsored,
   ChallengeRefused,
   RegistrationRefused,
+  SponsorshipUnavailable,
 ]);
 
 export type EnrollStep = typeof EnrollStep.Type;
@@ -486,6 +494,7 @@ export const TransferStep = Schema.Union([
   UnclaimedFundsLimitReached,
   AssetUnsupported,
   AssetBusy,
+  SponsorshipUnavailable,
 ]);
 
 export type TransferStep = typeof TransferStep.Type;
@@ -542,6 +551,7 @@ export const AssessmentStep = Schema.Union([
   RecipientCannotReceive,
   UnclaimedFundsLimitReached,
   AssetUnsupported,
+  SponsorshipUnavailable,
 ]);
 
 export type AssessmentStep = typeof AssessmentStep.Type;
@@ -563,6 +573,7 @@ export const AssetStep = Schema.Union([
   NotClaimable,
   UnclaimedFundsGone,
   LinkUnclaimable,
+  SponsorshipUnavailable,
 ]);
 
 export type AssetStep = typeof AssetStep.Type;
@@ -679,6 +690,7 @@ export const ExternalLinkStep = Schema.Union([
   UnclaimedFundsGone,
   LinkUnclaimable,
   PaymentLinkChecking,
+  SponsorshipUnavailable,
 ]);
 
 export type ExternalLinkStep = typeof ExternalLinkStep.Type;

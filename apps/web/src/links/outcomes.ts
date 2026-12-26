@@ -209,6 +209,12 @@ export const createLinkResult = (
         thenUntouched(m.link_limit({ limit })),
         "links",
       ),
+    SponsorshipUnavailable: () =>
+      new LinkScreen(
+        m.link_unavailable_title(),
+        thenUntouched(m.link_unavailable()),
+        "home",
+      ),
     AssetUnsupported: ({ reason }) => unsupportedScreen(reason, asset.code),
     SenderBusy: busyCreating,
     AssetBusy: busyCreating,
@@ -384,6 +390,7 @@ export const reclaimResult = (
       ),
     TrustlineLimitReached: ({ limit }) =>
       cannotRecover(m.link_trustline_limit({ limit, asset: code })),
+    SponsorshipUnavailable: () => cannotRecover(m.common_unavailable_now()),
     AssetUnsupported: () =>
       cannotRecover(m.link_own_cannot_receive({ asset: code })),
     NotClaimable: ({ claimableAt }) =>

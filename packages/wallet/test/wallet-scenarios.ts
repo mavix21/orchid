@@ -42,6 +42,10 @@ import { PasskeyConsent } from "../src/server/PasskeyConsent.server";
 import { SessionCookie } from "../src/server/Principal.server";
 import { mintedClaims, sealToken } from "../src/server/session-token.server";
 import { RateLimits } from "../src/server/RateLimits.server";
+import {
+  type Admission,
+  Sponsorships,
+} from "../src/server/Sponsorships.server";
 import type { WalletSettings } from "../src/server/settings.server";
 import { transfers } from "../src/server/tables.server";
 import { Transfers } from "../src/server/Transfers.server";
@@ -83,11 +87,14 @@ export const stores = Layer.mergeAll(
   AssetOrders.layer,
   Backups.layer,
   Deposits.layer,
+  Sponsorships.layer,
 ).pipe(Layer.provide(dbLayer), Layer.provide(recordingQueue));
 
 export const bindingAllowed = checkedBinding(
   Effect.succeed(Option.none<HumanCheckRefused>()),
 );
+
+export const admitted: Admission = () => Effect.void;
 
 export const payoutCompletesAfter = Duration.minutes(1);
 

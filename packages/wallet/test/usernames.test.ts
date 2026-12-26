@@ -19,6 +19,7 @@ import { Directory } from "../src/server/Directory.server";
 import { checkedBinding } from "../src/server/username-standing.server";
 import { assertTagged } from "./tagged";
 import {
+  admitted,
   addressOf,
   approveOpening,
   checkRecipient,
@@ -174,6 +175,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                     Effect.as(Option.none<HumanCheckRefused>()),
                   ),
               ),
+              admitted,
             ),
           );
 

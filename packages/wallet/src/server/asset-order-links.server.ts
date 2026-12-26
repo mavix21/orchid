@@ -21,6 +21,7 @@ import {
   type StoredOrder,
   StoredExternalOrder,
 } from "./asset-order-records.server";
+import type { Admission } from "./Sponsorships.server";
 import type { Transaction } from "./transaction.server";
 import { SlotOccupied, walletLock } from "./slot.server";
 import { assetOrders, transfers, usernames, wallets } from "./tables.server";
@@ -134,9 +135,10 @@ export const commitAuthorization = (
   proposed: AssetProposed,
   sealed: Sealed,
   decode: Decode,
+  admit: Admission,
 ) =>
   Effect.gen(function* () {
-    const { id } = proposed.order;
+    const { id, action } = proposed.order;
 
     const commitAt = yield* Clock.currentTimeMillis;
 
@@ -163,7 +165,14 @@ export const commitAuthorization = (
       )
       .returning();
 
-    if (written[0]) return yield* decode(written[0]);
+    if (written[0]) {
+      yield* admit(
+        tx,
+        Predicate.isTagged(action, "OpenTrustline") ? "new" : "protected",
+      );
+
+      return yield* decode(written[0]);
+    }
 
     const fresh = yield* tx
       .select()
@@ -182,6 +191,7 @@ export const authorizeExternalOrder = (
   proposed: AssetProposed,
   sealed: Sealed,
   decode: Decode,
+  admit: Admission,
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -210,7 +220,7 @@ export const authorizeExternalOrder = (
 
         if (held.some((row) => row.id !== id)) return new SlotOccupied();
 
-        return yield* commitAuthorization(tx, proposed, sealed, decode);
+        return yield* commitAuthorization(tx, proposed, sealed, decode, admit);
       }),
     );
   });

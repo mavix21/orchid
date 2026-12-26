@@ -65,6 +65,8 @@
   "link_insufficient_title": "You don't have enough {asset}",
   "link_limit_title": "You already have {limit} open links",
   "link_limit": "You can have up to {limit} at a time. Take the money back from one to create another.",
+  "link_unavailable_title": "We can't create links right now",
+  "link_unavailable": "Try again later.",
   "link_not_opened_title": "You can't create links yet",
   "link_unprepared_title": "We couldn't prepare your link",
   "link_try_again": "Try again.",

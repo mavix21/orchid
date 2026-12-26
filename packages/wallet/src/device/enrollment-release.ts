@@ -64,6 +64,7 @@ export const enrollmentRelease = (
       UsernameTaken: refusedBeforeCommit,
       ChallengeRefused: refusedBeforeCommit,
       RegistrationRefused: refusedBeforeCommit,
+      SponsorshipUnavailable: refusedBeforeCommit,
       AddressBound: () => refusedBeforeCommit(new InvalidResponse()),
       InvalidAddress: () => refusedBeforeCommit(new InvalidResponse()),
       NotSponsored: () => refusedBeforeCommit(new InvalidResponse()),

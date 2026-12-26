@@ -52,5 +52,6 @@
   "agent_no_memo": "This payment doesn’t need a memo. Leave it out and try again.",
   "agent_cannot_receive": "That account can’t receive this payment.",
   "agent_link_limit": "Take the money back from an open link before creating another.",
+  "agent_sponsorship_unavailable": "We can't create links or hold payments for others right now. Try again later.",
   "agent_link_not_found": "I couldn’t find that link among your open links."
 }

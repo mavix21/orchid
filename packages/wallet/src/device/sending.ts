@@ -192,6 +192,7 @@ export function sendTransfer<R>(
           MemoNotAllowed: finished,
           RecipientCannotReceive: finished,
           UnclaimedFundsLimitReached: finished,
+          SponsorshipUnavailable: finished,
           AssetUnsupported: finished,
           AssetBusy: finished,
         });

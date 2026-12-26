@@ -169,6 +169,8 @@ export function deviceOpening(
           Effect.succeed({ done: Option.some(outcome), pause: false }),
         InvalidAddress: (outcome) =>
           Effect.succeed({ done: Option.some(outcome), pause: false }),
+        SponsorshipUnavailable: (outcome) =>
+          Effect.succeed({ done: Option.some(outcome), pause: false }),
         NotSponsored: (outcome) =>
           Effect.succeed({ done: Option.some(outcome), pause: false }),
       });

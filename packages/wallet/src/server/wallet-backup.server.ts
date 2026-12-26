@@ -39,7 +39,7 @@ import { type Binding, unavailability } from "./username-standing.server";
 const verifiableAlgorithm = Schema.Literals(["ES256", "RS256"]);
 
 export const backupFlow = Effect.gen(function* () {
-  const { openWith, admittedApplicant } = yield* openingFlow;
+  const { openWith, admittedApplicant, newOpeningRefusal } = yield* openingFlow;
   const { assertedBackup } = yield* passkeyAssertionFlow;
   const backups = yield* Backups;
   const directory = yield* Directory;
@@ -121,7 +121,7 @@ export const backupFlow = Effect.gen(function* () {
       token: Option.Option<HumanCheckToken>,
     ): Effect.fn.Return<
       EnrollmentChallengeStep,
-      StoreFailure | HumanCheckUnavailable
+      StoreFailure | HumanCheckUnavailable | ChainUnreachable
     > {
       const refused = unavailability(yield* directory.available(claim));
 
@@ -130,6 +130,10 @@ export const backupFlow = Effect.gen(function* () {
       const verdict = yield* humanCheck.verify(token);
 
       if (Option.isSome(verdict)) return verdict.value;
+
+      const unsponsored = yield* newOpeningRefusal;
+
+      if (Option.isSome(unsponsored)) return unsponsored.value;
 
       return new ChallengeIssued({
         challenge: yield* backups.issueEnrollment(claim.address),
@@ -226,6 +230,7 @@ export const backupFlow = Effect.gen(function* () {
       AddressBound: Effect.succeed,
       InvalidAddress: Effect.succeed,
       NotSponsored: Effect.succeed,
+      SponsorshipUnavailable: Effect.succeed,
     });
   });
 
