@@ -32,6 +32,8 @@ export class LinkReceiveFacts extends Schema.TaggedClass<LinkReceiveFacts>()(
     channel: AccountAddress,
     link: AccountAddress,
     reserveSponsor: AccountAddress,
+    cleanupSigner: AccountAddress,
+    cleanupFallback: AccountAddress,
     createsLinkAccount: Schema.Boolean,
     destination: DestinationAddress,
     unclaimedFunds: UnclaimedFundsId,
@@ -45,6 +47,8 @@ export interface LinkReceiveInput {
   readonly channel: Account;
   readonly link: AccountAddress;
   readonly reserveSponsor: AccountAddress;
+  readonly cleanupSigner: AccountAddress;
+  readonly cleanupFallback: AccountAddress;
   readonly createsLinkAccount: boolean;
   readonly destination: DestinationAddress;
   readonly unclaimedFunds: UnclaimedFundsId;
@@ -111,11 +115,17 @@ export function draftLinkReceive(input: LinkReceiveInput): UnsignedEnvelope {
       .addOperation(
         Operation.setOptions({
           source: input.link,
+          signer: { ed25519PublicKey: input.cleanupFallback, weight: 1 },
+        }),
+      )
+      .addOperation(
+        Operation.setOptions({
+          source: input.link,
           masterWeight: 0,
           lowThreshold: 1,
           medThreshold: 1,
           highThreshold: 1,
-          signer: { ed25519PublicKey: input.reserveSponsor, weight: 1 },
+          signer: { ed25519PublicKey: input.cleanupSigner, weight: 1 },
         }),
       )
       .addOperation(
@@ -148,11 +158,19 @@ export function readLinkReceive(
   const claim = tx.operations.find((op) => op.type === "claimClaimableBalance");
   const payment = tx.operations.find((op) => op.type === "payment");
 
+  const [cleanupFallback, cleanupSigner] = tx.operations.flatMap((op) =>
+    op.type === "setOptions" && op.signer?.ed25519PublicKey !== undefined
+      ? [op.signer.ed25519PublicKey]
+      : [],
+  );
+
   if (
     sponsoring?.type !== "beginSponsoringFutureReserves" ||
     !sponsoring.source ||
     claim?.type !== "claimClaimableBalance" ||
-    payment?.type !== "payment"
+    payment?.type !== "payment" ||
+    cleanupFallback === undefined ||
+    cleanupSigner === undefined
   )
     return Option.none();
 
@@ -174,6 +192,8 @@ export function readLinkReceive(
     channel: Schema.decodeSync(AccountAddress)(tx.source),
     link: Schema.decodeSync(AccountAddress)(sponsoring.sponsoredId),
     reserveSponsor: Schema.decodeSync(AccountAddress)(sponsoring.source),
+    cleanupSigner: Schema.decodeSync(AccountAddress)(cleanupSigner),
+    cleanupFallback: Schema.decodeSync(AccountAddress)(cleanupFallback),
     createsLinkAccount,
     destination,
     unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(claim.balanceId),

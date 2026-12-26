@@ -174,7 +174,7 @@ Prerequisites: Bun, Node.js 22.12+ and Docker running.
 
 Setup installs dependencies, starts the local Postgres container `orchid-postgres` on port `55432`, applies migrations and configures the gitignored `apps/web/.dev.vars`. It is safe to rerun: it keeps existing values and reuses the main checkout's config in a worktree.
 
-Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. A testnet reset wipes these accounts; rerun setup to fund and open them again.
+Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. It generates the link cleanup signer and its fallback, and keeps the fallback's secret in `~/.orchid`, outside the app. A testnet reset wipes these accounts; rerun setup to fund and open them again.
 
 ### Willow (payments assistant)
 

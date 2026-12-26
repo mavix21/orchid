@@ -132,7 +132,7 @@ it.effect("a link cleanup bids within the same ceiling", () =>
       "https://cleanup.test",
       "2000",
       () => feeStatsReply("900000"),
-      [signedForBy(holder, rotatedSigners.reserveSponsor), ...operatingEntries],
+      [signedForBy(holder, rotatedSigners.linkCleanup), ...operatingEntries],
     );
 
     const cleanup = yield* Chain.use((c) => c.sealLinkCleanup(address)).pipe(

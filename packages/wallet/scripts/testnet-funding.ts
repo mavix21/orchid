@@ -74,6 +74,16 @@ export const fundedTestnetKeypair = async () => {
   return keypair;
 };
 
+export const generatedLinkCleanupKeys = () => {
+  const fallback = Keypair.random();
+
+  return {
+    secret: Keypair.random().secret(),
+    fallbackAddress: fallback.publicKey(),
+    fallbackSecret: fallback.secret(),
+  };
+};
+
 export const testnetAddress = (secret: string) =>
   Keypair.fromSecret(secret).publicKey();
 

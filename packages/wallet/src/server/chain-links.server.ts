@@ -20,8 +20,14 @@ import type { StroopsPerOperation } from "../stellar/fee-bids.server";
 import { sealFeeBump } from "../stellar/fee-bump.server";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { AccountState } from "../stellar/ledger.server";
-import type { UnauthorizedAccounts } from "../stellar/signing-authority.server";
-import type { OperatingAccount } from "../stellar/signing-keys.server";
+import type {
+  MissingAuthorities,
+  RequiredAuthority,
+} from "../stellar/signing-authority.server";
+import type {
+  LinkCleanupKeys,
+  OperatingAccount,
+} from "../stellar/signing-keys.server";
 import type { StoreFailure } from "./store-failure.server";
 
 export interface LinkReceive {
@@ -58,7 +64,8 @@ export interface LinkChain {
 export const linkChain = (
   reserveSponsor: OperatingAccount,
   feePayer: OperatingAccount,
-  unauthorizedAccounts: UnauthorizedAccounts,
+  linkCleanup: LinkCleanupKeys,
+  authoritiesMissing: MissingAuthorities,
   account: (
     address: AccountAddress,
   ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
@@ -94,6 +101,8 @@ export const linkChain = (
           ...receive,
           channel: yield* leaseChannel(maxTime),
           reserveSponsor: reserveSponsor.address,
+          cleanupSigner: linkCleanup.signerAddress,
+          cleanupFallback: linkCleanup.fallbackAddress,
           minTime,
           maxTime,
         }),
@@ -107,15 +116,35 @@ export const linkChain = (
 
       if (Option.isNone(state)) return Option.none();
 
-      const unauthorized = yield* unauthorizedAccounts([
-        { address: link, signer: reserveSponsor.signer, threshold: "high" },
-        { ...feePayer, threshold: "low" },
+      const feeAuthority: RequiredAuthority = { ...feePayer, threshold: "low" };
+
+      const mergeAuthorities = [linkCleanup.signer, reserveSponsor.signer].map(
+        (signer): RequiredAuthority => ({
+          address: link,
+          signer,
+          threshold: "high",
+        }),
+      );
+
+      const missing = yield* authoritiesMissing([
+        feeAuthority,
+        ...mergeAuthorities,
       ]);
 
-      if (unauthorized.length > 0) {
+      const merging = mergeAuthorities.find(
+        (authority) => !missing.includes(authority),
+      );
+
+      if (merging === undefined || missing.includes(feeAuthority)) {
         yield* Effect.logWarning(
           "Link cleanup waits for a signer with authority",
-          { link, unauthorized },
+          {
+            link,
+            missing: missing.map(({ address, signer }) => ({
+              account: address,
+              signer: signer.publicKey(),
+            })),
+          },
         );
 
         return Option.none();
@@ -130,7 +159,7 @@ export const linkChain = (
         maxTime,
       );
 
-      merge.sign(reserveSponsor.signer);
+      merge.sign(merging.signer);
 
       return Option.some(
         new LinkCleanup({

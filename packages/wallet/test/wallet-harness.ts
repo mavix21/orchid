@@ -32,6 +32,8 @@ const settings = Layer.succeed(WalletSettings, {
   reserveSponsorSecret: Redacted.make("unused-reserve-sponsor"),
   feePayerAddress: randomAddress(),
   feePayerSecret: Redacted.make("unused-fee-payer"),
+  linkCleanupSecret: Redacted.make("unused"),
+  linkCleanupFallbackAddress: randomAddress(),
   passkeyOrigins: [passkeyOrigin],
   humanCheckSecret: Redacted.make("human-check-secret"),
   sessionSecret: Redacted.make("session-secret"),

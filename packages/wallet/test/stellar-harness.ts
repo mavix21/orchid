@@ -65,6 +65,7 @@ import { linkFlows } from "./link-fixtures";
 import { ledgersHttp, resetLedgers } from "./rpc-events";
 import {
   channel,
+  cleanupKeys,
   feePayer,
   reserveSponsor,
   rotatedSigners,
@@ -146,9 +147,16 @@ const fakeChain = Layer.effect(
 
     const holdings = holdingsReader(account, reserveSponsor);
 
+    const linkCleanup = {
+      signer: rotatedSigners.linkCleanup,
+      signerAddress: cleanupKeys.cleanupSigner,
+      fallbackAddress: cleanupKeys.cleanupFallback,
+    };
+
     const links = linkChain(
       { address: reserveSponsor, signer: rotatedSigners.reserveSponsor },
       { address: feePayer, signer: rotatedSigners.feePayer },
+      linkCleanup,
       () => Effect.succeed([]),
       account,
       () => Effect.sync(() => sourceOf(channel)),
@@ -164,7 +172,7 @@ const fakeChain = Layer.effect(
           ? ledgerDown()
           : Effect.succeed(exchangeMemoFor(addr, exchangeMemos)),
       ),
-      ...draftChain(account),
+      ...draftChain(account, linkCleanup),
       ...links,
       holdings,
       ...worldChain,

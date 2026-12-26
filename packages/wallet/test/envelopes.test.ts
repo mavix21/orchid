@@ -32,6 +32,7 @@ import {
 import {
   Applied,
   Chain,
+  DraftPurpose,
   Rejected,
   type SettlementReader,
   resolveSettlement,
@@ -54,6 +55,7 @@ import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import { accountEntryXdr } from "./rpc-answering";
 import {
   channel,
+  cleanupKeys,
   feePayer,
   feePayerAccount,
   reserveSponsor,
@@ -63,6 +65,7 @@ import {
 import {
   address,
   chainLayer,
+  chainReading,
   decodeFeeBump,
   decodeTx,
   holder,
@@ -536,29 +539,50 @@ it.each([
   );
 });
 
+const receiveRequest = (keys: Partial<typeof cleanupKeys> = {}) => {
+  const now = Math.floor(Date.now() / 1000);
+
+  const terms = {
+    link: address,
+    createsLinkAccount: true,
+    destination: Schema.decodeSync(DestinationAddress)(to),
+    unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
+      `00000000${"ab".repeat(32)}`,
+    ),
+    asset: baseAsset,
+    amount: Schema.decodeSync(PositiveAmount)("10000000"),
+  };
+
+  const request = new SigningRequest({
+    envelope: draftLinkReceive({
+      ...terms,
+      channel: new Account(channel, "123"),
+      reserveSponsor,
+      ...cleanupKeys,
+      ...keys,
+      minTime: now,
+      maxTime: now + 120,
+    }),
+    expiresAt: DateTime.makeUnsafe((now + 120) * 1000),
+  });
+
+  const current = Chain.use((c) =>
+    c.draftCurrent(request, DraftPurpose.LinkReceive({ receive: terms })),
+  ).pipe(
+    Effect.provide(chainReading([{ xdr: accountEntryXdr(channelKey, 123n) }])),
+  );
+
+  return { current, sealed: seal(request.envelope, now + 120) };
+};
+
 it.live(
   "a sealed link receive is signed by the holder, the reserve sponsor and its channel",
   () =>
     Effect.gen(function* () {
-      const now = Math.floor(Date.now() / 1000);
+      const receive = receiveRequest();
+      const sealed = yield* receive.sealed;
 
-      const envelope = draftLinkReceive({
-        channel: new Account(channel, "123"),
-        link: address,
-        reserveSponsor,
-        createsLinkAccount: true,
-        destination: Schema.decodeSync(DestinationAddress)(to),
-        unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
-          `00000000${"ab".repeat(32)}`,
-        ),
-        asset: baseAsset,
-        amount: Schema.decodeSync(PositiveAmount)("10000000"),
-        minTime: now,
-        maxTime: now + 120,
-      });
-
-      const sealed = yield* seal(envelope, now + 120);
-
+      expect(yield* receive.current).toBe(true);
       expect(
         decodeFeeBump(sealed.envelope).innerTransaction.signatures.map(
           (signature) => signature.hint.toXDR("hex"),
@@ -568,5 +592,19 @@ it.live(
           Buffer.from(signer.signatureHint()).toString("hex"),
         ),
       );
+    }),
+);
+
+it.live.each([
+  ["cleanup signer", { cleanupSigner: to }],
+  ["cleanup fallback", { cleanupFallback: to }],
+] as const)(
+  "a link receive that installs another %s is redrafted and never sealed",
+  ([, keys]) =>
+    Effect.gen(function* () {
+      const receive = receiveRequest(keys);
+
+      expect(yield* receive.current).toBe(false);
+      assertTagged(yield* receive.sealed.pipe(Effect.flip), "ApprovalInvalid");
     }),
 );

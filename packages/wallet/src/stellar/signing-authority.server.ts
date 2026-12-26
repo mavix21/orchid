@@ -1,6 +1,5 @@
 import { xdr } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
-import type { AccountAddress } from "../contract";
 import type { ChainUnreachable } from "../server/chain-errors.server";
 import { accountKey, owns, parse } from "./ledger-assets.server";
 import type { StellarRpc } from "./ledger.server";
@@ -12,9 +11,9 @@ export interface RequiredAuthority extends OperatingAccount {
   readonly threshold: keyof typeof thresholdPositions;
 }
 
-export type UnauthorizedAccounts = (
+export type MissingAuthorities = (
   required: ReadonlyArray<RequiredAuthority>,
-) => Effect.Effect<ReadonlyArray<AccountAddress>, ChainUnreachable>;
+) => Effect.Effect<ReadonlyArray<RequiredAuthority>, ChainUnreachable>;
 
 const weightOf = (
   account: xdr.AccountEntry,
@@ -39,8 +38,8 @@ const holdsAuthority = (
   return weight > 0 && needed !== undefined && weight >= needed;
 };
 
-export const unauthorizedAccounts =
-  (rpc: StellarRpc): UnauthorizedAccounts =>
+export const missingAuthorities =
+  (rpc: StellarRpc): MissingAuthorities =>
   (required) =>
     rpc.entries(required.map(({ address }) => accountKey(address))).pipe(
       Effect.map(({ entries = [] }) => {
@@ -48,15 +47,13 @@ export const unauthorizedAccounts =
           data.type === "account" ? [data.value] : [],
         );
 
-        return required
-          .filter(
-            (authority) =>
-              !accounts.some(
-                (account) =>
-                  owns(authority.address, account.accountId) &&
-                  holdsAuthority(account, authority),
-              ),
-          )
-          .map(({ address }) => address);
+        return required.filter(
+          (authority) =>
+            !accounts.some(
+              (account) =>
+                owns(authority.address, account.accountId) &&
+                holdsAuthority(account, authority),
+            ),
+        );
       }),
     );
