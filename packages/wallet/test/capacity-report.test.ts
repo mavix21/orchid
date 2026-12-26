@@ -2,16 +2,25 @@ import { expect, layer } from "@effect/vitest";
 import { Account, Keypair, xdr } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
-import { type AccountAddress, AssetOrder, ReceiveLink } from "../src/contract";
+import {
+  type AccountAddress,
+  AssetOrder,
+  OpeningDraft,
+  ReceiveLink,
+  SigningRequest,
+} from "../src/contract";
 import { LinkCleanup } from "../src/server/chain-links.server";
 import { defaultRpcTimeout } from "../src/server/settings.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { capacityReport } from "../src/stellar/capacity-report.server";
+import { channelKeypair } from "../src/stellar/channel-pool.server";
+import { draftOpening } from "../src/stellar/envelopes";
 import { sealFeeBump } from "../src/stellar/fee-bump.server";
 import { StroopsPerOperation } from "../src/stellar/fee-bids.server";
 import { accountKey, lineKey } from "../src/stellar/ledger-assets.server";
@@ -60,10 +69,10 @@ const testnetHeader = xdr.LedgerHeader.fromXDR(
   "base64",
 );
 
-const headerClosedAt = (closedAt: number) =>
+const headerClosedAt = (ledger: number, closedAt: number) =>
   new xdr.LedgerHeader({
     ...testnetHeader,
-    ledgerSeq: 200,
+    ledgerSeq: ledger,
     baseReserve: 10_000_000,
     scpValue: new xdr.StellarValue({
       ...testnetHeader.scpValue,
@@ -146,11 +155,21 @@ const openedWallet = (address: AccountAddress, sequence = 1000n) =>
     },
   ].map((entry) => ({ ...entry, extXdr: sponsoredByOrchid }));
 
+interface UnusableRead {
+  readonly header: number;
+  readonly entries: number;
+  readonly closesIn: number;
+}
+
+const closedBeforeTheRecords = { header: 199, entries: 199, closesIn: -5_000 };
+
+const advancedMidRead = { header: 200, entries: 201, closesIn: 0 };
+
 const reportFrom = (
   entries: ReadonlyArray<{ readonly key: string; readonly xdr: string }>,
-  { closedAt = Date.now(), laggingReads = 0 } = {},
+  { closesIn = 0, unusableReads = new Array<UnusableRead>() } = {},
 ) => {
-  let reads = 0;
+  let attempt = -1;
 
   return Effect.gen(function* () {
     const rpc = stellarRpc(
@@ -168,18 +187,26 @@ const reportFrom = (
     Effect.provide(
       httpClientAnswering((request) =>
         Effect.sync(() => {
+          if (rpcMethod(request) === "getLatestLedger") attempt += 1;
+
+          const unusable = unusableReads[attempt];
+
           if (rpcMethod(request) === "getLatestLedger")
-            return jsonResponse(rpcOk({ headerXdr: headerClosedAt(closedAt) }));
+            return jsonResponse(
+              rpcOk({
+                headerXdr: headerClosedAt(
+                  unusable?.header ?? 201,
+                  Date.now() + (unusable?.closesIn ?? closesIn),
+                ),
+              }),
+            );
 
           const keys = requestedLedgerKeys(request);
-          const lagging = reads < laggingReads;
-
-          reads += 1;
 
           return jsonResponse(
             rpcOk({
-              latestLedger: lagging ? 199 : 201,
-              entries: lagging
+              latestLedger: unusable?.entries ?? 201,
+              entries: unusable
                 ? []
                 : entries.filter(({ key }) => keys.includes(key)),
             }),
@@ -199,7 +226,28 @@ const walletTables = Database.use((db) =>
   ),
 );
 
-const signedCleanups = walletWithChain(() => ({
+const openingChannel = addressOf(channelKeypair(rotatedSigners.feePayer, 1));
+
+const signingChain = walletWithChain(() => ({
+  draftOpening: (address) =>
+    Effect.map(Clock.currentTimeMillis, (now) => {
+      const minTime = Math.floor(now / 1000);
+      const maxTime = minTime + 120;
+
+      return new OpeningDraft({
+        request: new SigningRequest({
+          envelope: draftOpening({
+            channel: new Account(openingChannel, "500"),
+            reserveSponsor,
+            address,
+            createAccount: true,
+            minTime,
+            maxTime,
+          }),
+          expiresAt: DateTime.makeUnsafe(maxTime * 1000),
+        }),
+      });
+    }),
   sealLinkCleanup: (link) =>
     Effect.map(DateTime.now, (now) => {
       const expiresAt = DateTime.add(now, { minutes: 2 });
@@ -293,6 +341,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             }),
             accountOnLedger(feePayer, { balance: 100_000_000n, subentries: 1 }),
             accountOnLedger(channel, { sequence: 1001n, sponsored: 2 }),
+            accountOnLedger(openingChannel, { sequence: 500n, sponsored: 2 }),
             ...openedWallet(maria.sender.address, 1001n),
             ...openedWallet(lucia.sender.address, 1000n),
             ...openedWallet(addressOf(sofia), 1000n),
@@ -332,12 +381,14 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           };
 
           expect(
-            yield* reportFrom(unsettledLedger, { laggingReads: 1 }),
+            yield* reportFrom(unsettledLedger, {
+              unusableReads: [closedBeforeTheRecords, advancedMidRead],
+            }),
           ).toEqual(unsettled);
 
           expect(
             yield* reportFrom(unsettledLedger, {
-              closedAt: Date.now() + 3_600_000,
+              closesIn: 3_600_000,
             }),
           ).toEqual({
             ...unsettled,
@@ -367,6 +418,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                 subentries: 1,
               }),
               accountOnLedger(channel, { sequence: 1002n, sponsored: 2 }),
+              accountOnLedger(openingChannel, { sequence: 501n, sponsored: 2 }),
               ...openedWallet(maria.sender.address, 1001n),
               ...openedWallet(lucia.sender.address, 1001n),
               ...openedWallet(addressOf(sofia), 1001n),
@@ -399,7 +451,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           });
 
           expect(yield* walletTables).toEqual(stored);
-        }).pipe(Effect.provide(signedCleanups)),
+        }).pipe(Effect.provide(signingChain)),
     );
 
     it.effect("reports an exhausted sponsor without refusing openings", () =>

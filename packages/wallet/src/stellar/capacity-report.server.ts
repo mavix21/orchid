@@ -7,8 +7,10 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import { and, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import * as Array from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -44,39 +46,10 @@ const largestTransactionOperations = 9;
 
 const chargedOperations = largestTransactionOperations + 1;
 
-export interface OperatorSettings {
+interface OperatorSettings {
   readonly reserveSponsor: AccountAddress;
   readonly feePayer: AccountAddress;
   readonly feeCeiling: StroopsPerOperation;
-}
-
-export interface CleanupObligations {
-  readonly accounts: number;
-  readonly reserves: bigint;
-}
-
-export interface CapacityReport {
-  readonly ledger: number;
-  readonly baseReserve: bigint;
-  readonly available: {
-    readonly reserveSponsor: bigint;
-    readonly feePayer: bigint;
-  };
-  readonly outstandingSponsorship: {
-    readonly onLedger: bigint;
-    readonly authorized: bigint;
-  };
-  readonly permanentWalletReserves: bigint;
-  readonly remainingOpenings: bigint;
-  readonly feeRunway: {
-    readonly transactions: bigint;
-    readonly operationsPerTransaction: number;
-    readonly stroopsPerOperation: bigint;
-  };
-  readonly pendingCleanups: {
-    readonly legacy: CleanupObligations;
-    readonly dedicated: CleanupObligations;
-  };
 }
 
 const decodeAddress = Schema.decodeSync(AccountAddress);
@@ -107,6 +80,7 @@ const commitmentOf = (envelope: string) => {
   return {
     source: decodeAddress(inner.source),
     sequence: BigInt(inner.sequence),
+    expiresAt: Number(inner.timeBounds?.maxTime),
     fee: BigInt(signed.fee),
     reserves: Math.max(
       ...Array.scan(
@@ -122,9 +96,9 @@ const ReceivedLink = Schema.fromJsonString(
   Schema.Struct({ action: Schema.Struct({ link: AccountAddress }) }),
 );
 
-const operatorRecords = Effect.fn("CapacityReport.records")(function* (
-  closedAt: Date,
-) {
+const unexpired = (expiresAt: PgColumn) => gte(expiresAt, sql`now()`);
+
+const operatorRecords = Effect.fn("CapacityReport.records")(function* () {
   const db = yield* Database;
 
   return yield* db.transaction(
@@ -154,7 +128,7 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
             and(
               eq(wallets.network, network),
               isNotNull(wallets.attemptHash),
-              gte(wallets.attemptExpiresAt, closedAt),
+              unexpired(wallets.attemptExpiresAt),
             ),
           );
 
@@ -165,7 +139,7 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
             and(
               eq(transfers.network, network),
               isNotNull(transfers.hash),
-              gte(transfers.expiresAt, closedAt),
+              unexpired(transfers.expiresAt),
             ),
           );
 
@@ -176,16 +150,14 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
             and(
               inNetwork,
               isNotNull(assetOrders.hash),
-              gte(assetOrders.expiresAt, closedAt),
+              unexpired(assetOrders.expiresAt),
             ),
           );
 
         const cleanups = yield* tx
           .select({ envelope: assetOrders.linkCleanupEnvelope })
           .from(assetOrders)
-          .where(
-            and(inNetwork, gte(assetOrders.linkCleanupExpiresAt, closedAt)),
-          );
+          .where(and(inNetwork, unexpired(assetOrders.linkCleanupExpiresAt)));
 
         return {
           wallets: opened.map(({ address }) => decodeAddress(address)),
@@ -203,44 +175,39 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
 
 const LatestLedger = Schema.Struct({ headerXdr: Schema.String });
 
-const latestLedger = (rpc: StellarRpc) =>
-  Effect.map(rpc.call("getLatestLedger", {}, LatestLedger), ({ headerXdr }) => {
-    const header = xdr.LedgerHeader.fromXDR(headerXdr, "base64");
-
-    return {
-      sequence: header.ledgerSeq,
-      closedAt: new Date(Number(header.scpValue.closeTime) * 1000),
-      baseReserve: BigInt(header.baseReserve),
-    };
-  });
-
 const ledgerSnapshot = (
   rpc: StellarRpc,
   keys: ReadonlyArray<xdr.LedgerKey>,
-  oldestLedger: number,
+  recordsReadAt: number,
 ) =>
   Effect.gen(function* () {
+    const { headerXdr } = yield* rpc.call("getLatestLedger", {}, LatestLedger);
+    const header = xdr.LedgerHeader.fromXDR(headerXdr, "base64");
+    const closedAt = Number(header.scpValue.closeTime);
+
     const reads = yield* Effect.forEach(
       Array.chunksOf(keys, ledgerKeysPerRead),
       rpc.entries,
       { concurrency: rpcReadConcurrency },
     );
 
-    const ledger = reads[0]?.latestLedger ?? 0;
-
     if (
-      ledger < oldestLedger ||
-      reads.some((read) => read.latestLedger !== ledger)
+      closedAt < recordsReadAt ||
+      reads.some(({ latestLedger }) => latestLedger !== header.ledgerSeq)
     )
       return yield* new ChainUnreachable({
-        cause: new Error("Stellar RPC did not answer from one current ledger"),
+        cause: new Error(
+          "Stellar RPC did not answer from one ledger closed after the records were read",
+        ),
       });
 
     return {
-      ledger,
+      ledger: header.ledgerSeq,
+      closedAt,
+      baseReserve: BigInt(header.baseReserve),
       entries: parse(reads.flatMap(({ entries = [] }) => entries)),
     };
-  }).pipe(Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }));
+  }).pipe(Effect.retry({ times: 20, schedule: Schedule.spaced("1 second") }));
 
 const sum = (values: ReadonlyArray<number>) =>
   values.reduce((total, value) => total + value, 0);
@@ -249,11 +216,12 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
   rpc: StellarRpc,
   { reserveSponsor, feePayer, feeCeiling }: OperatorSettings,
 ) {
-  const { sequence, closedAt, baseReserve } = yield* latestLedger(rpc);
-  const records = yield* stored(operatorRecords(closedAt));
+  const records = yield* stored(operatorRecords());
+
+  const recordsReadAt = Math.floor((yield* Clock.currentTimeMillis) / 1000);
   const commitments = records.envelopes.map(commitmentOf);
 
-  const { ledger, entries } = yield* ledgerSnapshot(
+  const { ledger, closedAt, baseReserve, entries } = yield* ledgerSnapshot(
     rpc,
     [
       ...[
@@ -265,7 +233,7 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
       ].map(accountKey),
       ...records.wallets.map((address) => lineKey(address, usdc)),
     ],
-    sequence,
+    recordsReadAt,
   );
 
   const accounts = new Map(
@@ -300,7 +268,11 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
   const absent = commitments.filter((commitment) => {
     const source = accounts.get(commitment.source)?.account;
 
-    return source !== undefined && source.seqNum < commitment.sequence;
+    return (
+      source !== undefined &&
+      source.seqNum < commitment.sequence &&
+      closedAt <= commitment.expiresAt
+    );
   });
 
   const authorized =
@@ -335,7 +307,7 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
     },
   );
 
-  const obligations = (trustingSponsor: boolean): CleanupObligations => {
+  const obligations = (trustingSponsor: boolean) => {
     const links = receivedLinks.filter(
       ({ signers }) =>
         signers.some(({ key }) => key.equals(sponsorKey)) === trustingSponsor,
@@ -379,5 +351,5 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
       legacy: obligations(true),
       dedicated: obligations(false),
     },
-  } satisfies CapacityReport;
+  };
 });
