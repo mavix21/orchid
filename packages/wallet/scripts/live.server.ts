@@ -32,6 +32,8 @@ if (networkProfile.setting !== "testnet")
 
 export const rpcUrl = networkProfile.stellar.rpcUrl;
 
+export const sessionSecret = Redacted.make("live-session-secret");
+
 const liveDatabase = "wallet_live";
 
 export const freshDatabase = async () => {
@@ -100,7 +102,7 @@ export const walletServices = (
         linkCleanupFallbackAddress: addressOf(Keypair.random()),
         passkeyOrigins: settings.passkeyOrigins,
         humanCheckSecret: Redacted.make("1x0000000000000000000000000000000AA"),
-        sessionSecret: Redacted.make("live-session-secret"),
+        sessionSecret: sessionSecret,
       }),
     ),
     Layer.provide(database),

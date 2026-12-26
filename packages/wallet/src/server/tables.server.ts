@@ -193,6 +193,7 @@ export const passkeyChallenges = pgTable("passkey_challenges", {
   purpose: text({
     enum: ["enrollment", "restore", "session", "consent"],
   }).notNull(),
+  address: text(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 

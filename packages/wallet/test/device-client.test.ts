@@ -62,6 +62,7 @@ import {
   reserveSponsor,
   settleAttempt,
   useDisposableDatabase,
+  verifiedOpening,
   walletTestLayer,
 } from "./stellar-harness";
 
@@ -406,7 +407,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "resumes an interrupted opening with the bound username even if another is typed",
       () =>
         Effect.gen(function* () {
-          const wallet = yield* Wallet;
+          const service = yield* Wallet;
+
+          const wallet: WalletPort = {
+            ...service,
+            open: verifiedOpening(service),
+          };
+
           const enrolled = enrolledDeviceWallet("maria");
           const { auth } = yield* installSealedWallet(enrolled);
           const device = approvingDevice(auth);

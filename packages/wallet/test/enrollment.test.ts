@@ -22,6 +22,7 @@ import {
   EnrollmentPending,
   makeEnrollmentEffects,
 } from "../src/device/enrollment";
+import { Rejected } from "../src/server/Chain.server";
 import { Principal, type SessionGrant } from "../src/server/Principal.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { network } from "../src/device-network";
@@ -36,11 +37,13 @@ import { assertTagged } from "./tagged";
 
 import {
   enrollmentPartsFor,
+  withoutReview,
   restoreBackupPhrase,
   tableRows,
 } from "./enrollment-fixtures";
 import { signingKey } from "./device-fixtures";
 import {
+  expireAttempt,
   passkeyOrigin,
   reserveSponsor,
   useDisposableDatabase,
@@ -385,6 +388,71 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
 
           expect(persisted.credential.id).toBe(auth.registered[0]?.id);
+        }),
+    );
+
+    it.effect(
+      "signs its opening again after a reload when the network rejected it, the commit's answer and session were lost and the replacement draft expired",
+      () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(clearDatabase);
+
+          const wallet = settlingOpenings(yield* Wallet);
+          let dropCommittedResponse = true;
+          const stored = memoryPendingStorage();
+          const auth = new SoftwareAuthenticator(passkeyOrigin);
+
+          const tab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              {
+                ...wallet,
+                enroll: (enrollment, approval) =>
+                  wallet
+                    .enroll(enrollment, approval)
+                    .pipe(
+                      Effect.andThen((step) =>
+                        dropCommittedResponse
+                          ? Effect.fail(new Offline())
+                          : Effect.succeed(step),
+                      ),
+                    ),
+              },
+              auth,
+              stored,
+            ),
+          );
+
+          const started = yield* tab.start("maria");
+
+          assertTagged(started, "EnrollmentPending");
+          expect(yield* tab.advance(started.review)).toEqual(new Offline());
+          dropCommittedResponse = false;
+
+          const [lost] = world.submitted;
+
+          world.evidence.set(
+            Option.getOrThrow(Option.fromNullishOr(lost)).hash,
+            new Rejected({ code: "txFailed" }),
+          );
+          world.accounts.clear();
+
+          assertTagged(yield* tab.advance(), "DraftRejected");
+
+          const resigned = Option.getOrThrow(yield* stored.read());
+
+          yield* expireAttempt(resigned.candidate.address);
+          yield* stored.write(withoutReview(resigned));
+
+          const reloaded = makeEnrollmentEffects(
+            enrollmentPartsFor(wallet, auth, stored),
+          );
+
+          const renewed = Option.getOrThrow(yield* reloaded.pending());
+
+          assertTagged(
+            yield* reloaded.advance(renewed.review),
+            "WalletEnrolled",
+          );
         }),
     );
   },

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
+  ChallengeRefused,
   Offline,
   Username,
   UsernameTaken,
@@ -156,6 +157,37 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(yield* tab.advance(renamed.review)).toEqual(new Offline());
           expect(yield* tab.discard()).toBe(false);
           expect(Option.getOrThrow(yield* tab.pending()).stage).toBe("release");
+        }),
+    );
+
+    it.effect(
+      "returns to choosing a name when the human check lapses before the opening is drafted",
+      () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(clearDatabase);
+
+          const wallet = settlingOpenings(yield* Wallet);
+          let offline = true;
+
+          const enrollment = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              {
+                ...wallet,
+                open: (claim, approval) =>
+                  offline
+                    ? Effect.fail(new Offline())
+                    : wallet.open(claim, approval),
+              },
+              new SoftwareAuthenticator(passkeyOrigin),
+            ),
+          );
+
+          expect(yield* enrollment.start("maria")).toEqual(new Offline());
+          offline = false;
+          yield* expireChallenges;
+          expect(yield* enrollment.advance()).toEqual(new ChallengeRefused());
+          expect(yield* enrollment.pending()).toEqual(Option.none());
+          expect((yield* tableRows).wallets).toEqual([]);
         }),
     );
 

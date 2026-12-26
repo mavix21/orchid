@@ -51,6 +51,7 @@ import {
   activityOf,
   claimExternally,
   username,
+  verifiedOpening,
 } from "./stellar-harness";
 
 const envelopeBalance = Schema.decodeSync(UnclaimedFundsId)(
@@ -97,10 +98,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const recipient = Keypair.random();
           const claim = claimFor(recipient, "linkreceiver");
 
-          assertTagged(
-            yield* wallet.open(claim, Option.none()),
-            "OpeningDraft",
-          );
+          assertTagged(yield* verifiedOpening(wallet)(claim), "OpeningDraft");
 
           const receiveOrder = () =>
             assetOrder(

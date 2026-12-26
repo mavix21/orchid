@@ -6,6 +6,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
@@ -15,10 +16,12 @@ import {
   AssetOrder,
   AssetOrderId,
   type CheckedRecipient,
+  CredentialId,
   type HumanCheckRefused,
   type OpeningDraft,
   PositiveAmount,
   type Recipient,
+  type ServerFailure,
   type SigningRequest,
   TransferId,
   TransferIntent,
@@ -36,6 +39,8 @@ import { Deposits } from "../src/server/Deposits.server";
 import { Directory } from "../src/server/Directory.server";
 import type { PayoutPartner } from "../src/server/PayoutPartner.server";
 import { PasskeyConsent } from "../src/server/PasskeyConsent.server";
+import { SessionCookie } from "../src/server/Principal.server";
+import { mintedClaims, sealToken } from "../src/server/session-token.server";
 import { RateLimits } from "../src/server/RateLimits.server";
 import type { WalletSettings } from "../src/server/settings.server";
 import { transfers } from "../src/server/tables.server";
@@ -94,10 +99,38 @@ export const claimFor = (key: TestKey, name: string) =>
     username: Schema.decodeSync(Username)(name),
   });
 
+const credentialId = Schema.decodeSync(CredentialId)("Y3JlZGVudGlhbA");
+
+export const tokenFor = (address: AccountAddress) =>
+  sealToken(
+    Redacted.make("session-secret"),
+    mintedClaims(address, credentialId, Date.now()),
+  );
+
+export const signedIn = <A, E, R>(
+  address: AccountAddress,
+  program: Effect.Effect<A, E, R>,
+) =>
+  Effect.flatMap(tokenFor(address), (token) =>
+    program.pipe(Effect.provideService(SessionCookie, Option.some(token))),
+  );
+
+export const verifiedOpening =
+  (wallet: WalletPort<ServerFailure>) =>
+  (claim: WalletClaim, approval: Option.Option<Approval> = Option.none()) =>
+    wallet
+      .enrollmentChallenge(claim)
+      .pipe(
+        Effect.andThen(signedIn(claim.address, wallet.open(claim, approval))),
+      );
+
 export const opening = (
   claim: WalletClaim,
-  approval: Option.Option<Approval> = Option.none(),
-) => Wallet.use((w) => w.open(claim, approval));
+  approval?: Option.Option<Approval>,
+) => Wallet.use((w) => verifiedOpening(w)(claim, approval));
+
+export const unverifiedOpening = (claim: WalletClaim) =>
+  Wallet.use((w) => w.open(claim, Option.none()));
 
 export const overviewOf = (addr: AccountAddress) =>
   Wallet.use((w) => w.overview(addr));

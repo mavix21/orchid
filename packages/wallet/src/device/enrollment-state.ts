@@ -44,6 +44,7 @@ export type PendingState = Data.TaggedEnum<{
     readonly enrollment: BackupEnrollment;
     readonly candidate: PendingCandidate;
     readonly review: Option.Option<OpeningReview>;
+    readonly released: Option.Option<Approval>;
   };
   Held: {
     readonly enrollment: BackupEnrollment;

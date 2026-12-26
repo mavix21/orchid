@@ -112,12 +112,13 @@ export function makeEnrollmentEffects(
     if (Option.isNone(restored)) return state;
 
     if (Predicate.isTagged(restored.value, "PendingActivation")) {
-      const { enrollment, candidate, review } = restored.value;
+      const { enrollment, candidate, review, released } = restored.value;
 
       state = PendingState.Sealed({
         enrollment,
         candidate,
         review: Option.fromNullishOr(review),
+        released: Option.fromNullishOr(released),
       });
 
       return state;
@@ -186,7 +187,11 @@ export function makeEnrollmentEffects(
       return Result.succeed(next);
     }
 
-    if (Predicate.isTagged(renewed, "UsernameTaken")) yield* clearPending;
+    if (
+      Predicate.isTagged(renewed, "UsernameTaken") ||
+      Predicate.isTagged(renewed, "ChallengeRefused")
+    )
+      yield* clearPending;
 
     return Result.fail(renewed);
   });
@@ -206,6 +211,7 @@ export function makeEnrollmentEffects(
         enrollment: held.enrollment,
         candidate: held.candidate,
         review: Option.none(),
+        released: Option.none(),
       }),
       true,
     );
@@ -225,6 +231,7 @@ export function makeEnrollmentEffects(
           enrollment: held.enrollment,
           candidate: held.candidate,
           review: current.review.value,
+          released: held.approval,
         }),
       )
       .pipe(Effect.result);
@@ -234,6 +241,11 @@ export function makeEnrollmentEffects(
 
       return new UnsupportedDevice();
     }
+
+    state = PendingState.Sealed({
+      ...current,
+      released: Option.some(held.approval),
+    });
 
     return new DraftRejected();
   });
@@ -312,6 +324,7 @@ export function makeEnrollmentEffects(
       enrollment,
       candidate,
       review,
+      released: Option.none(),
     });
 
     state = next;

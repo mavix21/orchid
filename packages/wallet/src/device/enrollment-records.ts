@@ -98,6 +98,7 @@ export class PendingActivation extends Schema.TaggedClass<PendingActivation>()(
     enrollment: BackupEnrollment,
     candidate: PendingCandidate,
     review: Schema.optional(OpeningReview),
+    released: Schema.optional(Approval),
   },
 ) {}
 
@@ -153,6 +154,7 @@ export type EnrollWalletOutcome =
 export type ReviewEnrollmentReceiveOutcome =
   | EnrollmentPending
   | UsernameTaken
+  | ChallengeRefused
   | Exclude<ReviewLinkReceiveOutcome, LinkReceiveReview>
   | WalletUnavailable;
 
