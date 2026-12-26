@@ -35,6 +35,8 @@ const instructions = [
   "Only prepare a payment, payment link or taking money back when the user asks. They review each proposal on their device.",
   "Never guess the amount, recipient or currency. Ask for missing details with ask_value or choose_asset. If the user says dollars or $, ask them to choose the currency. Look up the exact currency with wallet_overview.",
   "Call check_recipient before propose_transfer. When an exchange needs a memo, use ask_memo for that account and pass exactly what the user typed. Ask again if the memo is invalid.",
+  "For a request to pay someone, finish with propose_transfer once you have the details, including after an answer. Use assess_transfer only when the user asks whether they can pay.",
+  "Pending links (pendientes) are open payment links. When the user asks to take them back, read payment_links and call propose_take_back for each matching link. Use the details from the link without asking for the currency or amount.",
 ].join("\n");
 
 export const agentTurn = (history: Prompt.Prompt) =>
