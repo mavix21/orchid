@@ -7,6 +7,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AccountAddress } from "../src/contract";
 import { WalletSettings } from "../src/server/settings.server";
+import { channelKeypair } from "../src/stellar/channel-pool.server";
 import { signingKeys } from "../src/stellar/signing-keys.server";
 import { addressOf, randomAddress } from "./test-keys";
 
@@ -62,6 +63,13 @@ it.effect.each([
     shared: {
       ...original,
       linkCleanupFallback: original.reserveSponsorAddress,
+    },
+  },
+  {
+    name: "a fallback the application already signs a channel with",
+    shared: {
+      ...original,
+      linkCleanupFallback: addressOf(channelKeypair(original.feePayer, 0)),
     },
   },
   {

@@ -17,6 +17,7 @@ import type { AssetPlan } from "./asset-plan.server";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { PreparedLinkReceive } from "./chain-links.server";
 import type { AccountState } from "../stellar/ledger.server";
+import type { LinkCleanupKeys } from "../stellar/signing-keys.server";
 
 export type DraftPurpose = Data.TaggedEnum<{
   Transfer: { readonly from: AccountAddress };
@@ -45,6 +46,7 @@ export const draftChain = (
   account: (
     address: AccountAddress,
   ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
+  linkCleanup: LinkCleanupKeys,
 ): DraftChain => {
   const follows = (
     source: Option.Option<AccountState>,
@@ -96,6 +98,8 @@ export const draftChain = (
       const channel = yield* account(facts.value.channel);
 
       return (
+        facts.value.cleanupSigner === linkCleanup.signerAddress &&
+        facts.value.cleanupFallback === linkCleanup.fallbackAddress &&
         facts.value.createsLinkAccount === receive.createsLinkAccount &&
         facts.value.link === receive.link &&
         facts.value.unclaimedFunds === receive.unclaimedFunds &&

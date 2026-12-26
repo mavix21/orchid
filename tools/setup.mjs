@@ -1,6 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -173,6 +181,15 @@ const ensureTestnetAccount = async (
   return added;
 };
 
+const retainCleanupFallback = ({ fallbackAddress, fallbackSecret }) => {
+  const directory = join(homedir(), ".orchid");
+  const path = join(directory, `link-cleanup-fallback-${fallbackAddress}`);
+
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  writeFileSync(path, `${fallbackSecret}\n`, { mode: 0o600, flag: "wx" });
+  report(`kept the link cleanup fallback's secret outside the app in ${path}.`);
+};
+
 const ensureDevVars = async () => {
   if (!existsSync(devVarsPath) && linkMainCheckoutDevVars())
     report("linked apps/web/.dev.vars to the main checkout.");
@@ -220,9 +237,7 @@ const ensureDevVars = async () => {
   ].filter(([key]) => !existing.has(key));
 
   if (generated.some(([key]) => key === "LINK_CLEANUP_FALLBACK_ADDRESS"))
-    report(
-      "created a link cleanup fallback and discarded its secret. To rehearse a fallback cleanup, set LINK_CLEANUP_FALLBACK_ADDRESS to the address of a key you keep.",
-    );
+    retainCleanupFallback(cleanup);
 
   if (generated.length === 0) {
     report("apps/web/.dev.vars already has every key.");

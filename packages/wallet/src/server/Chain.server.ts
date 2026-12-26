@@ -472,7 +472,7 @@ export class Chain extends Context.Service<
         ...destinationChain(assets.holdings, (address) =>
           memoRequirementFor(rpc, address),
         ),
-        ...draftChain(account),
+        ...draftChain(account, linkCleanup),
         ...depositChain(rpc),
         validAddress: addressRules.hasValidChecksum,
         pastExpiry,

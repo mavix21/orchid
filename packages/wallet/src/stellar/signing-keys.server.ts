@@ -83,22 +83,24 @@ export const signingKeys = Effect.gen(function* () {
     fallbackAddress: settings.linkCleanupFallbackAddress,
   };
 
-  const operatingAddresses = [
+  const otherAddresses = [
     settings.reserveSponsorAddress,
     reserveSponsorSigner.publicKey(),
     settings.feePayerAddress,
-    feePayerSigner.publicKey(),
+    ...[feePayerSigner, sandboxPartner, ...channels].map((key) =>
+      key.publicKey(),
+    ),
   ];
 
   if (
     !addressRules.hasValidChecksum(linkCleanup.fallbackAddress) ||
     linkCleanup.signerAddress === linkCleanup.fallbackAddress ||
-    operatingAddresses.includes(linkCleanup.signerAddress) ||
-    operatingAddresses.includes(linkCleanup.fallbackAddress)
+    otherAddresses.includes(linkCleanup.signerAddress) ||
+    otherAddresses.includes(linkCleanup.fallbackAddress)
   )
     return yield* Effect.die(
       new Error(
-        "The link cleanup signer and its fallback need valid keys distinct from each other and from the reserve sponsor and the fee payer",
+        "The link cleanup signer and its fallback need valid keys distinct from each other and from every other key the application holds",
       ),
     );
 
