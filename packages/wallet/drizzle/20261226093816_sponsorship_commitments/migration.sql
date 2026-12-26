@@ -1,8 +1,8 @@
 CREATE TABLE "sponsorship_commitments" (
 	"network" text,
 	"purpose" text,
-	"exposure" text NOT NULL,
 	"reserves" integer NOT NULL,
+	"dailyReserves" integer NOT NULL,
 	"fee" bigint NOT NULL,
 	"hash" text NOT NULL,
 	"source" text NOT NULL,

@@ -79,3 +79,5 @@ export const ledgerSnapshot = Effect.fn("Stellar.ledgerSnapshot")(function* (
     operating,
   };
 });
+
+export type LedgerSnapshot = Effect.Success<ReturnType<typeof ledgerSnapshot>>;

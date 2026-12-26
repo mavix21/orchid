@@ -175,11 +175,11 @@ export const holdingsReader =
 export const ledgerDown = () =>
   Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
 
-const settledOrDead = ({ hash, expiresAt, opens }: UnreleasedCommitment) =>
+const settledOrDead = ({ id, expiresAt, opens }: UnreleasedCommitment) =>
   Effect.map(DateTime.now, (now) =>
     Option.match(opens, {
       onNone: () =>
-        world.evidence.has(hash) || DateTime.isLessThan(expiresAt, now),
+        world.evidence.has(id) || DateTime.isLessThan(expiresAt, now),
       onSome: (address) => world.accounts.has(address),
     }),
   );
@@ -240,7 +240,7 @@ export const worldChain: Pick<
       closedAt: yield* DateTime.now,
       baseReserve: 5_000_000n,
       released: (yield* Effect.filter(unreleased, settledOrDead)).map(
-        ({ hash }) => hash,
+        ({ id }) => id,
       ),
     };
   }),

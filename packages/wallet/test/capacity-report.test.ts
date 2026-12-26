@@ -14,7 +14,7 @@ import {
   SigningRequest,
 } from "../src/contract";
 import { LinkCleanup } from "../src/server/chain-links.server";
-import { transfers } from "../src/server/tables.server";
+import { sponsorshipCommitments, transfers } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { channelKeypair } from "../src/stellar/channel-pool.server";
 import { draftOpening } from "../src/stellar/envelopes";
@@ -184,6 +184,18 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               .where(eq(transfers.id, lucia.transferId)),
           ).pipe(Effect.map((rows) => rows[0]?.expiresAt.getTime()));
 
+          yield* Database.use((db) =>
+            db
+              .update(sponsorshipCommitments)
+              .set({ releasedAt: null })
+              .where(
+                eq(
+                  sponsorshipCommitments.purpose,
+                  `transfer:${lucia.transferId}`,
+                ),
+              ),
+          );
+
           const stored = yield* walletTables;
 
           const unsettledLedger = [
@@ -253,14 +265,14 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           ).toEqual({
             ...unsettled,
             available: {
-              reserveSponsor: 760_000_000n,
+              reserveSponsor: 730_000_000n,
               feePayer: 70_000_000n,
             },
             outstandingSponsorship: {
               onLedger: 200_000_000n,
-              authorized: 0n,
+              authorized: 30_000_000n,
             },
-            remainingOpenings: 25n,
+            remainingOpenings: 24n,
             feeRunway: { ...unsettled.feeRunway, transactions: 700n },
           });
 
@@ -316,7 +328,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "frees a commitment only once one ledger shows its sequence used, its expiry passed or its wallet open",
+      "frees a commitment only once one ledger shows it cannot settle later and any wallet it opens is open",
       () =>
         Effect.gen(function* () {
           const closedAt = Math.floor(Date.now() / 1000) * 1000;
@@ -330,12 +342,14 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           ].map(addressOf);
 
           const commitment = (
-            hash: string,
+            id: string,
             source: AccountAddress,
             expiresIn: number,
             opens = Option.none<AccountAddress>(),
           ) => ({
-            hash,
+            id,
+            reserves: 3,
+            fee: 1_000n,
             source,
             sequence: 1001n,
             expiresAt: DateTime.makeUnsafe(closedAt + expiresIn),
@@ -360,7 +374,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               commitment("waiting", waiting, 0),
               commitment("expired", waiting, -1_000),
               commitment("source missing", missing, 60_000),
-              commitment("opened", waiting, 60_000, Option.some(opened)),
+              commitment("opened", settled, 60_000, Option.some(opened)),
+              commitment("repairing", waiting, 60_000, Option.some(opened)),
               commitment(
                 "opening failed",
                 settled,

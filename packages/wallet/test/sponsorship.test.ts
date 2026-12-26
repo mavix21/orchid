@@ -20,10 +20,12 @@ import {
 } from "../src/server/sponsorship-limits.server";
 import { Wallet } from "../src/server/Wallet.server";
 import {
+  accountState,
   addressOf,
   approve,
   approveOpening,
   assetOrder,
+  authorizeTransfer,
   claimBalance,
   claimFor,
   dbLayer,
@@ -31,7 +33,6 @@ import {
   euro,
   euroLine,
   expireAttempt,
-  findWallet,
   fundLinkFrom,
   fundedWallet,
   holdingsFor,
@@ -41,7 +42,9 @@ import {
   payUsername,
   payWithoutTrustline,
   receiveInto,
+  selfOrder,
   send,
+  settleHash,
   settleSubmitted,
   useDisposableDatabase,
   username,
@@ -243,7 +246,6 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const key = randomKey();
           const maria = claimFor(key, "maria");
           const pedro = yield* draftedOpening("pedro");
-          const budget = { daily: reserves(3), outstanding: reserves(3) };
 
           yield* Effect.gen(function* () {
             const first = yield* opening(maria);
@@ -264,15 +266,89 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
             assertTagged(again, "OpeningDraft");
             world.failSubmit = false;
-            assertTagged(
-              yield* opening(maria, approveOpening(key, again)),
-              "OpeningPending",
-            );
-          }).pipe(within(budget));
 
-          expect(
-            Option.getOrThrow(yield* findWallet(maria.address)).attemptHash,
-          ).not.toBeNull();
+            const reopening = opening(maria, approveOpening(key, again));
+
+            world.sponsor.feesUnlocked = 0n;
+            assertTagged(yield* reopening, "SponsorshipUnavailable");
+            world.sponsor.feesUnlocked = 1_000n;
+            assertTagged(yield* reopening, "OpeningPending");
+            yield* settleSubmitted();
+            assertTagged(yield* opening(maria), "Opened");
+          }).pipe(within({ outstanding: reserves(3) }));
+        }),
+    );
+
+    it.effect(
+      "a wallet repaired on the day it signed up still counts as a whole sign-up that day",
+      () =>
+        Effect.gen(function* () {
+          const maria = yield* fundedWallet("maria");
+          const claim = claimFor(maria, "maria");
+
+          world.accounts.set(
+            addressOf(maria),
+            accountState({ balance: Option.none() }),
+          );
+          yield* opening(claim);
+
+          const repair = yield* opening(claim);
+
+          assertTagged(repair, "OpeningDraft");
+          assertTagged(
+            yield* opening(claim, approveOpening(maria, repair)),
+            "OpeningPending",
+          );
+
+          const late = yield* draftedOpening("ana");
+
+          assertTagged(
+            yield* late.open.pipe(within({ daily: reserves(5) })),
+            "SponsorshipUnavailable",
+          );
+          assertTagged(
+            yield* late.open.pipe(within({ daily: reserves(6) })),
+            "OpeningPending",
+          );
+        }),
+    );
+
+    it.effect(
+      "signed payments and links that hold no commitment still use up the sponsor and the fee payer until the ledger shows them",
+      () =>
+        Effect.gen(function* () {
+          const maria = yield* fundedWallet("maria");
+          const pedro = yield* fundedWallet("pedro");
+          const ana = yield* fundedWallet("ana");
+
+          yield* authorizeTransfer(maria, newLink(maria), { failSubmit: true });
+          yield* Database.use((db) =>
+            db.execute(
+              sql`delete from sponsorship_commitments where purpose like 'transfer:%'`,
+            ),
+          ).pipe(Effect.provide(dbLayer));
+
+          assertTagged(
+            yield* send(newLink(ana)).pipe(
+              within({ outstanding: reserves(3) }),
+            ),
+            "SponsorshipUnavailable",
+          );
+
+          const { authorized } = yield* authorizeTransfer(
+            pedro,
+            selfOrder(pedro),
+            { failSubmit: true },
+          );
+
+          const order = newLink(ana);
+          const draft = yield* draftTransfer(order);
+          const approved = send(order, approve(draft.request, ana));
+
+          world.sponsor.feesUnlocked = 2_000n;
+          assertTagged(yield* approved, "SponsorshipUnavailable");
+          settleHash(authorized.sealed.hash);
+          assertTagged(yield* approved, "Pending");
         }),
     );
 

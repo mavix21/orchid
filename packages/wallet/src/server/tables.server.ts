@@ -212,8 +212,8 @@ export const sponsorshipCommitments = pgTable(
   {
     network: text().notNull(),
     purpose: text().notNull(),
-    exposure: text({ enum: ["new", "protected"] }).notNull(),
     reserves: integer().notNull(),
+    dailyReserves: integer().notNull(),
     fee: bigint({ mode: "bigint" }).notNull(),
     hash: text().notNull(),
     source: text().notNull(),
