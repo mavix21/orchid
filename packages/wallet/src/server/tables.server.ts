@@ -227,10 +227,10 @@ export const sponsorshipCommitments = pgTable(
     primaryKey({ columns: [table.network, table.hash] }),
     uniqueIndex("sponsorship_commitments_unreleased")
       .on(table.network, table.purpose)
-      .where(sql`${table.releasedAt} is null`),
+      .where(sql`${table.releasedAt} is null and ${table.reserves} > 0`),
     index("sponsorship_commitments_admitted").on(table.admittedAt),
     index("sponsorship_commitments_released").on(table.releasedAt),
-    check("sponsorship_commitments_reserves", sql`${table.reserves} > 0`),
+    check("sponsorship_commitments_reserves", sql`${table.reserves} >= 0`),
   ],
 );
 

@@ -13,6 +13,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
@@ -45,6 +46,7 @@ type CommitmentReader = (envelope: string) => SponsorshipCommitment;
 
 export interface ReconciledCapacity extends SponsorshipCapacity {
   readonly commitmentOf: CommitmentReader;
+  readonly unrecorded: ReadonlyArray<UnreleasedCommitment>;
 }
 
 interface SponsorshipUse {
@@ -74,7 +76,13 @@ const total = (
 
 const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
   executor: Pick<Database["Service"], "select">,
-  { closedAt, concluded, released, commitmentOf }: ReconciledCapacity,
+  {
+    closedAt,
+    concluded,
+    released,
+    commitmentOf,
+    unrecorded: readBefore,
+  }: ReconciledCapacity,
   admitting: Option.Option<Pick<SponsorshipRequest, "purpose" | "sealed">>,
 ) {
   const ledgerClosedAt = DateTime.toDateUtc(closedAt);
@@ -89,6 +97,10 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
       gt(sponsorshipCommitments.releasedAt, ledgerClosedAt),
     ),
     notInArray(sponsorshipCommitments.hash, [...released]),
+  );
+
+  const promised = and(
+    pending,
     Option.match(admitting, {
       onNone: () => undefined,
       onSome: ({ purpose }) =>
@@ -109,18 +121,23 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
 
   const [use] = yield* executor
     .select({
-      pendingReserves: total(sponsorshipCommitments.reserves, pending),
+      pendingReserves: total(sponsorshipCommitments.reserves, promised),
       pendingFees: total(sponsorshipCommitments.fee, payable),
       admittedToday: total(sponsorshipCommitments.dailyReserves, admittedToday),
     })
     .from(sponsorshipCommitments)
     .where(and(inNetwork, or(pending, admittedToday)));
 
-  const unrecorded = (yield* unrecordedAuthorizations(
+  const readNow = yield* unrecordedAuthorizations(
     executor,
     ledgerClosedAt,
     commitmentOf,
-  )).filter(
+  );
+
+  const unrecorded = Array.dedupeWith(
+    [...readBefore, ...readNow],
+    (one, other) => one.id === other.id,
+  ).filter(
     ({ id }) =>
       !concluded.includes(id) &&
       !Option.exists(admitting, ({ sealed }) => sealed.hash === id),
@@ -212,16 +229,17 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
 ) {
   yield* tx.execute(sponsorshipLock);
 
-  const unreleased = and(
+  const promise = and(
     inNetwork,
     eq(sponsorshipCommitments.purpose, purpose),
     isNull(sponsorshipCommitments.releasedAt),
+    gt(sponsorshipCommitments.reserves, 0),
   );
 
   const [held] = yield* tx
     .select({ reserves: sponsorshipCommitments.reserves })
     .from(sponsorshipCommitments)
-    .where(unreleased)
+    .where(promise)
     .for("update");
 
   const use = yield* sponsorshipUse(
@@ -235,38 +253,31 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
 
   yield* checkFee(commitment.fee, use, capacity);
 
-  const attempt = {
-    hash: sealed.hash,
-    fee: commitment.fee,
-    source: commitment.source,
-    sequence: commitment.sequence,
-    expiresAt: DateTime.toDateUtc(sealed.expiresAt),
-    opens: Option.getOrNull(opens),
-  };
-
   if (held)
     yield* tx
       .update(sponsorshipCommitments)
-      .set({
-        ...attempt,
-        reserves: Math.max(held.reserves, commitment.reserves),
-      })
-      .where(unreleased);
-  else
-    yield* tx
-      .insert(sponsorshipCommitments)
-      .values({
-        ...attempt,
-        purpose,
-        network,
-        reserves: commitment.reserves,
-        dailyReserves: exposure === "new" ? commitment.reserves : 0,
-        admittedAt: DateTime.toDateUtc(yield* DateTime.now),
-      })
-      .onConflictDoUpdate({
-        target: [sponsorshipCommitments.network, sponsorshipCommitments.hash],
-        set: { releasedAt: null },
-      });
+      .set({ reserves: 0, opens: null })
+      .where(promise);
+
+  yield* tx
+    .insert(sponsorshipCommitments)
+    .values({
+      network,
+      purpose,
+      hash: sealed.hash,
+      reserves: Math.max(held?.reserves ?? 0, commitment.reserves),
+      dailyReserves: exposure === "new" ? commitment.reserves : 0,
+      fee: commitment.fee,
+      source: commitment.source,
+      sequence: commitment.sequence,
+      expiresAt: DateTime.toDateUtc(sealed.expiresAt),
+      opens: Option.getOrNull(opens),
+      admittedAt: DateTime.toDateUtc(yield* DateTime.now),
+    })
+    .onConflictDoUpdate({
+      target: [sponsorshipCommitments.network, sponsorshipCommitments.hash],
+      set: { releasedAt: null },
+    });
 });
 
 export type Admission = (

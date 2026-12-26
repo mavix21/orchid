@@ -70,6 +70,7 @@ export { addressOf, dbLayer, passkeyOrigin };
 export {
   accountState,
   advanceSequence,
+  currentLedger,
   amount,
   holdingsFor,
   holdingsReader,

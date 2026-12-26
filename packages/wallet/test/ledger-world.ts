@@ -46,9 +46,16 @@ const fundedSponsor = {
   feesUnlocked: 100_000_000_000n,
 };
 
+interface LedgerView {
+  readonly sponsor: typeof fundedSponsor;
+  readonly accounts: ReadonlyMap<AccountAddress, LedgerAccount>;
+  readonly evidence: ReadonlyMap<string, Settlement>;
+  readonly closedAt: DateTime.Utc;
+}
+
 export const world = {
   sponsor: { ...fundedSponsor },
-  ledgerClosedAt: Option.none<DateTime.Utc>(),
+  laggingLedger: Option.none<LedgerView>(),
   humanCheckRefused: false,
   accounts: new Map<AccountAddress, LedgerAccount>(),
   evidence: new Map<string, Settlement>(),
@@ -68,7 +75,7 @@ export const world = {
 
 export const resetWorld = () => {
   world.sponsor = { ...fundedSponsor };
-  world.ledgerClosedAt = Option.none();
+  world.laggingLedger = Option.none();
   world.accounts.clear();
   world.holdings.clear();
   world.claimables.clear();
@@ -177,10 +184,12 @@ export const holdingsReader =
 export const ledgerDown = () =>
   Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
 
-const concluded = (
-  { id, expiresAt }: UnreleasedCommitment,
-  now: DateTime.Utc,
-) => world.evidence.has(id) || DateTime.isLessThan(expiresAt, now);
+export const currentLedger = () => ({
+  sponsor: { ...world.sponsor },
+  accounts: new Map(world.accounts),
+  evidence: new Map(world.evidence),
+  closedAt: DateTime.nowUnsafe(),
+});
 
 export const worldChain: Pick<
   Chain["Service"],
@@ -233,23 +242,36 @@ export const worldChain: Pick<
   sponsorshipCapacity: Effect.fnUntraced(function* (unreleased) {
     if (world.ledgerDown) return yield* ledgerDown();
 
-    const now = yield* DateTime.now;
+    const { sponsor, accounts, evidence, closedAt } = Option.getOrElse(
+      world.laggingLedger,
+      currentLedger,
+    );
+
+    const open = ({ opens }: UnreleasedCommitment) =>
+      Option.exists(opens, (address) => {
+        const account = accounts.get(address);
+
+        return account !== undefined && Option.isSome(account.balance);
+      });
+
+    const concluded = (commitment: UnreleasedCommitment) =>
+      open(commitment) ||
+      evidence.has(commitment.id) ||
+      DateTime.isLessThan(commitment.expiresAt, closedAt);
+
+    const idsOf = (matching: (commitment: UnreleasedCommitment) => boolean) =>
+      unreleased.filter(matching).map(({ id }) => id);
 
     return {
-      ...world.sponsor,
-      closedAt: Option.getOrElse(world.ledgerClosedAt, () => now),
+      ...sponsor,
+      closedAt,
       baseReserve: 5_000_000n,
-      concluded: unreleased
-        .filter((commitment) => concluded(commitment, now))
-        .map(({ id }) => id),
-      released: unreleased
-        .filter((commitment) =>
-          Option.match(commitment.opens, {
-            onNone: () => concluded(commitment, now),
-            onSome: (address) => world.accounts.has(address),
-          }),
-        )
-        .map(({ id }) => id),
+      concluded: idsOf(concluded),
+      released: idsOf((commitment) =>
+        Option.isSome(commitment.opens)
+          ? open(commitment)
+          : concluded(commitment),
+      ),
     };
   }),
   pastExpiry: (sealed) =>
