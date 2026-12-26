@@ -17,6 +17,8 @@ export const rotatedSigners = {
   linkCleanup: Keypair.random(),
 };
 
+export const channelRoot = Keypair.random();
+
 export const linkCleanupFallback = Keypair.random();
 
 export const cleanupKeys = {
@@ -24,7 +26,7 @@ export const cleanupKeys = {
   cleanupFallback: addressOf(linkCleanupFallback),
 };
 
-export const channel = addressOf(channelKeypair(rotatedSigners.feePayer, 0));
+export const channel = addressOf(channelKeypair(channelRoot, 0));
 
 export const settingsFor = (
   rpcUrl = "https://soroban-testnet.stellar.org",
@@ -36,6 +38,7 @@ export const settingsFor = (
     reserveSponsorSecret: Redacted.make(signers.reserveSponsor.secret()),
     feePayerAddress: feePayer,
     feePayerSecret: Redacted.make(signers.feePayer.secret()),
+    channelSecret: Redacted.make(channelRoot.secret()),
     linkCleanupSecret: Redacted.make(signers.linkCleanup.secret()),
     linkCleanupFallbackAddress: cleanupKeys.cleanupFallback,
     passkeyOrigins: [passkeyOrigin],

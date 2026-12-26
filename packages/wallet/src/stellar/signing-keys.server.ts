@@ -22,18 +22,23 @@ export interface LinkCleanupKeys {
 const derivedKeys = (
   reserveSponsorSecret: string,
   feePayerSecret: string,
+  channelSecret: string,
   linkCleanupSecret: string,
 ) => {
   const feePayerSigner = Keypair.fromSecret(feePayerSecret);
+  const channelRoot = Keypair.fromSecret(channelSecret);
 
   return {
     reserveSponsorSecret,
     feePayerSecret,
+    channelSecret,
     linkCleanupSecret,
     reserveSponsorSigner: Keypair.fromSecret(reserveSponsorSecret),
     feePayerSigner,
     linkCleanupSigner: Keypair.fromSecret(linkCleanupSecret),
-    channels: channelKeypairs(feePayerSigner),
+    channelRoot,
+    channels: channelKeypairs(channelRoot),
+    legacyChannels: channelKeypairs(feePayerSigner),
     sandboxPartner: sandboxPartnerKeypair(feePayerSigner),
   };
 };
@@ -44,26 +49,29 @@ export const signingKeys = Effect.gen(function* () {
   const settings = yield* WalletSettings;
   const reserveSponsorSecret = Redacted.value(settings.reserveSponsorSecret);
   const feePayerSecret = Redacted.value(settings.feePayerSecret);
+  const channelSecret = Redacted.value(settings.channelSecret);
   const linkCleanupSecret = Redacted.value(settings.linkCleanupSecret);
 
   if (
     settings.reserveSponsorAddress === settings.feePayerAddress ||
-    reserveSponsorSecret === feePayerSecret
+    new Set([reserveSponsorSecret, feePayerSecret, channelSecret]).size < 3
   )
     return yield* Effect.die(
       new Error(
-        "The reserve sponsor and the fee payer need distinct addresses and signing keys",
+        "The reserve sponsor and the fee payer need distinct addresses, and signing keys distinct from each other and from the channel secret",
       ),
     );
 
   if (
     isolateKeys?.reserveSponsorSecret !== reserveSponsorSecret ||
     isolateKeys.feePayerSecret !== feePayerSecret ||
+    isolateKeys.channelSecret !== channelSecret ||
     isolateKeys.linkCleanupSecret !== linkCleanupSecret
   )
     isolateKeys = derivedKeys(
       reserveSponsorSecret,
       feePayerSecret,
+      channelSecret,
       linkCleanupSecret,
     );
 
@@ -71,7 +79,9 @@ export const signingKeys = Effect.gen(function* () {
     reserveSponsorSigner,
     feePayerSigner,
     linkCleanupSigner,
+    channelRoot,
     channels,
+    legacyChannels,
     sandboxPartner,
   } = isolateKeys;
 
@@ -87,9 +97,13 @@ export const signingKeys = Effect.gen(function* () {
     settings.reserveSponsorAddress,
     reserveSponsorSigner.publicKey(),
     settings.feePayerAddress,
-    ...[feePayerSigner, sandboxPartner, ...channels].map((key) =>
-      key.publicKey(),
-    ),
+    ...[
+      feePayerSigner,
+      sandboxPartner,
+      channelRoot,
+      ...channels,
+      ...legacyChannels,
+    ].map((key) => key.publicKey()),
   ];
 
   if (
@@ -112,6 +126,7 @@ export const signingKeys = Effect.gen(function* () {
     feePayer: { address: settings.feePayerAddress, signer: feePayerSigner },
     linkCleanup,
     channels,
+    legacyChannels,
     sandboxPartner,
   };
 });

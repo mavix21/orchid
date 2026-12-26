@@ -44,6 +44,7 @@ import {
 
 const sponsor = Keypair.random();
 const feePayer = Keypair.random();
+const channelRoot = Keypair.random();
 const passkeyOrigin = "http://localhost:3000";
 
 const relyingParty = {
@@ -55,6 +56,7 @@ const runtime = ManagedRuntime.make(
   walletServices(await freshDatabase(), {
     sponsor,
     feePayer,
+    channelRoot,
     passkeyOrigins: [passkeyOrigin],
   }),
 );
@@ -68,6 +70,7 @@ await Promise.all(
 await openChannels(
   { address: sponsor.publicKey(), secret: sponsor.secret() },
   { address: feePayer.publicKey(), secret: feePayer.secret() },
+  channelRoot.secret(),
 );
 
 const walletService = await runtime.runPromise(Wallet);

@@ -87,6 +87,16 @@ it.live.each([
     entriesBefore: [ownKeyEntry(feePayerAccount)],
     entriesAfter: [signedForBy(feePayerAccount, rotatedSigners.feePayer)],
   },
+  {
+    name: "fee payer, on the same channel,",
+    draft: openingDraft,
+    before: { ...rotatedSigners, feePayer: feePayerAccount },
+    entriesBefore: [
+      signedForBy(sponsorAccount, rotatedSigners.reserveSponsor),
+      ownKeyEntry(feePayerAccount),
+    ],
+    entriesAfter: operatingEntries,
+  },
 ])(
   "an approval given before the $name signer rotates seals the same transaction after it",
   ({ draft, before, entriesBefore, entriesAfter }) =>
