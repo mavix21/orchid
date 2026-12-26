@@ -137,11 +137,11 @@ Orchid deploys no custom Soroban smart contract for payments or payment links: p
 | Clean up    | The reserve sponsor merges the spent link account back into itself.                                                                                                                                                                                                |
 | Reclaim     | The sender claims the balance back with `claimClaimableBalance`, with no waiting period.                                                                                                                                                                           |
 
-| Account                | Derived from                               | Role                                                                                                             |
-| ---------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Link account           | The link code in the URL fragment          | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
-| Channel accounts       | The fee payer's signing key, eight of them | Transaction source for wallet openings and link receives, leased per opening or link                             |
-| Sandbox payout partner | The fee payer's signing key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
+| Account                | Derived from                      | Role                                                                                                             |
+| ---------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Link account           | The link code in the URL fragment | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
+| Channel accounts       | `CHANNEL_SECRET`, eight of them   | Transaction source for wallet openings and link receives, leased per opening or link                             |
+| Sandbox payout partner | The fee payer's signing key       | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
 
 | Testnet transaction                            | Hash                                                                                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -174,7 +174,7 @@ Prerequisites: Bun, Node.js 22.12+ and Docker running.
 
 Setup installs dependencies, starts the local Postgres container `orchid-postgres` on port `55432`, applies migrations and configures the gitignored `apps/web/.dev.vars`. It is safe to rerun: it keeps existing values and reuses the main checkout's config in a worktree.
 
-Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. It generates the link cleanup signer and its fallback, and keeps the fallback's secret in `~/.orchid`, outside the app. A testnet reset wipes these accounts; rerun setup to fund and open them again.
+Setup also creates the testnet reserve sponsor and fee payer, funds both with Friendbot, prints their public keys and opens the channel accounts and the simulated payout partner. It generates the secret the channels derive from, the link cleanup signer and its fallback, and keeps the fallback's secret in `~/.orchid`, outside the app. A testnet reset wipes these accounts; rerun setup to fund and open them again.
 
 ### Willow (payments assistant)
 

@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import { Account, Keypair } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Chain } from "../src/server/Chain.server";
-import { passkeyChallenges } from "../src/server/tables.server";
+import { channelLeases, passkeyChallenges } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import {
   type LeasePurpose,
@@ -14,28 +14,41 @@ import {
   channelKeypairs,
   leaseChannel,
 } from "../src/stellar/channel-pool.server";
-import { readEnvelope } from "../src/stellar/envelopes";
+import { readEnvelope, signingPayload } from "../src/stellar/envelopes";
 import { accountKey } from "../src/stellar/ledger-assets.server";
 import {
+  type AccountAddress,
   Approval,
   BackupEnrollment,
   ChallengeRefused,
   ExternalLinkOrder,
   HumanCheckRefused,
   PasskeyChallenge,
+  PositiveAmount,
   ReceiveLink,
   SealedPhrase,
   type SigningRequest,
+  UnclaimedFundsId,
+  baseAsset,
 } from "../src/contract";
 import {
   accountEntryXdr,
   chainWithHttp,
+  operatingEntries,
   rpcAnswering,
   rpcOk,
 } from "./rpc-answering";
+import {
+  address,
+  chainReading,
+  decodeFeeBump,
+  decodeTx,
+  holder,
+} from "./sealing-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
-import { rotatedSigners } from "./stellar-settings";
+import { channelRoot, rotatedSigners } from "./stellar-settings";
 import { assertTagged } from "./tagged";
+import { randomAddress } from "./test-keys";
 import {
   addressOf,
   assetOrder,
@@ -59,7 +72,8 @@ import {
 
 useDisposableDatabase();
 
-const channelKeys = channelKeypairs(rotatedSigners.feePayer);
+const channelKeys = channelKeypairs(channelRoot);
+const legacyKeys = channelKeypairs(rotatedSigners.feePayer);
 
 const channelLedger = rpcAnswering((keys) =>
   rpcOk({
@@ -71,6 +85,13 @@ const channelLedger = rpcAnswering((keys) =>
     latestLedger: 100,
   }),
 );
+
+const transitionChain = chainReading([
+  ...operatingEntries,
+  ...[...legacyKeys, ...channelKeys].map((key) => ({
+    xdr: accountEntryXdr(key, 100n),
+  })),
+]);
 
 const receiveFacts = (request: SigningRequest) => {
   const facts = Option.getOrThrow(readEnvelope(request.envelope));
@@ -241,6 +262,104 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             ),
           );
         }).pipe(Effect.provide(Layer.fresh(chainWithHttp(channelLedger)))),
+    );
+
+    it.effect(
+      "live legacy leases keep their channel until they end while new work and later retries use the new pool",
+      () =>
+        Effect.gen(function* () {
+          const db = yield* Database;
+          const chain = yield* Chain;
+          const [openingKey, receiveKey] = legacyKeys;
+          const newPool = channelKeys.map(addressOf);
+
+          assert(openingKey && receiveKey);
+
+          yield* leaseChannel(
+            [new Account(openingKey.publicKey(), "100")],
+            `opening:${address}`,
+            inTwoMinutes(),
+          );
+          yield* leaseChannel(
+            [new Account(receiveKey.publicKey(), "100")],
+            `link:${address}`,
+            inTwoMinutes(),
+          );
+
+          const draftsFor = (applicant: AccountAddress) =>
+            Effect.all([
+              Effect.map(
+                chain.draftOpening(applicant),
+                ({ request }) => request,
+              ),
+              chain.draftLinkReceive({
+                link: applicant,
+                destination: randomAddress(),
+                unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
+                  `00000000${"ab".repeat(32)}`,
+                ),
+                asset: baseAsset,
+                amount: Schema.decodeSync(PositiveAmount)("1"),
+                createsLinkAccount: true,
+              }),
+            ]);
+
+          const outstanding = yield* draftsFor(address);
+
+          const sealed = yield* Effect.forEach(outstanding, (request) =>
+            chain.seal(
+              request,
+              new Approval({
+                signature: holder.sign(signingPayload(request.envelope)),
+              }),
+              address,
+            ),
+          );
+
+          expect(
+            sealed.map(({ envelope }) => {
+              const { innerTransaction } = decodeFeeBump(envelope);
+
+              return {
+                source: innerTransaction.source,
+                sequence: innerTransaction.sequence,
+                signedBy: legacyKeys
+                  .filter((key) =>
+                    innerTransaction.signatures.some((signature) =>
+                      key.verify(
+                        innerTransaction.hash(),
+                        signature.signature.toBytes(),
+                      ),
+                    ),
+                  )
+                  .map((key) => key.publicKey()),
+              };
+            }),
+          ).toEqual(
+            [openingKey, receiveKey].map((key) => ({
+              source: key.publicKey(),
+              sequence: "101",
+              signedBy: [key.publicKey()],
+            })),
+          );
+
+          const channelsFor = (applicant: AccountAddress) =>
+            Effect.map(draftsFor(applicant), (requests) =>
+              requests.map(({ envelope }) => decodeTx(envelope).source),
+            );
+
+          expect(newPool).toEqual(
+            expect.arrayContaining(yield* channelsFor(randomAddress())),
+          );
+
+          yield* db
+            .update(channelLeases)
+            .set({ leasedUntil: new Date(Date.now() - 1000) });
+
+          expect(newPool).toEqual(
+            expect.arrayContaining(yield* channelsFor(address)),
+          );
+        }).pipe(Effect.provide(Layer.fresh(transitionChain))),
     );
 
     it.effect(

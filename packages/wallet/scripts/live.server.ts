@@ -79,6 +79,7 @@ export const walletServices = (
   settings: {
     sponsor: Keypair;
     feePayer: Keypair;
+    channelRoot: Keypair;
     passkeyOrigins: ReadonlyArray<string>;
   },
 ) =>
@@ -98,6 +99,7 @@ export const walletServices = (
         reserveSponsorSecret: Redacted.make(settings.sponsor.secret()),
         feePayerAddress: addressOf(settings.feePayer),
         feePayerSecret: Redacted.make(settings.feePayer.secret()),
+        channelSecret: Redacted.make(settings.channelRoot.secret()),
         linkCleanupSecret: Redacted.make(Keypair.random().secret()),
         linkCleanupFallbackAddress: addressOf(Keypair.random()),
         passkeyOrigins: settings.passkeyOrigins,

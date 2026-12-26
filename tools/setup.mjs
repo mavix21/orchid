@@ -217,7 +217,10 @@ const ensureDevVars = async () => {
     }),
   );
 
-  const channels = await testnet.openChannels(reserveSponsor, feePayer);
+  const channelSecret =
+    existing.get("CHANNEL_SECRET") ?? testnet.generatedSecret();
+
+  const channels = await testnet.openChannels(reserveSponsor, channelSecret);
 
   if (channels > 0)
     report(`the reserve sponsor opened ${channels} channel accounts.`);
@@ -229,6 +232,7 @@ const ensureDevVars = async () => {
 
   const generated = [
     ...funded,
+    ["CHANNEL_SECRET", channelSecret],
     ["LINK_CLEANUP_SECRET", cleanup.secret],
     ["LINK_CLEANUP_FALLBACK_ADDRESS", cleanup.fallbackAddress],
     ["SESSION_SECRET", randomBytes(32).toString("base64url")],

@@ -173,6 +173,7 @@ export class Chain extends Context.Service<
         feePayer,
         linkCleanup,
         channels: channelKeys,
+        legacyChannels,
       } = yield* signingKeys;
 
       const sponsorAddress = reserveSponsor.address;
@@ -193,7 +194,12 @@ export class Chain extends Context.Service<
         );
       });
 
-      const channels = channelPool(channelKeys, yield* Database, rpc);
+      const channels = channelPool(
+        channelKeys,
+        legacyChannels,
+        yield* Database,
+        rpc,
+      );
 
       const source = Effect.fn("Chain.source")(function* (
         address: AccountAddress,

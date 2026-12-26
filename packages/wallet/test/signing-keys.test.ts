@@ -16,6 +16,7 @@ const original = {
   reserveSponsor: Keypair.random(),
   feePayerAddress: randomAddress(),
   feePayer: Keypair.random(),
+  channelRoot: Keypair.random(),
   linkCleanup: Keypair.random(),
   linkCleanupFallback: randomAddress(),
 };
@@ -29,6 +30,7 @@ const keysOf = (configured: typeof original) =>
         reserveSponsorSecret: Redacted.make(configured.reserveSponsor.secret()),
         feePayerAddress: configured.feePayerAddress,
         feePayerSecret: Redacted.make(configured.feePayer.secret()),
+        channelSecret: Redacted.make(configured.channelRoot.secret()),
         linkCleanupSecret: Redacted.make(configured.linkCleanup.secret()),
         linkCleanupFallbackAddress: configured.linkCleanupFallback,
         passkeyOrigins: [],
@@ -46,6 +48,10 @@ it.effect.each([
   {
     name: "one signing key for both operating accounts",
     shared: { ...original, feePayer: original.reserveSponsor },
+  },
+  {
+    name: "channels derived from the fee payer's key",
+    shared: { ...original, channelRoot: original.feePayer },
   },
   {
     name: "a cleanup signer that is also the fallback",
@@ -69,7 +75,7 @@ it.effect.each([
     name: "a fallback the application already signs a channel with",
     shared: {
       ...original,
-      linkCleanupFallback: addressOf(channelKeypair(original.feePayer, 0)),
+      linkCleanupFallback: addressOf(channelKeypair(original.channelRoot, 0)),
     },
   },
   {

@@ -76,11 +76,13 @@ export const fundedTestnetKeypair = async () => {
   return keypair;
 };
 
+export const generatedSecret = () => Keypair.random().secret();
+
 export const generatedLinkCleanupKeys = () => {
   const fallback = Keypair.random();
 
   return {
-    secret: Keypair.random().secret(),
+    secret: generatedSecret(),
     fallbackAddress: fallback.publicKey(),
     fallbackSecret: fallback.secret(),
   };
@@ -186,11 +188,9 @@ const requireDistinctAccounts = (
 
 export const openChannels = async (
   sponsor: OperatingAccountKeys,
-  feePayer: OperatingAccountKeys,
+  channelSecret: string,
 ) => {
-  requireDistinctAccounts(sponsor, feePayer);
-
-  const channels = channelKeypairs(Keypair.fromSecret(feePayer.secret));
+  const channels = channelKeypairs(Keypair.fromSecret(channelSecret));
 
   const opened = await Promise.all(
     channels.map((channel) => isOpenOnTestnet(channel.publicKey())),

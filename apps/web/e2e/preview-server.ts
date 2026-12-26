@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   fundedTestnetKeypair,
   generatedLinkCleanupKeys,
+  generatedSecret,
   openChannels,
   openSandboxPartner,
 } from "@workspace/wallet/testnet";
@@ -37,10 +38,11 @@ const fundedTestnetSecrets = async () => {
     secret: feePayer.secret(),
   };
 
+  const channelSecret = generatedSecret();
   const linkCleanupKeys = generatedLinkCleanupKeys();
 
   await Promise.all([
-    openChannels(sponsorKeys, feePayerKeys),
+    openChannels(sponsorKeys, channelSecret),
     openSandboxPartner(sponsorKeys, feePayerKeys),
   ]);
 
@@ -49,6 +51,7 @@ const fundedTestnetSecrets = async () => {
     RESERVE_SPONSOR_SECRET: sponsorKeys.secret,
     FEE_PAYER_ADDRESS: feePayerKeys.address,
     FEE_PAYER_SECRET: feePayerKeys.secret,
+    CHANNEL_SECRET: channelSecret,
     LINK_CLEANUP_SECRET: linkCleanupKeys.secret,
     LINK_CLEANUP_FALLBACK_ADDRESS: linkCleanupKeys.fallbackAddress,
   };

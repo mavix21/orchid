@@ -19,19 +19,19 @@ export const channelCount = 8;
 
 const ledgerCloseGrace = 30;
 
-export const channelKeypair = (feePayer: Keypair, index: number) =>
+export const channelKeypair = (root: Keypair, index: number) =>
   Keypair.fromRawEd25519Seed(
     hash(
       Buffer.concat([
-        feePayer.rawSecretKey(),
+        root.rawSecretKey(),
         Buffer.from(`orchid channel ${index}`),
       ]),
     ),
   );
 
-export const channelKeypairs = (feePayer: Keypair) =>
+export const channelKeypairs = (root: Keypair) =>
   Array.from({ length: channelCount }, (_, index) =>
-    channelKeypair(feePayer, index),
+    channelKeypair(root, index),
   );
 
 export type LeasePurpose =
@@ -42,6 +42,7 @@ export const leaseChannel = Effect.fn("Chain.leaseChannel")(function* (
   candidates: ReadonlyArray<Account>,
   leasedFor: LeasePurpose,
   leasedUntil: Date,
+  legacy: ReadonlyArray<Account> = [],
 ) {
   const db = yield* Database;
 
@@ -72,7 +73,10 @@ export const leaseChannel = Effect.fn("Chain.leaseChannel")(function* (
         return !live || live.sequence <= BigInt(channel.sequenceNumber());
       };
 
-      const channel = candidates.find(reusable) ?? candidates.find(free);
+      const channel =
+        legacy.find((held) => reusable(held) && !free(held)) ??
+        candidates.find(reusable) ??
+        candidates.find(free);
 
       if (!channel) return Option.none();
 
@@ -114,35 +118,46 @@ export interface ChannelLease {
 
 export const channelPool = (
   channels: ReadonlyArray<Keypair>,
+  legacyChannels: ReadonlyArray<Keypair>,
   db: EffectPgDatabase,
   rpc: StellarRpc,
 ) => {
-  const addresses = channels.map((channel) =>
-    Schema.decodeSync(AccountAddress)(channel.publicKey()),
-  );
+  const signers = [...channels, ...legacyChannels];
+
+  const addressesOf = (keys: ReadonlyArray<Keypair>) =>
+    keys.map((key) => Schema.decodeSync(AccountAddress)(key.publicKey()));
+
+  const addresses = addressesOf(channels);
+  const legacyAddresses = addressesOf(legacyChannels);
 
   return {
     signer: (address: AccountAddress) =>
       Option.fromUndefinedOr(
-        channels.find((channel) => channel.publicKey() === address),
+        signers.find((channel) => channel.publicKey() === address),
       ),
     lease: Effect.fn("Chain.leaseChannelUntil")(function* (
       leasedFor: LeasePurpose,
     ) {
       const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-      const { entries = [] } = yield* rpc.entries(addresses.map(accountKey));
-      const accounts = accountsIn(entries);
 
-      const opened = addresses.flatMap((address) =>
-        accounts
-          .filter(({ accountId }) => owns(address, accountId))
-          .map(({ seqNum }) => new Account(address, seqNum.toString())),
+      const { entries = [] } = yield* rpc.entries(
+        [...addresses, ...legacyAddresses].map(accountKey),
       );
 
+      const accounts = accountsIn(entries);
+
+      const openedAmong = (pool: ReadonlyArray<AccountAddress>) =>
+        pool.flatMap((address) =>
+          accounts
+            .filter(({ accountId }) => owns(address, accountId))
+            .map(({ seqNum }) => new Account(address, seqNum.toString())),
+        );
+
       const leased = yield* leaseChannel(
-        opened,
+        openedAmong(addresses),
         leasedFor,
         new Date((now + paymentLifetime + ledgerCloseGrace) * 1000),
+        openedAmong(legacyAddresses),
       ).pipe(Effect.provideService(Database, db));
 
       if (Option.isNone(leased))

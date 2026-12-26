@@ -69,6 +69,7 @@ import { memoRequiredDataName } from "../src/stellar/exchange-memos.server";
 
 const sponsor = Keypair.random();
 const feePayer = Keypair.random();
+const channelRoot = Keypair.random();
 const user = Keypair.random();
 const activityUser = Keypair.random();
 const outsider = Keypair.random();
@@ -82,6 +83,7 @@ const server = new rpc.Server(rpcUrl);
 const services = walletServices(await freshDatabase(), {
   sponsor,
   feePayer,
+  channelRoot,
   passkeyOrigins: [],
 });
 
@@ -247,7 +249,7 @@ await Promise.all(
 
 await openChannels(
   { address: sponsor.publicKey(), secret: sponsor.secret() },
-  { address: feePayer.publicKey(), secret: feePayer.secret() },
+  channelRoot.secret(),
 );
 
 console.log(
