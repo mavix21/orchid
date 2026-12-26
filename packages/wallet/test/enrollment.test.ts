@@ -37,11 +37,13 @@ import { assertTagged } from "./tagged";
 
 import {
   enrollmentPartsFor,
+  withoutReview,
   restoreBackupPhrase,
   tableRows,
 } from "./enrollment-fixtures";
 import { signingKey } from "./device-fixtures";
 import {
+  expireAttempt,
   passkeyOrigin,
   reserveSponsor,
   useDisposableDatabase,
@@ -390,13 +392,15 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "signs its opening again when the network rejected it and the commit's answer and session were lost",
+      "signs its opening again after a reload when the network rejected it, the commit's answer and session were lost and the replacement draft expired",
       () =>
         Effect.gen(function* () {
           yield* Effect.promise(clearDatabase);
 
           const wallet = settlingOpenings(yield* Wallet);
           let dropCommittedResponse = true;
+          const stored = memoryPendingStorage();
+          const auth = new SoftwareAuthenticator(passkeyOrigin);
 
           const tab = makeEnrollmentEffects(
             enrollmentPartsFor(
@@ -413,7 +417,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                       ),
                     ),
               },
-              new SoftwareAuthenticator(passkeyOrigin),
+              auth,
+              stored,
             ),
           );
 
@@ -433,9 +438,21 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           assertTagged(yield* tab.advance(), "DraftRejected");
 
-          const renewed = Option.getOrThrow(yield* tab.pending());
+          const resigned = Option.getOrThrow(yield* stored.read());
 
-          assertTagged(yield* tab.advance(renewed.review), "WalletEnrolled");
+          yield* expireAttempt(resigned.candidate.address);
+          yield* stored.write(withoutReview(resigned));
+
+          const reloaded = makeEnrollmentEffects(
+            enrollmentPartsFor(wallet, auth, stored),
+          );
+
+          const renewed = Option.getOrThrow(yield* reloaded.pending());
+
+          assertTagged(
+            yield* reloaded.advance(renewed.review),
+            "WalletEnrolled",
+          );
         }),
     );
   },

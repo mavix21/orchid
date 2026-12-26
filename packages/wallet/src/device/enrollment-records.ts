@@ -98,6 +98,7 @@ export class PendingActivation extends Schema.TaggedClass<PendingActivation>()(
     enrollment: BackupEnrollment,
     candidate: PendingCandidate,
     review: Schema.optional(OpeningReview),
+    released: Schema.optional(Approval),
   },
 ) {}
 

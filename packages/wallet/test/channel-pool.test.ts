@@ -4,6 +4,7 @@ import { Database } from "@workspace/db";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { passkeyChallenges } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { leaseChannel } from "../src/stellar/channel-pool.server";
 import {
@@ -24,6 +25,7 @@ import {
   opening,
   overviewOf,
   passkeyOrigin,
+  signedIn,
   unverifiedOpening,
   useDisposableDatabase,
   walletTestLayer,
@@ -131,7 +133,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
               yield* opening(claimFor(Keypair.random(), "rosa")),
               "OpeningDraft",
             );
-            assertTagged(yield* opening(gone), "OpeningDraft");
+
+            yield* db.delete(passkeyChallenges);
+            assertTagged(
+              yield* signedIn(gone.address, unverifiedOpening(gone)),
+              "OpeningDraft",
+            );
           }).pipe(Effect.provide(leasingWallet));
         }),
     );

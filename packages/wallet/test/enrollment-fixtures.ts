@@ -36,6 +36,11 @@ export const withTamperedEnvelope = (record: PendingEnrollmentRecord) => {
   });
 };
 
+export const withoutReview = (record: PendingEnrollmentRecord) =>
+  record instanceof PendingActivation
+    ? new PendingActivation({ ...record, review: undefined })
+    : record;
+
 export const enrollmentPartsFor = (
   port: WalletPort,
   auth: SoftwareAuthenticator,

@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import {
   ChallengeRefused,
   InvalidResponse,
+  type EnrollStep,
   type OpenStep,
   type UsernameTaken,
   type WalletPort,
@@ -13,12 +14,23 @@ import {
   type Awaiting,
   addressOf,
   claimOf,
+  isCreated,
   standingOfReview,
   usernameOf,
 } from "./enrollment-state";
 import { OpeningReview } from "./outcomes";
 
-export const enrollmentReviewRequest = (port: Pick<WalletPort, "open">) =>
+const requestDraft = (
+  port: Pick<WalletPort, "open" | "enroll">,
+  current: Awaiting,
+): Effect.Effect<OpenStep | EnrollStep, WalletUnavailable> =>
+  !isCreated(current) && Option.isSome(current.released)
+    ? port.enroll(current.enrollment, current.released.value)
+    : port.open(claimOf(current), Option.none());
+
+export const enrollmentReviewRequest = (
+  port: Pick<WalletPort, "open" | "enroll">,
+) =>
   Effect.fn("Device.requestEnrollmentReview")(function* (
     current: Awaiting,
     redrafted: boolean,
@@ -26,7 +38,7 @@ export const enrollmentReviewRequest = (port: Pick<WalletPort, "open">) =>
     OpeningReview | UsernameTaken | ChallengeRefused | InvalidResponse,
     WalletUnavailable
   > {
-    const step: OpenStep = yield* port.open(claimOf(current), Option.none());
+    const step = yield* requestDraft(port, current);
 
     const unexpected = () => Effect.succeed(new InvalidResponse());
 
@@ -44,6 +56,8 @@ export const enrollmentReviewRequest = (port: Pick<WalletPort, "open">) =>
         );
       },
       UsernameTaken: Effect.succeed,
+      ChallengeRefused: Effect.succeed,
+      RegistrationRefused: unexpected,
       HumanCheckRefused: () => Effect.succeed(new ChallengeRefused()),
       OpeningPending: unexpected,
       Opened: unexpected,
