@@ -24,6 +24,7 @@ export const wallets = pgTable("wallets", {
   sweepCheckedAt: timestamp({ withTimezone: true }),
   depositCheckLedger: integer(),
   depositCheckClosedAt: timestamp({ withTimezone: true }),
+  openedAt: timestamp({ withTimezone: true }),
 });
 
 export const usernames = pgTable("usernames", {
@@ -33,6 +34,7 @@ export const usernames = pgTable("usernames", {
     .unique()
     .references(() => wallets.address),
   boundAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  signUpRoute: text({ enum: ["ordinary", "paymentLink"] }),
 });
 
 export const transfers = pgTable(

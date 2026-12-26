@@ -27,6 +27,9 @@ _Avoid_: Inactive wallet, pending wallet.
 
 **Opening**: Establishing or repairing the sponsored account and base trustline so an unopened wallet, or one whose account left the network, can become active. Orchid never closes an open wallet to take its reserves back.
 
+**Unused wallet**: A wallet that, at least 90 days after its **Opening**, has never received funds, has had no later financial activity from its holder, holds no assets and has no payment outstanding. It keeps its account, username and trustline, and can still receive.
+_Avoid_: Inactive wallet, abandoned wallet.
+
 **Reserve sponsor**: The account providing the Stellar reserves needed for sponsored accounts and trustlines.
 _Avoid_: Fee payer when referring to reserves.
 

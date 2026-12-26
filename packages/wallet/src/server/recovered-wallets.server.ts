@@ -20,6 +20,7 @@ export const markRecovered = Effect.fn("Directory.recover")(function* (
     .update(wallets)
     .set({
       status: "recovered",
+      openedAt: null,
       version: row.version + 1,
       ...noAttempt,
     })

@@ -13,6 +13,7 @@ import { ChainUnreachable } from "../server/chain-errors.server";
 export const LedgerEntry = Schema.Struct({
   xdr: Schema.String,
   extXdr: Schema.optional(Schema.String),
+  lastModifiedLedgerSeq: Schema.optional(Schema.Number),
 });
 
 export type LedgerEntry = typeof LedgerEntry.Type;

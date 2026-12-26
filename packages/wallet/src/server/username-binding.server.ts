@@ -1,10 +1,11 @@
 import type { Database } from "@workspace/db";
-import { type SQL, eq, or } from "drizzle-orm";
+import { type SQL, and, eq, or } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { HumanCheckRefused, type WalletClaim } from "../contract";
+import { network } from "../record-network";
 import { StoreFailure } from "./store-failure.server";
-import { usernames } from "./tables.server";
+import { assetOrders, usernames } from "./tables.server";
 import type { Transaction } from "./transaction.server";
 import {
   Available,
@@ -54,9 +55,25 @@ export const bind = Effect.fn("Directory.bind")(function* (
 
   if (prepared !== "verified") return new HumanCheckRefused();
 
+  const linkReceives = yield* tx
+    .select({ id: assetOrders.id })
+    .from(assetOrders)
+    .where(
+      and(
+        eq(assetOrders.network, network),
+        eq(assetOrders.wallet, claim.address),
+        assetOrders.openedWallet,
+      ),
+    )
+    .limit(1);
+
   const inserted = yield* tx
     .insert(usernames)
-    .values(claim)
+    .values({
+      username: claim.username,
+      address: claim.address,
+      signUpRoute: linkReceives[0] ? "paymentLink" : "ordinary",
+    })
     .onConflictDoNothing()
     .returning();
 

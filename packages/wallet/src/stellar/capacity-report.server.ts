@@ -7,9 +7,21 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  not,
+  or,
+} from "drizzle-orm";
+import { union } from "drizzle-orm/pg-core";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -21,7 +33,16 @@ import { receivesLink } from "../server/asset-order-sweep.server";
 import { ChainUnreachable } from "../server/chain-errors.server";
 import { rpcReadConcurrency } from "../server/settings.server";
 import { stored } from "../server/store-failure.server";
-import { assetOrders, transfers, wallets } from "../server/tables.server";
+import { unclaimed } from "../server/open-claimables.server";
+import {
+  assetOrders,
+  deposits,
+  paymentRequests,
+  transfers,
+  usernames,
+  wallets,
+} from "../server/tables.server";
+import type { Transaction } from "../server/transaction.server";
 import type { StroopsPerOperation } from "./fee-bids.server";
 import {
   accountKey,
@@ -30,7 +51,11 @@ import {
   parse,
   reservesOf,
 } from "./ledger-assets.server";
-import { type StellarRpc, sponsoredBy } from "./ledger.server";
+import {
+  type LedgerEntry,
+  type StellarRpc,
+  sponsoredBy,
+} from "./ledger.server";
 import { networkPassphrase, usdc } from "./network";
 
 const ledgerKeysPerRead = 200;
@@ -43,6 +68,8 @@ const openingReserves = accountReserves + trustlineReserves;
 
 const largestTransactionOperations = 9;
 
+const unusedAge = Duration.days(90);
+
 const chargedOperations = largestTransactionOperations + 1;
 
 interface OperatorSettings {
@@ -52,6 +79,9 @@ interface OperatorSettings {
 }
 
 const decodeAddress = Schema.decodeSync(AccountAddress);
+
+const ownerOf = ({ accountId }: { readonly accountId: xdr.PublicKey }) =>
+  StrKey.encodeEd25519PublicKey(accountId.ed25519.toBytes());
 
 const reserveChange = (operation: OperationRecord): number => {
   switch (operation.type) {
@@ -95,6 +125,75 @@ const ReceivedLink = Schema.fromJsonString(
   Schema.Struct({ action: Schema.Struct({ link: AccountAddress }) }),
 );
 
+const walletsThatHeldFunds = (tx: Transaction) =>
+  union(
+    tx
+      .select({ address: assetOrders.wallet })
+      .from(assetOrders)
+      .where(
+        and(
+          inNetwork,
+          eq(assetOrders.status, "settled"),
+          isNotNull(assetOrders.balanceId),
+        ),
+      ),
+    tx
+      .select({ address: deposits.wallet })
+      .from(deposits)
+      .where(eq(deposits.network, network)),
+    tx
+      .select({ address: transfers.sender })
+      .from(transfers)
+      .where(
+        and(eq(transfers.network, network), eq(transfers.status, "settled")),
+      ),
+    tx
+      .select({ address: transfers.destination })
+      .from(transfers)
+      .where(
+        and(
+          eq(transfers.network, network),
+          eq(transfers.status, "settled"),
+          isNull(transfers.balanceId),
+        ),
+      ),
+  );
+
+const walletsWithActivityOrObligations = (tx: Transaction) =>
+  union(
+    tx
+      .select({ address: assetOrders.wallet })
+      .from(assetOrders)
+      .where(
+        and(
+          inNetwork,
+          isNotNull(assetOrders.hash),
+          or(not(assetOrders.openedWallet), ne(assetOrders.status, "failed")),
+        ),
+      ),
+    tx
+      .select({ address: transfers.sender })
+      .from(transfers)
+      .where(and(eq(transfers.network, network), isNotNull(transfers.hash))),
+    tx
+      .select({ address: transfers.destination })
+      .from(transfers)
+      .where(
+        or(
+          and(
+            eq(transfers.network, network),
+            eq(transfers.status, "authorized"),
+          ),
+          and(unclaimed, eq(transfers.status, "settled")),
+        ),
+      ),
+    tx
+      .select({ address: usernames.address })
+      .from(paymentRequests)
+      .innerJoin(usernames, eq(usernames.username, paymentRequests.requester))
+      .where(eq(paymentRequests.network, network)),
+  );
+
 const operatorRecords = Effect.fn("CapacityReport.records")(function* (
   startedAt: Date,
 ) {
@@ -104,9 +203,17 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
     (tx) =>
       Effect.gen(function* () {
         const opened = yield* tx
-          .select({ address: wallets.address })
+          .select({
+            address: wallets.address,
+            openedAt: wallets.openedAt,
+            signUpRoute: usernames.signUpRoute,
+          })
           .from(wallets)
+          .leftJoin(usernames, eq(usernames.address, wallets.address))
           .where(eq(wallets.network, network));
+
+        const heldFunds = yield* walletsThatHeldFunds(tx);
+        const inUse = yield* walletsWithActivityOrObligations(tx);
 
         const receives = yield* tx
           .select({ order: assetOrders.order })
@@ -161,7 +268,12 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* (
           );
 
         return {
-          wallets: opened.map(({ address }) => decodeAddress(address)),
+          wallets: opened.map((wallet) => ({
+            ...wallet,
+            address: decodeAddress(wallet.address),
+          })),
+          heldFunds: new Set(heldFunds.map(({ address }) => address)),
+          inUse: new Set(inUse.map(({ address }) => address)),
           receivedLinks: receives.map(
             ({ order }) => Schema.decodeSync(ReceivedLink)(order).action.link,
           ),
@@ -231,10 +343,10 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
         reserveSponsor,
         feePayer,
         ...commitments.map(({ source }) => source),
-        ...records.wallets,
+        ...records.wallets.map(({ address }) => address),
         ...records.receivedLinks,
       ].map(accountKey),
-      ...records.wallets.map((address) => lineKey(address, usdc)),
+      ...records.wallets.map(({ address }) => lineKey(address, usdc)),
     ],
     recordsReadAt,
   );
@@ -242,14 +354,15 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
   const accounts = new Map(
     entries.flatMap(({ data, raw }) =>
       data.type === "account"
-        ? [
-            [
-              StrKey.encodeEd25519PublicKey(
-                data.value.accountId.ed25519.toBytes(),
-              ),
-              { account: data.value, raw },
-            ] as const,
-          ]
+        ? [[ownerOf(data.value), { account: data.value, raw }] as const]
+        : [],
+    ),
+  );
+
+  const lines = new Map(
+    entries.flatMap(({ data, raw }) =>
+      data.type === "trustline"
+        ? [[ownerOf(data.value), { balance: data.value.balance, raw }] as const]
         : [],
     ),
   );
@@ -283,20 +396,61 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
 
   const authorizedFees = absent.reduce((total, { fee }) => total + fee, 0n);
 
-  const walletReserves = sum([
-    ...records.wallets.map((address) => {
-      const wallet = accounts.get(address);
+  const sponsoredHere = (entry: { readonly raw: LedgerEntry } | undefined) =>
+    entry !== undefined && sponsoredBy(entry.raw, reserveSponsor);
 
-      return wallet && sponsoredBy(wallet.raw, reserveSponsor)
-        ? accountReserves
-        : 0;
-    }),
-    ...entries.map(({ data, raw }) =>
-      data.type === "trustline" && sponsoredBy(raw, reserveSponsor)
-        ? trustlineReserves
-        : 0,
-    ),
-  ]);
+  const unusedSince = closedAt * 1000 - Duration.toMillis(unusedAge);
+
+  const useOf = ({
+    address,
+    openedAt,
+    signUpRoute,
+  }: (typeof records.wallets)[number]) => {
+    const wallet = accounts.get(address);
+    const line = lines.get(address);
+
+    if (openedAt !== null && openedAt.getTime() > unusedSince) return "recent";
+
+    if (
+      records.heldFunds.has(address) ||
+      (wallet && wallet.account.balance > 0n) ||
+      (line && line.balance > 0n)
+    )
+      return "previouslyFunded";
+
+    if (records.inUse.has(address)) return "inUse";
+
+    const untouched =
+      wallet !== undefined &&
+      line !== undefined &&
+      [wallet.raw, line.raw].every(
+        ({ lastModifiedLedgerSeq = 0 }) =>
+          BigInt(lastModifiedLedgerSeq) << 32n === wallet.account.seqNum,
+      );
+
+    return openedAt !== null && signUpRoute !== null && untouched
+      ? signUpRoute
+      : "uncertain";
+  };
+
+  const committedWallets = records.wallets.map((wallet) => ({
+    use: useOf(wallet),
+    reserves:
+      (sponsoredHere(accounts.get(wallet.address)) ? accountReserves : 0) +
+      (sponsoredHere(lines.get(wallet.address)) ? trustlineReserves : 0),
+  }));
+
+  const committed = (use: ReturnType<typeof useOf>) => {
+    const matching = committedWallets.filter(
+      (wallet) => wallet.use === use && wallet.reserves > 0,
+    );
+
+    return {
+      accounts: matching.length,
+      reserves:
+        BigInt(sum(matching.map(({ reserves }) => reserves))) * baseReserve,
+    };
+  };
 
   const sponsorKey = xdr.SignerKey.signerKeyTypeEd25519(
     Keypair.fromPublicKey(reserveSponsor).rawPublicKey(),
@@ -337,7 +491,15 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
     baseReserve,
     available,
     outstandingSponsorship: { onLedger: sponsor.sponsoring, authorized },
-    permanentWalletReserves: BigInt(walletReserves) * baseReserve,
+    permanentWalletReserves:
+      BigInt(sum(committedWallets.map(({ reserves }) => reserves))) *
+      baseReserve,
+    unusedWallets: {
+      ordinary: committed("ordinary"),
+      paymentLink: committed("paymentLink"),
+    },
+    previouslyFundedWallets: committed("previouslyFunded"),
+    uncertainWallets: committed("uncertain"),
     remainingOpenings: howMany(
       available.reserveSponsor,
       BigInt(openingReserves) * baseReserve,

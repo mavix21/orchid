@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "46f25e1c-f2ff-4a51-b19b-bbf8ad8d7098",
+  "prevIds": ["3b242c54-c604-4d5b-b2e6-0e57be5113cc"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "usernames", "signUpRoute"],
+      "writes": [
+        "s|col|public.usernames.signUpRoute",
+        "n|col|public.usernames.signUpRoute",
+        "e|col|public.usernames.signUpRoute"
+      ],
+      "reads": ["n|tbl|public.usernames", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "wallets", "openedAt"],
+      "writes": [
+        "s|col|public.wallets.openedAt",
+        "n|col|public.wallets.openedAt",
+        "e|col|public.wallets.openedAt"
+      ],
+      "reads": ["n|tbl|public.wallets", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usernames",
+        "name": "signUpRoute",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "wallets",
+        "name": "openedAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
