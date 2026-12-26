@@ -52,6 +52,7 @@ import {
   unclaimedFundsEntry,
 } from "../src/stellar/ledger-assets.server";
 import type { LedgerAccount } from "./ledger-world";
+import { StroopsPerOperation } from "../src/stellar/fee-bids.server";
 import { network, networkPassphrase } from "../src/stellar/network";
 import { activityFlows } from "./activity-fixtures";
 import {
@@ -151,6 +152,7 @@ const fakeChain = Layer.effect(
       account,
       () => Effect.sync(() => sourceOf(channel)),
       () => Effect.void,
+      Effect.succeed(Schema.decodeSync(StroopsPerOperation)("100")),
     );
 
     return Chain.of({

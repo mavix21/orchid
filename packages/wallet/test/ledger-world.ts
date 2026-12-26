@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  type AccountAddress,
+  AccountAddress,
   Amount,
   type Asset,
   type AssetId,
@@ -15,6 +15,8 @@ import {
 } from "../src/contract";
 import type { Chain, Sealed, Settlement } from "../src/server/Chain.server";
 import { ChainUnreachable } from "../src/server/chain-errors.server";
+import { LinkCleanup } from "../src/server/chain-links.server";
+import { paymentLifetime } from "../src/policy";
 import type { Holdings } from "../src/server/holdings.server";
 import { HumanCheck } from "../src/server/HumanCheck.server";
 import type { UnclaimedFundsEntry } from "../src/server/unclaimed-funds.server";
@@ -42,6 +44,7 @@ export const world = {
   accounts: new Map<AccountAddress, LedgerAccount>(),
   evidence: new Map<string, Settlement>(),
   submitted: new Array<Sealed>(),
+  submittedCleanups: new Array<LinkCleanup>(),
   queued: new Array<PendingWork>(),
   queueDown: false,
   unmergeable: new Set<AccountAddress>(),
@@ -61,6 +64,7 @@ export const resetWorld = () => {
   world.issuers.clear();
   world.evidence.clear();
   world.submitted.length = 0;
+  world.submittedCleanups.length = 0;
   world.queued.length = 0;
   world.queueDown = false;
   world.unmergeable.clear();
@@ -164,7 +168,11 @@ export const ledgerDown = () =>
 
 export const worldChain: Pick<
   Chain["Service"],
-  "issuer" | "unclaimedFunds" | "cleanUpLink" | "pastOpeningWindow"
+  | "issuer"
+  | "unclaimedFunds"
+  | "sealLinkCleanup"
+  | "submitLinkCleanup"
+  | "pastOpeningWindow"
 > = {
   issuer: (asset) =>
     Effect.succeed(
@@ -182,10 +190,27 @@ export const worldChain: Pick<
             }),
           ),
     ),
-  cleanUpLink: (link) =>
-    Effect.sync(
-      () => !world.unmergeable.has(link) && !world.accounts.delete(link),
+  sealLinkCleanup: (link) =>
+    Effect.map(DateTime.now, (now) =>
+      world.accounts.has(link)
+        ? Option.some(
+            new LinkCleanup({
+              envelope: `${link}.${crypto.randomUUID()}`,
+              expiresAt: DateTime.add(now, { seconds: paymentLifetime }),
+            }),
+          )
+        : Option.none(),
     ),
+  submitLinkCleanup: (cleanup) =>
+    Effect.sync(() => {
+      world.submittedCleanups.push(cleanup);
+
+      const link = Schema.decodeSync(AccountAddress)(
+        cleanup.envelope.replace(/\..*$/, ""),
+      );
+
+      if (!world.unmergeable.has(link)) world.accounts.delete(link);
+    }),
   pastOpeningWindow: (sealed) =>
     Effect.map(
       Clock.currentTimeMillis,

@@ -14,7 +14,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import {
   AccountAddress,
   AddressRecipient,
@@ -55,7 +54,13 @@ import {
 } from "../src/stellar/envelopes";
 import { draftLinkReceive } from "../src/stellar/link-receive";
 import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
-import { accountEntryXdr, chainWithHttp } from "./rpc-answering";
+import {
+  accountEntryXdr,
+  chainWithHttp,
+  httpClientAnswering,
+  jsonResponse,
+  rpcError,
+} from "./rpc-answering";
 import { channel, feePayer, reserveSponsor, sponsor } from "./stellar-settings";
 import { assertTagged } from "./tagged";
 
@@ -64,7 +69,9 @@ const address = Schema.decodeSync(AccountAddress)(holder.publicKey());
 const channelKey = channelKeypair(feePayer, 0);
 const to = Schema.decodeSync(AccountAddress)(Keypair.random().publicKey());
 
-const chainLayer = chainWithHttp(FetchHttpClient.layer);
+const chainLayer = chainWithHttp(
+  httpClientAnswering(() => Effect.succeed(jsonResponse(rpcError))),
+);
 
 const decodeTx = (raw: string) => {
   const tx = TransactionBuilder.fromXDR(raw, networkPassphrase);

@@ -1,0 +1,73 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b8a2b3c9-e253-4c8e-be1a-e1e87a2e5608",
+  "prevIds": ["611441db-6f77-4727-9f3f-c6fcf523459e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "asset_orders",
+        "linkCleanupEnvelope"
+      ],
+      "writes": [
+        "s|col|public.asset_orders.linkCleanupEnvelope",
+        "n|col|public.asset_orders.linkCleanupEnvelope",
+        "e|col|public.asset_orders.linkCleanupEnvelope"
+      ],
+      "reads": ["n|tbl|public.asset_orders", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "asset_orders",
+        "linkCleanupExpiresAt"
+      ],
+      "writes": [
+        "s|col|public.asset_orders.linkCleanupExpiresAt",
+        "n|col|public.asset_orders.linkCleanupExpiresAt",
+        "e|col|public.asset_orders.linkCleanupExpiresAt"
+      ],
+      "reads": ["n|tbl|public.asset_orders", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "asset_orders",
+        "name": "linkCleanupEnvelope",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "asset_orders",
+        "name": "linkCleanupExpiresAt",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

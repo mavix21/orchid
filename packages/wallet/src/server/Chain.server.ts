@@ -4,7 +4,6 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -30,7 +29,9 @@ import {
 import { baseAccountOf } from "../stellar/destination";
 import { draftOpening, draftPayment, readEnvelope } from "../stellar/envelopes";
 import { approvalMargin, paymentLifetime } from "../policy";
-import { baseFee, networkPassphrase, usdc } from "../stellar/network";
+import { networkPassphrase, usdc } from "../stellar/network";
+import { feeBids } from "../stellar/fee-bids.server";
+import { sealFeeBump } from "../stellar/fee-bump.server";
 import { type AccountChain, accountChain } from "./chain-accounts.server";
 import { type AssetChain, assetChain } from "./chain-assets.server";
 import {
@@ -54,7 +55,7 @@ export { MemoRule } from "./chain-destinations.server";
 
 export { DraftPurpose } from "./chain-drafts.server";
 
-export type { LinkReceive } from "./chain-links.server";
+export { LinkCleanup, type LinkReceive } from "./chain-links.server";
 
 import { memoRequirementFor } from "../stellar/exchange-memos.server";
 import { validateRpcUrl } from "./rpc-settings.server";
@@ -151,6 +152,8 @@ export class Chain extends Context.Service<
         defaultRpcTimeout,
       );
 
+      const feeBid = yield* feeBids(rpc, rpcUrl);
+
       const { sponsor, feePayer, channels: channelKeys } = yield* signingKeys;
 
       const sponsorAddress = Schema.decodeSync(AccountAddress)(
@@ -245,8 +248,8 @@ export class Chain extends Context.Service<
         approval: Approval,
         holder: AccountAddress,
       ) =>
-        Clock.currentTimeMillis.pipe(
-          Effect.flatMap((now) =>
+        Effect.all([feeBid, Clock.currentTimeMillis]).pipe(
+          Effect.flatMap(([bid, now]) =>
             Effect.try({
               try: () => {
                 const facts = readEnvelope(signingRequest.envelope);
@@ -319,18 +322,8 @@ export class Chain extends Context.Service<
 
                 if (Option.isSome(channel)) inner.sign(channel.value);
 
-                const outer = TransactionBuilder.buildFeeBumpTransaction(
-                  feePayer.publicKey(),
-                  baseFee,
-                  inner,
-                  networkPassphrase,
-                );
-
-                outer.sign(feePayer);
-
                 return new Sealed({
-                  envelope: outer.toXDR(),
-                  hash: bytesToHex(outer.hash()),
+                  ...sealFeeBump(inner, feePayer, bid),
                   expiresAt: signingRequest.expiresAt,
                 });
               },
@@ -408,6 +401,7 @@ export class Chain extends Context.Service<
         account,
         channels.lease,
         (envelope) => send(envelope).pipe(Effect.ignore),
+        feeBid,
       );
 
       return Chain.of({

@@ -1,5 +1,5 @@
 import { Database } from "@workspace/db";
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -12,7 +12,7 @@ import {
 } from "../contract";
 import { approvalMargin, sweepBatchSize } from "../policy";
 import { network } from "../record-network";
-import type { Sealed } from "./Chain.server";
+import { LinkCleanup, type Sealed } from "./Chain.server";
 import { StoreFailure } from "./Directory.server";
 import {
   type AssetProposed,
@@ -50,6 +50,51 @@ export const ordersOnUnclaimedFunds = Effect.fn("AssetOrders.onUnclaimedFunds")(
     return yield* Effect.forEach(rows, decode);
   },
 );
+
+export const authorizeLinkCleanup = Effect.fn(
+  "AssetOrders.authorizeLinkCleanup",
+)(function* (id: AssetOrderId, cleanup: LinkCleanup) {
+  const db = yield* Database;
+  const now = yield* DateTime.now;
+  const order = and(inNetwork, eq(assetOrders.id, id));
+
+  const written = yield* db
+    .update(assetOrders)
+    .set({
+      linkCleanupEnvelope: cleanup.envelope,
+      linkCleanupExpiresAt: DateTime.toDateUtc(cleanup.expiresAt),
+    })
+    .where(
+      and(
+        order,
+        or(
+          isNull(assetOrders.linkCleanupExpiresAt),
+          lte(assetOrders.linkCleanupExpiresAt, DateTime.toDateUtc(now)),
+        ),
+      ),
+    )
+    .returning({ id: assetOrders.id });
+
+  if (written[0]) return cleanup;
+
+  const [live] = yield* db
+    .select({
+      envelope: assetOrders.linkCleanupEnvelope,
+      expiresAt: assetOrders.linkCleanupExpiresAt,
+    })
+    .from(assetOrders)
+    .where(order);
+
+  if (!live?.envelope || !live.expiresAt)
+    return yield* new StoreFailure({
+      cause: new Error("Link cleanup authorization disappeared"),
+    });
+
+  return new LinkCleanup({
+    envelope: live.envelope,
+    expiresAt: DateTime.makeUnsafe(live.expiresAt),
+  });
+});
 
 export const linkCleaned = Effect.fn("AssetOrders.linkCleaned")(function* (
   id: AssetOrderId,

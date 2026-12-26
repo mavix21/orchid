@@ -18,10 +18,17 @@ import {
 } from "../contract";
 import { maxSponsoredTrustlines } from "../policy";
 import { assetColumns, assetFromColumns, network } from "../record-network";
-import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
+import {
+  Applied,
+  Expired,
+  type LinkCleanup,
+  Rejected,
+  Sealed,
+} from "./Chain.server";
 import { StoreFailure, stored } from "./store-failure.server";
 import {
   authorizeExternalOrder,
+  authorizeLinkCleanup,
   commitAuthorization,
   closeUnclaimedFunds,
   openedWallet,
@@ -132,6 +139,11 @@ export class AssetOrders extends Context.Service<
     receivedLinksToClean(
       runStartedAt: DateTime.Utc,
     ): Effect.Effect<ReadonlyArray<AssetConcluded>, StoreFailure>;
+
+    authorizeLinkCleanup(
+      id: AssetOrderId,
+      cleanup: LinkCleanup,
+    ): Effect.Effect<LinkCleanup, StoreFailure>;
 
     linkCleaned(id: AssetOrderId): Effect.Effect<void, StoreFailure>;
   }
@@ -493,6 +505,12 @@ export class AssetOrders extends Context.Service<
         receivedLinksToClean: (runStartedAt) =>
           stored(
             receivedLinksToClean(runStartedAt, decode).pipe(
+              Effect.provideService(Database, db),
+            ),
+          ),
+        authorizeLinkCleanup: (id, cleanup) =>
+          stored(
+            authorizeLinkCleanup(id, cleanup).pipe(
               Effect.provideService(Database, db),
             ),
           ),

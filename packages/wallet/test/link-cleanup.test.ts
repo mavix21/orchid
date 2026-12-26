@@ -1,4 +1,6 @@
 import { expect, layer } from "@effect/vitest";
+import { Database } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { CleanUpReceivedLink } from "../src/server/work-queue.server";
 import { assertTagged } from "./tagged";
@@ -39,6 +41,32 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           assertTagged(yield* attend(message), "WorkRetry");
           expect(world.accounts.has(address)).toBe(false);
           assertTagged(yield* attend(message, 2), "WorkFinished");
+        }),
+    );
+
+    it.effect(
+      "a cleanup retry resends the identical signed transaction until it expires",
+      () =>
+        Effect.gen(function* () {
+          const { address, receive } = yield* receivedLink("resend");
+          const message = new CleanUpReceivedLink({ id: receive.id });
+
+          world.unmergeable.add(address);
+          world.accounts.set(address, accountState());
+          yield* attend(message);
+          yield* attend(message, 2);
+
+          const [first, ...retries] = world.submittedCleanups;
+
+          expect(retries).toEqual([first, first]);
+
+          yield* Database.use((db) =>
+            db.execute(
+              sql`update asset_orders set "linkCleanupExpiresAt" = "linkCleanupExpiresAt" - interval '1 hour' where id = ${receive.id}`,
+            ),
+          );
+          yield* attend(message, 3);
+          expect(world.submittedCleanups.at(-1)).not.toEqual(first);
         }),
     );
 

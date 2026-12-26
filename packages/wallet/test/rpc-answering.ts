@@ -7,6 +7,10 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { Chain } from "../src/server/Chain.server";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
+import {
+  FeeCeiling,
+  StroopsPerOperation,
+} from "../src/stellar/fee-bids.server";
 import { settingsFor } from "./stellar-settings";
 import { dbLayer } from "./test-database";
 
@@ -87,6 +91,34 @@ export const accountEntryXdr = (
       ...overrides,
     }),
   ).toXDR("base64");
+
+export const feeStatsReply = (p90: string) =>
+  rpcOk({
+    sorobanInclusionFee: { p90: "77" },
+    inclusionFee: { p90 },
+    latestLedger: 100,
+  });
+
+export const cappedChain = (
+  rpcUrl: string,
+  ceiling: string,
+  reply: (method: string, req: HttpClientRequest.HttpClientRequest) => string,
+) =>
+  Layer.fresh(Chain.layer).pipe(
+    Layer.provide(
+      Layer.succeed(
+        FeeCeiling,
+        Schema.decodeSync(StroopsPerOperation)(ceiling),
+      ),
+    ),
+    Layer.provide(settingsFor(rpcUrl)),
+    Layer.provide(
+      httpClientAnswering((req) =>
+        Effect.sync(() => jsonResponse(reply(rpcMethod(req), req))),
+      ),
+    ),
+    Layer.provide(dbLayer),
+  );
 
 export const chainWithHttp = (http: Layer.Layer<HttpClient.HttpClient>) =>
   Chain.layer.pipe(
