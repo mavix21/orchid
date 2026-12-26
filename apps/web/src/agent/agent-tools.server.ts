@@ -1,4 +1,4 @@
-import { Asset, DestinationAddress, Username } from "@workspace/wallet";
+import { Asset, DestinationAddress } from "@workspace/wallet";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -20,19 +20,6 @@ export const ChooseAsset = Tool.make("choose_asset", {
   execution: "client",
 });
 
-export const ChooseOne = Tool.make("choose_one", {
-  description:
-    "Ask which of two to four usernames the user meant. Use only usernames they gave, without @.",
-  parameters: Schema.Struct({
-    options: Schema.Array(Username).check(
-      Schema.isMinLength(2),
-      Schema.isMaxLength(4),
-    ),
-  }),
-  success: Schema.Struct({ choice: Username }),
-  execution: "client",
-});
-
 const TypedAnswer = Schema.Struct({
   value: Schema.String.check(
     Schema.isMinLength(1),
@@ -42,7 +29,7 @@ const TypedAnswer = Schema.Struct({
 
 export const AskValue = Tool.make("ask_value", {
   description:
-    "Ask the user to type one missing value, such as an amount or a recipient. Never fill it in yourself.",
+    "Ask the user to type the amount or recipient when missing or unclear. Never fill it in yourself.",
   parameters: Schema.Struct({
     field: Schema.Literals(["amount", "recipient"]),
   }),
@@ -69,7 +56,6 @@ export const AgentToolkit = Toolkit.merge(
     ProposePaymentLink,
     ProposeTakeBack,
     ChooseAsset,
-    ChooseOne,
     AskValue,
     AskMemo,
   ),

@@ -6,7 +6,7 @@ import * as Predicate from "effect/Predicate";
 import { dayAndTime } from "@/locale/format";
 import { m } from "@/paraglide/messages";
 import { type AgentPart, type AssetView, clientTools } from "./agent-message";
-import { recipientLabel, riskText } from "./agent-parts";
+import { recipientLabel, refusalTextOf, riskText } from "./agent-parts";
 
 type Payment = Extract<
   AgentPart,
@@ -51,7 +51,8 @@ const linesOf = (part: AgentPart): ReadonlyArray<string> => {
 
   if (!("state" in part)) return [];
 
-  if (part.state === "output-error") return [m.agent_read_failed()];
+  if (part.state === "output-error")
+    return [refusalTextOf(part.errorText, m.agent_read_failed)];
 
   if (part.state !== "output-available") return [];
 

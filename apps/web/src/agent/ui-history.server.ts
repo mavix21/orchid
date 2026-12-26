@@ -4,12 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
 import { clientTools } from "./agent-message";
 import { ProposeTransfer, proposalToolNames } from "./agent-proposals.server";
-import {
-  AskMemo,
-  AskValue,
-  ChooseAsset,
-  ChooseOne,
-} from "./agent-tools.server";
+import { AskMemo, AskValue, ChooseAsset } from "./agent-tools.server";
 import { requestLimit } from "./agent-turn";
 import { readToolNames } from "./operations/read-toolkit.server";
 import { type TypedMemo, withoutSpent } from "./user-inputs.server";
@@ -97,18 +92,6 @@ const AssetAnswer = partOf(
   ),
 );
 
-const ChoiceAnswer = partOf(
-  Schema.Literal(`tool-${ChooseOne.name}`),
-  ChooseOne.parametersSchema,
-  ChooseOne.successSchema,
-).check(
-  Schema.makeFilter(
-    (part) =>
-      part.state !== "output-available" ||
-      part.input.options.includes(part.output.choice),
-  ),
-);
-
 const ValueAnswer = partOf(
   Schema.Literal(`tool-${AskValue.name}`),
   AskValue.parametersSchema,
@@ -128,7 +111,6 @@ const AssistantPart = Schema.Union([
   StepStart,
   ServerToolPart,
   AssetAnswer,
-  ChoiceAnswer,
   ValueAnswer,
   MemoAnswer,
 ]);

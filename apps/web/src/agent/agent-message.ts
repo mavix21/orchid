@@ -31,7 +31,6 @@ export type { AssetView, RiskFlag };
 
 export const clientTools: ReadonlySet<string> = new Set([
   "tool-choose_asset",
-  "tool-choose_one",
   "tool-ask_value",
   "tool-ask_memo",
 ]);

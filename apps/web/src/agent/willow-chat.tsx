@@ -137,9 +137,6 @@ export function WillowChat({
             align={message.role === "user" ? "end" : "start"}
           >
             <MessageContent>
-              {message.role === "assistant" && !(busy && at === lastAt) ? (
-                <WillowReply parts={message.parts} />
-              ) : null}
               {message.parts.map((part, index) =>
                 part.type === "text" ? (
                   message.role === "user" ? (
@@ -157,6 +154,9 @@ export function WillowChat({
                   />
                 ),
               )}
+              {message.role === "assistant" && !(busy && at === lastAt) ? (
+                <WillowReply parts={message.parts} />
+              ) : null}
               {busy && at === lastAt && message.role === "assistant" ? (
                 <WillowWorking key={replyStepOf(message)} tool={running} />
               ) : null}

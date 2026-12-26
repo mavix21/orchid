@@ -44,5 +44,13 @@
   "agent_balance": "Disponible para @{username}",
   "agent_received": "Recibido",
   "agent_recipient": "Destinatario",
-  "agent_check": "Puedes enviar {amount} a {recipient}."
+  "agent_check": "Puedes enviar {amount} a {recipient}.",
+  "agent_unknown_recipient": "No encontré ese nombre de usuario.",
+  "agent_invalid_recipient": "Revisa a quién le vas a enviar el dinero e inténtalo de nuevo.",
+  "agent_currency_missing": "No tienes esa moneda en tu billetera.",
+  "agent_insufficient_balance": "No tienes suficiente saldo para este pago.",
+  "agent_no_memo": "Este pago no necesita memo. Inténtalo de nuevo sin el memo.",
+  "agent_cannot_receive": "Esa cuenta no puede recibir este pago.",
+  "agent_link_limit": "Recupera el dinero de un link pendiente antes de crear otro.",
+  "agent_link_not_found": "No encontré ese link entre tus links pendientes."
 }

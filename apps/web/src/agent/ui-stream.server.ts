@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AiError from "effect/ai/AiError";
 import type * as Response from "effect/ai/Response";
-import { AskMemo, AskValue, ChooseOne } from "./agent-tools.server";
+import { AskMemo, AskValue } from "./agent-tools.server";
 import { Refusal } from "./operations/refusal.server";
 
 const unavailable = "The assistant is unavailable right now.";
@@ -25,9 +25,6 @@ const inputOf = (
     ),
     Match.when(AskValue.name, () =>
       Schema.decodeUnknownOption(AskValue.parametersSchema)(params),
-    ),
-    Match.when(ChooseOne.name, () =>
-      Schema.decodeUnknownOption(ChooseOne.parametersSchema)(params),
     ),
     Match.orElse(() => Option.some({})),
   );
@@ -135,6 +132,9 @@ export const uiChunks = <E, R>(parts: Stream.Stream<Response.AnyPart, E, R>) =>
           step === "open" ? [] : [{ type: "start-step" }];
 
         if (part.type !== "finish") return ["open", [...opening, ...chunks]];
+
+        if (step === "closed" && part.reason !== "content-filter")
+          return [step, []];
 
         if (step === "empty" && part.reason !== "content-filter")
           return [

@@ -44,5 +44,13 @@
   "agent_balance": "Available to @{username}",
   "agent_received": "Received",
   "agent_recipient": "Recipient",
-  "agent_check": "You can send {amount} to {recipient}."
+  "agent_check": "You can send {amount} to {recipient}.",
+  "agent_unknown_recipient": "I couldn’t find that username.",
+  "agent_invalid_recipient": "Check who you’re sending to and try again.",
+  "agent_currency_missing": "You don’t have that currency in your wallet.",
+  "agent_insufficient_balance": "You don’t have enough money for this payment.",
+  "agent_no_memo": "This payment doesn’t need a memo. Leave it out and try again.",
+  "agent_cannot_receive": "That account can’t receive this payment.",
+  "agent_link_limit": "Take the money back from an open link before creating another.",
+  "agent_link_not_found": "I couldn’t find that link among your open links."
 }
