@@ -29,6 +29,7 @@ import {
   type ReceivedPaymentLink,
   type ResolvedRecipient,
   type SigningRequest,
+  type SponsorshipUnavailable,
   type TransferId,
   type TransferOrder,
 } from "../contract";
@@ -36,6 +37,10 @@ import { approvalMargin, claimableQuota } from "../policy";
 import { network } from "../record-network";
 import { Applied, Expired, Rejected, Sealed } from "./Chain.server";
 import { conclusionColumns } from "./asset-order-records.server";
+import {
+  type Admission,
+  orSponsorshipUnavailable,
+} from "./Sponsorships.server";
 import { StoreFailure, stored } from "./store-failure.server";
 import { SlotOccupied, WalletInactive, walletLock } from "./slot.server";
 import { assetOrders, transfers, wallets } from "./tables.server";
@@ -98,8 +103,14 @@ export class Transfers extends Context.Service<
     authorize(
       proposed: Proposed,
       sealed: Sealed,
+      admit: Admission,
     ): Effect.Effect<
-      Transfer | SlotTaken | SlotOccupied | ClaimablesFull | WalletInactive,
+      | Transfer
+      | SlotTaken
+      | SlotOccupied
+      | ClaimablesFull
+      | WalletInactive
+      | SponsorshipUnavailable,
       StoreFailure
     >;
     conclude(
@@ -294,7 +305,11 @@ export class Transfers extends Context.Service<
         return existing.value;
       });
 
-      const authorize = (proposed: Proposed, sealed: Sealed) =>
+      const authorize = (
+        proposed: Proposed,
+        sealed: Sealed,
+        admit: Admission,
+      ) =>
         db.transaction((tx) =>
           Effect.gen(function* () {
             const id = proposed.order.id;
@@ -388,7 +403,11 @@ export class Transfers extends Context.Service<
               )
               .returning();
 
-            if (written[0]) return yield* decode(written[0]);
+            if (written[0]) {
+              yield* admit(tx, "new");
+
+              return yield* decode(written[0]);
+            }
 
             const fresh = yield* tx
               .select()
@@ -462,7 +481,8 @@ export class Transfers extends Context.Service<
           | SlotTaken
           | SlotOccupied
           | ClaimablesFull
-          | WalletInactive,
+          | WalletInactive
+          | SponsorshipUnavailable,
       ) =>
         Predicate.isTagged(outcome, "Authorized")
           ? announce(new ReconcileTransfer({ id: outcome.order.id }))
@@ -475,9 +495,12 @@ export class Transfers extends Context.Service<
           wrap(propose(order, recipient, request, unclaimedFunds)),
         redraft: (proposed, request, unclaimedFunds) =>
           wrap(redraft(proposed, request, unclaimedFunds)),
-        authorize: (proposed, sealed) =>
+        authorize: (proposed, sealed, admit) =>
           wrap(
-            authorize(proposed, sealed).pipe(Effect.tap(announceAuthorized)),
+            authorize(proposed, sealed, admit).pipe(
+              orSponsorshipUnavailable,
+              Effect.tap(announceAuthorized),
+            ),
           ),
         conclude: (id, settlement) => wrap(conclude(id, settlement)),
         discardProposed: (id) => wrap(discardProposed(id)),

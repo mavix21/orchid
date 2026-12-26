@@ -24,6 +24,7 @@ export const enrollmentChallenge = Effect.fn("Device.enrollmentChallenge")(
 
     return Match.valueTags(step, {
       UsernameTaken: (taken): EnrollWalletOutcome => taken,
+      SponsorshipUnavailable: (unavailable): EnrollWalletOutcome => unavailable,
       HumanCheckRefused: (refused): EnrollWalletOutcome => refused,
       AddressBound: (): EnrollWalletOutcome => new InvalidResponse(),
     });

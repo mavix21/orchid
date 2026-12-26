@@ -1,13 +1,18 @@
 import { Keypair, xdr } from "@stellar/stellar-sdk";
+import type { Database } from "@workspace/db";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import { type AccountAddress } from "../src/contract";
+import {
+  type UnreleasedCommitment,
+  sponsorshipChain,
+} from "../src/server/chain-sponsorship.server";
 import { defaultRpcTimeout } from "../src/server/settings.server";
 import { capacityReport } from "../src/stellar/capacity-report.server";
 import { StroopsPerOperation } from "../src/stellar/fee-bids.server";
 import { accountKey, lineKey } from "../src/stellar/ledger-assets.server";
-import { stellarRpc } from "../src/stellar/ledger.server";
+import { type StellarRpc, stellarRpc } from "../src/stellar/ledger.server";
 import { usdc } from "../src/stellar/network";
 import {
   accountEntryXdr,
@@ -149,30 +154,22 @@ export const closedBeforeTheRecords = {
 
 export const advancedMidRead = { header: 200, entries: 201, closesIn: 1_000 };
 
-export const reportFrom = (
+interface LedgerReads {
+  readonly closedAt?: number;
+  readonly unusableReads?: ReadonlyArray<UnusableRead>;
+}
+
+const fromLedger = <A, E>(
+  read: (rpc: StellarRpc) => Effect.Effect<A, E, Database>,
   entries: ReadonlyArray<{ readonly key: string; readonly xdr: string }>,
-  {
-    closedAt,
-    unusableReads = [],
-  }: {
-    readonly closedAt?: number;
-    readonly unusableReads?: ReadonlyArray<UnusableRead>;
-  } = {},
+  { closedAt, unusableReads = [] }: LedgerReads,
 ) => {
   let attempt = -1;
 
   return Effect.gen(function* () {
-    const rpc = stellarRpc(
-      yield* HttpClient.HttpClient,
-      testRpcUrl,
-      defaultRpcTimeout,
+    return yield* read(
+      stellarRpc(yield* HttpClient.HttpClient, testRpcUrl, defaultRpcTimeout),
     );
-
-    return yield* capacityReport(rpc, {
-      reserveSponsor,
-      feePayer,
-      feeCeiling: stroops("10000"),
-    });
   }).pipe(
     Effect.provide(
       httpClientAnswering((request) =>
@@ -208,3 +205,32 @@ export const reportFrom = (
     ),
   );
 };
+
+export const reportFrom = (
+  entries: Parameters<typeof fromLedger>[1],
+  reads: LedgerReads = {},
+) =>
+  fromLedger(
+    (rpc) =>
+      capacityReport(rpc, {
+        reserveSponsor,
+        feePayer,
+        feeCeiling: stroops("10000"),
+      }),
+    entries,
+    reads,
+  );
+
+export const sponsorshipCapacityFrom = (
+  entries: Parameters<typeof fromLedger>[1],
+  unreleased: ReadonlyArray<UnreleasedCommitment>,
+  reads: LedgerReads,
+) =>
+  fromLedger(
+    (rpc) =>
+      sponsorshipChain(rpc, reserveSponsor, feePayer).sponsorshipCapacity(
+        unreleased,
+      ),
+    entries,
+    reads,
+  );

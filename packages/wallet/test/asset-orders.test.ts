@@ -11,6 +11,7 @@ import { WalletInactive } from "../src/server/slot.server";
 import { ReconcileAssetOrder } from "../src/server/work-queue.server";
 import { assertTagged } from "./tagged";
 import {
+  admitted,
   addressOf,
   approve,
   attend,
@@ -209,6 +210,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                   hash: "00".repeat(32),
                   expiresAt: DateTime.makeUnsafe(Date.now() + 60_000),
                 }),
+                admitted,
               ),
             ),
           ).toEqual(new WalletInactive());

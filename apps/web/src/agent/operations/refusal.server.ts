@@ -33,6 +33,7 @@ export const assessmentRefusalOf = (
       MemoNotAllowed: () => refused("memo_not_allowed"),
       RecipientCannotReceive: () => refused("recipient_cannot_receive"),
       UnclaimedFundsLimitReached: () => refused("link_limit_reached"),
+      SponsorshipUnavailable: () => refused("sponsorship_unavailable"),
       AssetUnsupported: () => refused("asset_unsupported"),
     }),
   );

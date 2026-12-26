@@ -55,6 +55,7 @@ const refusalText: Readonly<Record<RefusalReason, () => string>> = {
   recipient_cannot_receive: m.agent_cannot_receive,
   sender_busy: m.send_approval_outstanding,
   link_limit_reached: m.agent_link_limit,
+  sponsorship_unavailable: m.agent_sponsorship_unavailable,
   asset_unsupported: m.link_unsupported_choose,
   link_not_found: m.agent_link_not_found,
 };

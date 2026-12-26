@@ -52,5 +52,6 @@
   "agent_no_memo": "Este pago no necesita memo. Inténtalo de nuevo sin el memo.",
   "agent_cannot_receive": "Esa cuenta no puede recibir este pago.",
   "agent_link_limit": "Recupera el dinero de un link pendiente antes de crear otro.",
+  "agent_sponsorship_unavailable": "No podemos crear links ni guardar pagos para otras personas en este momento. Inténtalo más tarde.",
   "agent_link_not_found": "No encontré ese link entre tus links pendientes."
 }

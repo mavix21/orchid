@@ -14,6 +14,7 @@ import {
   sameAsset,
 } from "../src/contract";
 import type { Chain, Sealed, Settlement } from "../src/server/Chain.server";
+import type { UnreleasedCommitment } from "../src/server/chain-sponsorship.server";
 import { ChainUnreachable } from "../src/server/chain-errors.server";
 import { LinkCleanup } from "../src/server/chain-links.server";
 import { paymentLifetime } from "../src/policy";
@@ -39,7 +40,14 @@ export interface LedgerAccount {
   readonly balance: Option.Option<Amount>;
 }
 
+const fundedSponsor = {
+  outstanding: 0n,
+  unlocked: 100_000_000_000n,
+  feesUnlocked: 100_000_000_000n,
+};
+
 export const world = {
+  sponsor: { ...fundedSponsor },
   humanCheckRefused: false,
   accounts: new Map<AccountAddress, LedgerAccount>(),
   evidence: new Map<string, Settlement>(),
@@ -58,6 +66,7 @@ export const world = {
 };
 
 export const resetWorld = () => {
+  world.sponsor = { ...fundedSponsor };
   world.accounts.clear();
   world.holdings.clear();
   world.claimables.clear();
@@ -166,6 +175,15 @@ export const holdingsReader =
 export const ledgerDown = () =>
   Effect.fail(new ChainUnreachable({ cause: new Error("Ledger down") }));
 
+const settledOrDead = ({ hash, expiresAt, opens }: UnreleasedCommitment) =>
+  Effect.map(DateTime.now, (now) =>
+    Option.match(opens, {
+      onNone: () =>
+        world.evidence.has(hash) || DateTime.isLessThan(expiresAt, now),
+      onSome: (address) => world.accounts.has(address),
+    }),
+  );
+
 export const worldChain: Pick<
   Chain["Service"],
   | "issuer"
@@ -173,6 +191,8 @@ export const worldChain: Pick<
   | "sealLinkCleanup"
   | "submitLinkCleanup"
   | "pastExpiry"
+  | "sponsoredReserves"
+  | "sponsorshipCapacity"
 > = {
   issuer: (asset) =>
     Effect.succeed(
@@ -211,6 +231,19 @@ export const worldChain: Pick<
 
       if (!world.unmergeable.has(link)) world.accounts.delete(link);
     }),
+  sponsoredReserves: { opening: 3, trustline: 1, unclaimedFunds: 2 },
+  sponsorshipCapacity: Effect.fnUntraced(function* (unreleased) {
+    if (world.ledgerDown) return yield* ledgerDown();
+
+    return {
+      ...world.sponsor,
+      closedAt: yield* DateTime.now,
+      baseReserve: 5_000_000n,
+      released: (yield* Effect.filter(unreleased, settledOrDead)).map(
+        ({ hash }) => hash,
+      ),
+    };
+  }),
   pastExpiry: (sealed) =>
     Effect.map(
       Clock.currentTimeMillis,

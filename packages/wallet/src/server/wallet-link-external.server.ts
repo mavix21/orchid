@@ -41,6 +41,7 @@ import { StoreFailure } from "./Directory.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { type FundedLink, Transfers } from "./Transfers.server";
 import { orSignedMeanwhile, sameStoredOrder } from "./overtaken-order.server";
+import { sponsorshipFlow } from "./wallet-sponsorship.server";
 import { live } from "./wallet-reads.server";
 
 type OrderReceipt =
@@ -96,6 +97,7 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
     const chain = yield* Chain;
     const orders = yield* AssetOrders;
     const transfers = yield* Transfers;
+    const sponsorship = yield* sponsorshipFlow;
 
     const reconcileExternal = (stored: AssetAuthorized) =>
       shared.settled(stored).pipe(Effect.flatMap(externalStep));
@@ -234,10 +236,12 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
         const authorized = yield* orders.authorizeExternal(
           stored,
           sealed.value,
+          yield* sponsorship.admission(`asset:${order.id}`, sealed.value),
         );
 
         return yield* Match.valueTags(authorized, {
           SlotOccupied: () => Effect.succeed(new PaymentLinkChecking()),
+          SponsorshipUnavailable: Effect.succeed,
           AssetAuthorized: reconcileExternal,
           AssetConcluded: (concluded) => externalStep(concluded.receipt),
           AssetProposed: (next) =>

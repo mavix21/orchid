@@ -15,6 +15,7 @@ export const RefusalReason = Schema.Literals([
   "recipient_cannot_receive",
   "sender_busy",
   "link_limit_reached",
+  "sponsorship_unavailable",
   "asset_unsupported",
   "link_not_found",
 ]);

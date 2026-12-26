@@ -12,6 +12,7 @@ import {
   type OpeningPending,
   Profile,
   type RegistrationRefused,
+  type SponsorshipUnavailable,
   Username,
   type UsernameTaken,
   type WalletPort,
@@ -147,6 +148,7 @@ export type EnrollWalletOutcome =
   | CorruptDeviceWallet
   | ChallengeRefused
   | RegistrationRefused
+  | SponsorshipUnavailable
   | UnsupportedDevice
   | LinkCodeMismatch
   | WalletUnavailable;
@@ -155,6 +157,7 @@ export type ReviewEnrollmentReceiveOutcome =
   | EnrollmentPending
   | UsernameTaken
   | ChallengeRefused
+  | SponsorshipUnavailable
   | Exclude<ReviewLinkReceiveOutcome, LinkReceiveReview>
   | WalletUnavailable;
 

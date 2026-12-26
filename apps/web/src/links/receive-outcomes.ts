@@ -105,6 +105,8 @@ export const receiveScreen = (
       notReceived(thenStillInLink(m.claim_currency_unsupported()), "done"),
     TrustlineLimitReached: () =>
       notReceived(thenStillInLink(m.claim_currency_unsupported()), "done"),
+    SponsorshipUnavailable: () =>
+      notReceived(thenStillInLink(m.common_unavailable_now())),
     NotOpened: () =>
       notReceived(thenStillInLink(m.common_account_activating())),
     SenderBusy: () => notReceived(thenStillInLink(m.common_other_operation())),

@@ -21,6 +21,7 @@ import { Directory } from "../src/server/Directory.server";
 import { HumanCheck } from "../src/server/HumanCheck.server";
 import { PayoutPartner } from "../src/server/PayoutPartner.server";
 import { RateLimits } from "../src/server/RateLimits.server";
+import { Sponsorships } from "../src/server/Sponsorships.server";
 import { Transfers } from "../src/server/Transfers.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { WalletSettings } from "../src/server/settings.server";
@@ -69,6 +70,7 @@ const dependencies = Layer.mergeAll(
   AssetOrders.layer,
   Backups.layer,
   Deposits.layer,
+  Sponsorships.layer,
 );
 
 const addressOf = (key: Keypair) =>

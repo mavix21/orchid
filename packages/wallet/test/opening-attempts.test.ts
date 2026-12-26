@@ -19,6 +19,7 @@ import { Expired, Rejected } from "../src/server/Chain.server";
 import { ReconcileOpening } from "../src/server/work-queue.server";
 import { assertTagged } from "./tagged";
 import {
+  admitted,
   accountState,
   approveOpening,
   attend,
@@ -204,7 +205,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           });
 
           yield* Directory.use((d) =>
-            d.seal(row, historical, claim, bindingAllowed),
+            d.seal(row, historical, claim, bindingAllowed, admitted),
           );
           expect((yield* opening(claim))._tag).toBe("OpeningDraft");
           expect(world.submitted).toHaveLength(0);

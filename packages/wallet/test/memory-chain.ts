@@ -148,6 +148,18 @@ const createsAccount = DraftedChange.$match({
   LinkReceived: ({ receive }) => receive.createsLinkAccount,
 });
 
+const reservesFor = DraftedChange.$match({
+  Opened: () => 3,
+  Paid: () => 0,
+  Held: () => 2,
+  AssetChanged: ({ plan }) =>
+    Predicate.isTagged(plan, "OpenTrustline") ||
+    (Predicate.isTagged(plan, "ClaimPlan") && plan.opens !== undefined)
+      ? 1
+      : 0,
+  LinkReceived: ({ receive }) => (receive.createsLinkAccount ? 4 : 2),
+});
+
 const account = (address: AccountAddress) =>
   Effect.suspend(() =>
     world.ledgerDown
@@ -365,6 +377,18 @@ export const memoryChain = Layer.succeed(
       recordedDraft(address, DraftedChange.Opened()).pipe(
         Effect.map((request) => new OpeningDraft({ request })),
       ),
+    sponsorshipCommitment: ({ hash }) => {
+      const draft = Option.getOrThrow(
+        Option.fromNullishOr(sealedDrafts.get(hash)),
+      );
+
+      return {
+        reserves: reservesFor(draft.change),
+        fee: 1_000n,
+        source: draft.signer,
+        sequence: 1n,
+      };
+    },
     draftPayment: (from) =>
       recordedDraft(from, DraftedChange.Paid({ sequence: nextSequence(from) })),
     seal,

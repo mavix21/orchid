@@ -68,6 +68,8 @@
   "send_memo_not_allowed_orchid": "Los pagos entre usuarios de Orchid no llevan memo",
   "send_unclaimed_limit_title": "Espera a que acepten tus pagos",
   "send_unclaimed_limit": "Tienes {limit} pagos esperando ser aceptados",
+  "send_unclaimed_unavailable_title": "No podemos enviar este pago en este momento",
+  "send_unclaimed_unavailable": "La otra cuenta todavía no puede recibir este dinero y ahora no podemos guardárselo. Inténtalo más tarde.",
   "send_payment_in_progress_title": "Tienes un pago en curso",
   "send_approval_outstanding": "Tienes un pago firmado que aún no termina. Espera su resultado antes de enviar otro",
   "send_draft_rejected_title": "No firmamos este pago",
