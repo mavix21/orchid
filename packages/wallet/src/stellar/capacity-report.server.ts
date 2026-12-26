@@ -250,6 +250,7 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
 
   const authorizedFees = records.commitments
     .filter(canSettleAfter(snapshot))
+    .filter(({ source }) => accounts.has(source))
     .reduce((total, { fee }) => total + fee, 0n);
 
   const sponsoredHere = (entry: { readonly raw: LedgerEntry } | undefined) =>
