@@ -39,6 +39,7 @@ import {
 } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
+import { cleanupKeys } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 import {
   linkFixture,
@@ -334,6 +335,7 @@ const receiveDraft = (overrides: Partial<LinkReceiveInput>, at: number) =>
     channel: new Account(actors.exchange, "100"),
     link: addressOf(receivedLink),
     reserveSponsor: actors.sponsor,
+    ...cleanupKeys,
     createsLinkAccount: true,
     destination: actors.wallet.address,
     unclaimedFunds: cancelBalance,

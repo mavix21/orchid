@@ -1,33 +1,44 @@
 import { expect, it } from "@effect/vitest";
-import { Account, Keypair } from "@stellar/stellar-sdk";
+import { Account, Keypair, xdr } from "@stellar/stellar-sdk";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { PositiveAmount, baseAsset } from "../src/contract";
+import * as HttpClient from "effect/http/HttpClient";
+import { PositiveAmount, UnclaimedFundsId, baseAsset } from "../src/contract";
 import { Chain, SigningAuthorityMissing } from "../src/server/Chain.server";
 import {
   draftOpening,
   draftPayment,
   signingPayload,
 } from "../src/stellar/envelopes";
+import { defaultRpcTimeout } from "../src/server/settings.server";
+import { stellarRpc } from "../src/stellar/ledger.server";
+import { draftLinkReceive } from "../src/stellar/link-receive";
+import { missingAuthorities } from "../src/stellar/signing-authority.server";
 import {
   accountEntryXdr,
   operatingEntries,
+  rpcAnswering,
+  rpcOk,
   signedForBy,
+  testRpcUrl,
 } from "./rpc-answering";
 import {
   address,
   chainReading,
   decodeFeeBump,
+  decodeTx,
   holder,
   seal,
 } from "./sealing-fixtures";
 import {
   channel,
+  cleanupKeys,
   feePayer,
   feePayerAccount,
+  linkCleanupFallback,
   reserveSponsor,
   rotatedSigners,
   sponsorAccount,
@@ -169,35 +180,103 @@ it.live.each([
     }),
 );
 
+const received = decodeTx(
+  draftLinkReceive({
+    channel: new Account(channel, "123"),
+    link: address,
+    reserveSponsor,
+    ...cleanupKeys,
+    createsLinkAccount: true,
+    destination: randomAddress(),
+    unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
+      `00000000${"ab".repeat(32)}`,
+    ),
+    asset: baseAsset,
+    amount: Schema.decodeSync(PositiveAmount)("1"),
+    minTime: 0,
+    maxTime: 120,
+  }),
+).operations.filter((op) => op.type === "setOptions");
+
+const receivedLink = {
+  xdr: accountEntryXdr(holder, 1n, 2, {
+    thresholds: received.reduce(
+      (current, op) =>
+        new Uint8Array([
+          op.masterWeight ?? current[0] ?? 1,
+          op.lowThreshold ?? current[1] ?? 0,
+          op.medThreshold ?? current[2] ?? 0,
+          op.highThreshold ?? current[3] ?? 0,
+        ]),
+      new Uint8Array([1, 0, 0, 0]),
+    ),
+    signers: received.flatMap(({ signer }) =>
+      signer?.ed25519PublicKey === undefined
+        ? []
+        : [
+            new xdr.Signer({
+              key: xdr.SignerKey.signerKeyTypeEd25519(
+                Keypair.fromPublicKey(signer.ed25519PublicKey).rawPublicKey(),
+              ),
+              weight: Number(signer.weight),
+            }),
+          ],
+    ),
+  }),
+};
+
+const legacyLink = signedForBy(holder, sponsorAccount);
+const originalSponsor = { ...rotatedSigners, reserveSponsor: sponsorAccount };
+
+const mergedBy = (signer: Keypair) =>
+  Option.some({
+    feeSource: feePayer,
+    source: address,
+    destination: reserveSponsor,
+    signedBy: signer.publicKey(),
+  });
+
 it.live.each([
   {
-    name: "merges a received link account while the reserve sponsor key it trusts signs",
-    signer: sponsorAccount,
-    merge: Option.some({
-      feeSource: feePayer,
-      source: address,
-      destination: reserveSponsor,
-    }),
+    name: "merges a received link with the cleanup signer, whatever the reserve sponsor's key",
+    link: receivedLink,
+    signers: rotatedSigners,
+    merge: mergedBy(rotatedSigners.linkCleanup),
   },
   {
-    name: "leaves a received link account pending once that key is rotated out",
-    signer: rotatedSigners.reserveSponsor,
+    name: "leaves a received link pending when only the reserve sponsor's key remains",
+    link: receivedLink,
+    signers: { ...originalSponsor, linkCleanup: Keypair.random() },
     merge: Option.none(),
   },
-])("cleanup $name", ({ signer, merge }) =>
+  {
+    name: "merges a legacy received link while the reserve sponsor key it trusts signs",
+    link: legacyLink,
+    signers: originalSponsor,
+    merge: mergedBy(sponsorAccount),
+  },
+  {
+    name: "leaves a legacy received link pending once that key is rotated out",
+    link: legacyLink,
+    signers: rotatedSigners,
+    merge: Option.none(),
+  },
+  {
+    name: "never merges an account its holder still controls",
+    link: ownKeyEntry(holder),
+    signers: originalSponsor,
+    merge: Option.none(),
+  },
+])("cleanup $name", ({ link, signers, merge }) =>
   Effect.gen(function* () {
     const cleanup = yield* Chain.use((c) => c.sealLinkCleanup(address)).pipe(
-      Effect.provide(
-        chainReading([signedForBy(holder, sponsorAccount), feePayerSigned], {
-          ...rotatedSigners,
-          reserveSponsor: signer,
-        }),
-      ),
+      Effect.provide(chainReading([link, feePayerSigned], signers)),
     );
 
     expect(
       Option.map(cleanup, ({ envelope }) => {
         const { feeSource, innerTransaction } = decodeFeeBump(envelope);
+        const [signature] = innerTransaction.signatures;
 
         return {
           feeSource,
@@ -205,8 +284,38 @@ it.live.each([
           destination: innerTransaction.operations.flatMap((op) =>
             op.type === "accountMerge" ? [op.destination] : [],
           )[0],
+          signedBy: Object.values(signers)
+            .find(
+              (signer) =>
+                signature !== undefined &&
+                signer.verify(
+                  innerTransaction.hash(),
+                  signature.signature.toBytes(),
+                ),
+            )
+            ?.publicKey(),
         };
       }),
     ).toEqual(merge);
   }),
+);
+
+it.live("the offline fallback alone can merge a received link", () =>
+  Effect.gen(function* () {
+    const rpc = stellarRpc(
+      yield* HttpClient.HttpClient,
+      testRpcUrl,
+      defaultRpcTimeout,
+    );
+
+    expect(
+      yield* missingAuthorities(rpc)([
+        { address, signer: linkCleanupFallback, threshold: "high" },
+      ]),
+    ).toEqual([]);
+  }).pipe(
+    Effect.provide(
+      rpcAnswering(() => rpcOk({ entries: [receivedLink], latestLedger: 100 })),
+    ),
+  ),
 );

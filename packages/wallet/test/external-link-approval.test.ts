@@ -32,6 +32,7 @@ import {
 import { memoryKeyStore, nowSeconds, unusedPort } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
+import { cleanupKeys } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 import { linkFixture, sendActors } from "./stellar-device-fixtures";
 
@@ -64,6 +65,7 @@ const externalDraft = (overrides: Partial<LinkReceiveInput>, at: number) =>
     channel: new Account(actors.exchange, "100"),
     link: addressOf(link),
     reserveSponsor: actors.sponsor,
+    ...cleanupKeys,
     createsLinkAccount: true,
     destination: actors.stranger,
     unclaimedFunds: linkBalance,

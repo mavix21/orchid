@@ -1,5 +1,5 @@
 import { SQL } from "bun";
-import type { Keypair } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import { Database, databaseLayer } from "@workspace/db";
 import { migrate } from "drizzle-orm/effect-postgres/migrator";
 import * as Duration from "effect/Duration";
@@ -96,6 +96,8 @@ export const walletServices = (
         reserveSponsorSecret: Redacted.make(settings.sponsor.secret()),
         feePayerAddress: addressOf(settings.feePayer),
         feePayerSecret: Redacted.make(settings.feePayer.secret()),
+        linkCleanupSecret: Redacted.make(Keypair.random().secret()),
+        linkCleanupFallbackAddress: addressOf(Keypair.random()),
         passkeyOrigins: settings.passkeyOrigins,
         humanCheckSecret: Redacted.make("1x0000000000000000000000000000000AA"),
         sessionSecret: Redacted.make("live-session-secret"),

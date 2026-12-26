@@ -208,12 +208,21 @@ const ensureDevVars = async () => {
   if (await testnet.openSandboxPartner(reserveSponsor, feePayer))
     report("the reserve sponsor opened the sandbox payout partner.");
 
+  const cleanup = testnet.generatedLinkCleanupKeys();
+
   const generated = [
     ...funded,
+    ["LINK_CLEANUP_SECRET", cleanup.secret],
+    ["LINK_CLEANUP_FALLBACK_ADDRESS", cleanup.fallbackAddress],
     ["SESSION_SECRET", randomBytes(32).toString("base64url")],
     ["BASE_RELAYER_SECRET", `0x${randomBytes(32).toString("hex")}`],
     ...Object.entries(humanCheckTestKeys),
   ].filter(([key]) => !existing.has(key));
+
+  if (generated.some(([key]) => key === "LINK_CLEANUP_FALLBACK_ADDRESS"))
+    report(
+      "created a link cleanup fallback and discarded its secret. To rehearse a fallback cleanup, set LINK_CLEANUP_FALLBACK_ADDRESS to the address of a key you keep.",
+    );
 
   if (generated.length === 0) {
     report("apps/web/.dev.vars already has every key.");

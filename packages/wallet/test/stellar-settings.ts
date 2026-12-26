@@ -14,6 +14,14 @@ export const feePayer = addressOf(feePayerAccount);
 export const rotatedSigners = {
   reserveSponsor: Keypair.random(),
   feePayer: Keypair.random(),
+  linkCleanup: Keypair.random(),
+};
+
+export const linkCleanupFallback = Keypair.random();
+
+export const cleanupKeys = {
+  cleanupSigner: addressOf(rotatedSigners.linkCleanup),
+  cleanupFallback: addressOf(linkCleanupFallback),
 };
 
 export const channel = addressOf(channelKeypair(rotatedSigners.feePayer, 0));
@@ -28,6 +36,8 @@ export const settingsFor = (
     reserveSponsorSecret: Redacted.make(signers.reserveSponsor.secret()),
     feePayerAddress: feePayer,
     feePayerSecret: Redacted.make(signers.feePayer.secret()),
+    linkCleanupSecret: Redacted.make(signers.linkCleanup.secret()),
+    linkCleanupFallbackAddress: cleanupKeys.cleanupFallback,
     passkeyOrigins: [passkeyOrigin],
     humanCheckSecret: Redacted.make("human-check-secret"),
     sessionSecret: Redacted.make("session-secret"),

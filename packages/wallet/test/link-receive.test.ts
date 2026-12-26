@@ -27,6 +27,7 @@ import { readEnvelope } from "../src/stellar/envelopes";
 import { draftLinkReceive } from "../src/stellar/link-receive";
 import { usdc } from "../src/stellar/network";
 import { ledgers } from "./rpc-events";
+import { cleanupKeys } from "./stellar-settings";
 import { assertTagged } from "./tagged";
 import {
   fundLink,
@@ -68,6 +69,7 @@ it("link receive envelope reader rejects a muxed destination with a memo", () =>
     channel: new Account(addressOf(Keypair.random()), "100"),
     link: addressOf(Keypair.random()),
     reserveSponsor: addressOf(Keypair.random()),
+    ...cleanupKeys,
     createsLinkAccount: true,
     destination: muxed,
     unclaimedFunds: envelopeBalance,

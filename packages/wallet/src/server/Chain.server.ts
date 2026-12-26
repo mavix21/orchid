@@ -44,7 +44,7 @@ import { type LinkChain, linkChain } from "./chain-links.server";
 import { type DepositChain, depositChain } from "./chain-deposits.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
-import { unauthorizedAccounts } from "../stellar/signing-authority.server";
+import { missingAuthorities } from "../stellar/signing-authority.server";
 import { signingKeys } from "../stellar/signing-keys.server";
 import { accountKey, lineKey } from "../stellar/ledger-assets.server";
 
@@ -171,11 +171,12 @@ export class Chain extends Context.Service<
       const {
         reserveSponsor,
         feePayer,
+        linkCleanup,
         channels: channelKeys,
       } = yield* signingKeys;
 
       const sponsorAddress = reserveSponsor.address;
-      const withoutAuthority = unauthorizedAccounts(rpc);
+      const authoritiesMissing = missingAuthorities(rpc);
 
       const account = Effect.fn("Chain.account")(function* (
         address: AccountAddress,
@@ -297,7 +298,9 @@ export class Chain extends Context.Service<
                     f.link === holder &&
                     baseAccountOf(f.destination) !== holder &&
                     Option.isSome(channels.signer(f.channel)) &&
-                    f.reserveSponsor === sponsorAddress,
+                    f.reserveSponsor === sponsorAddress &&
+                    f.cleanupSigner === linkCleanup.signerAddress &&
+                    f.cleanupFallback === linkCleanup.fallbackAddress,
                 });
 
                 const sponsoring = Match.valueTags(facts.value, {
@@ -350,9 +353,9 @@ export class Chain extends Context.Service<
           holder,
         );
 
-        const [accounts, bid] = yield* Effect.all(
+        const [missing, bid] = yield* Effect.all(
           [
-            withoutAuthority([
+            authoritiesMissing([
               { ...feePayer, threshold: "low" },
               ...(sponsoring
                 ? [{ ...reserveSponsor, threshold: "medium" as const }]
@@ -363,8 +366,12 @@ export class Chain extends Context.Service<
           { concurrency: rpcReadConcurrency },
         );
 
-        if (accounts.length > 0)
-          return yield* Effect.die(new SigningAuthorityMissing({ accounts }));
+        if (missing.length > 0)
+          return yield* Effect.die(
+            new SigningAuthorityMissing({
+              accounts: missing.map(({ address }) => address),
+            }),
+          );
 
         if (!timeToSubmit(signingRequest, yield* Clock.currentTimeMillis))
           return yield* new ApprovalInvalid();
@@ -451,7 +458,8 @@ export class Chain extends Context.Service<
       const links = linkChain(
         reserveSponsor,
         feePayer,
-        withoutAuthority,
+        linkCleanup,
+        authoritiesMissing,
         account,
         channels.lease,
         (envelope) => send(envelope).pipe(Effect.ignore),

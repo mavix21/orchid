@@ -15,6 +15,8 @@ export class WalletSettings extends Context.Service<
     readonly reserveSponsorSecret: Redacted.Redacted<string>;
     readonly feePayerAddress: AccountAddress;
     readonly feePayerSecret: Redacted.Redacted<string>;
+    readonly linkCleanupSecret: Redacted.Redacted<string>;
+    readonly linkCleanupFallbackAddress: AccountAddress;
     readonly passkeyOrigins: ReadonlyArray<string>;
     readonly humanCheckSecret: Redacted.Redacted<string>;
     readonly sessionSecret: Redacted.Redacted<string>;

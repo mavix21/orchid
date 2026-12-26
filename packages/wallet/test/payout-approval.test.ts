@@ -28,6 +28,7 @@ import { draftLinkReceive } from "../src/stellar/link-receive";
 import { memoryKeyStore, nowSeconds, unusedPort } from "./device-fixtures";
 import { SoftwareAuthenticator } from "./software-authenticator";
 import { assertTagged } from "./tagged";
+import { cleanupKeys } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 import { linkFixture, sendActors } from "./stellar-device-fixtures";
 
@@ -104,6 +105,7 @@ it.live.each(alteredReviews)(
                   channel: new Account(actors.exchange, "100"),
                   link: addressOf(link),
                   reserveSponsor: actors.sponsor,
+                  ...cleanupKeys,
                   createsLinkAccount: true,
                   destination: order.claim.destination,
                   unclaimedFunds: linkBalance,

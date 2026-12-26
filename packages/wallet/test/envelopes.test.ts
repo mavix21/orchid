@@ -54,6 +54,7 @@ import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import { accountEntryXdr } from "./rpc-answering";
 import {
   channel,
+  cleanupKeys,
   feePayer,
   feePayerAccount,
   reserveSponsor,
@@ -537,15 +538,16 @@ it.each([
 });
 
 it.live(
-  "a sealed link receive is signed by the holder, the reserve sponsor and its channel",
+  "a sealed link receive is signed by the holder, the reserve sponsor and its channel, and refused when it installs another cleanup signer",
   () =>
     Effect.gen(function* () {
       const now = Math.floor(Date.now() / 1000);
 
-      const envelope = draftLinkReceive({
+      const receive = {
         channel: new Account(channel, "123"),
         link: address,
         reserveSponsor,
+        ...cleanupKeys,
         createsLinkAccount: true,
         destination: Schema.decodeSync(DestinationAddress)(to),
         unclaimedFunds: Schema.decodeSync(UnclaimedFundsId)(
@@ -555,9 +557,9 @@ it.live(
         amount: Schema.decodeSync(PositiveAmount)("10000000"),
         minTime: now,
         maxTime: now + 120,
-      });
+      };
 
-      const sealed = yield* seal(envelope, now + 120);
+      const sealed = yield* seal(draftLinkReceive(receive), now + 120);
 
       expect(
         decodeFeeBump(sealed.envelope).innerTransaction.signatures.map(
@@ -567,6 +569,17 @@ it.live(
         [holder, rotatedSigners.reserveSponsor, channelKey].map((signer) =>
           Buffer.from(signer.signatureHint()).toString("hex"),
         ),
+      );
+
+      const foreignCleanup = draftLinkReceive({
+        ...receive,
+        channel: new Account(channel, "123"),
+        cleanupSigner: to,
+      });
+
+      assertTagged(
+        yield* seal(foreignCleanup, now + 120).pipe(Effect.flip),
+        "ApprovalInvalid",
       );
     }),
 );

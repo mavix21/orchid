@@ -102,6 +102,13 @@ _Avoid_: Bridge or chain when talking to users.
 **Savings**: The holder's opt-in USDC that earns a variable return in the vault, kept apart from the wallet balance they send from. Savings is _Unavailable_ while the yield route doesn't verify or can't be checked, _Not activated_ until the holder turns it on, _Active_ once it holds their money, and _Moving money_ while USDC is on its way between the wallet balance and savings.
 _Avoid_: Investment, vault or yield when talking to users.
 
+**Link cleanup**: Merging the empty account a received **Payment link** leaves behind into the **Reserve sponsor**, which gets the account's reserves back. It never closes a **Wallet**.
+_Avoid_: Sweep when referring to one account; reserve recovery.
+
+**Cleanup signer**: The key that authorizes **Link cleanup**, separate from the **Reserve sponsor**'s signing key.
+
+**Cleanup fallback**: The independent key, held offline and outside Orchid, that can also authorize **Link cleanup** if the **Cleanup signer** is lost.
+
 **Sweep**: Hourly backstop that reconciles pending operations the queue left unfinished, cleans up received links, and prunes expired drafts and abandoned openings.
 
 ## Names in the app
