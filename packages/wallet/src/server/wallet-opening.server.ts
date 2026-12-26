@@ -64,7 +64,7 @@ export const openingFlow = Effect.gen(function* () {
 
       if (
         Predicate.isTagged(settlement, "Undecided") &&
-        !(yield* chain.pastOpeningWindow(attempt.value))
+        !(yield* chain.pastExpiry(attempt.value))
       )
         return new OpeningPending();
     }
@@ -84,7 +84,7 @@ export const openingFlow = Effect.gen(function* () {
     const dead =
       Predicate.isTagged(settlement, "Rejected") ||
       Predicate.isTagged(settlement, "Expired") ||
-      (yield* chain.pastOpeningWindow(sealed));
+      (yield* chain.pastExpiry(sealed));
 
     const address = Schema.decodeSync(AccountAddress)(row.address);
 
@@ -166,7 +166,7 @@ export const openingFlow = Effect.gen(function* () {
         return new OpeningPending();
 
       const expiredOpening =
-        unfinished && (yield* chain.pastOpeningWindow(attempt.value));
+        unfinished && (yield* chain.pastExpiry(attempt.value));
 
       if (unfinished && !expiredOpening) {
         yield* chain.submit(attempt.value).pipe(Effect.ignore);

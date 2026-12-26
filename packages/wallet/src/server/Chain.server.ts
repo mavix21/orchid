@@ -116,8 +116,8 @@ export class Chain extends Context.Service<
     LinkChain &
     DepositChain & {
       validAddress(address: DestinationAddress): boolean;
-      pastOpeningWindow(
-        sealed: Sealed,
+      pastExpiry(
+        signed: Pick<Sealed, "expiresAt">,
       ): Effect.Effect<boolean, ChainUnreachable>;
       draftOpening(
         address: AccountAddress,
@@ -379,7 +379,7 @@ export class Chain extends Context.Service<
       const settlement = (sealed: Sealed) =>
         resolveSettlement(sealed, { transaction, account });
 
-      const pastOpeningWindow = (sealed: Sealed) =>
+      const pastExpiry = ({ expiresAt }: Pick<Sealed, "expiresAt">) =>
         rpc
           .call(
             "getLatestLedger",
@@ -389,7 +389,7 @@ export class Chain extends Context.Service<
           .pipe(
             Effect.map(
               ({ closeTime }) =>
-                closeTime * 1000 > DateTime.toEpochMillis(sealed.expiresAt),
+                closeTime * 1000 > DateTime.toEpochMillis(expiresAt),
             ),
           );
 
@@ -413,7 +413,7 @@ export class Chain extends Context.Service<
         ...draftChain(account),
         ...depositChain(rpc),
         validAddress: addressRules.hasValidChecksum,
-        pastOpeningWindow,
+        pastExpiry,
         draftOpening: draftOpen,
         draftPayment: draftPay,
         ...links,

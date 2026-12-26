@@ -33,6 +33,7 @@ import {
   closeUnclaimedFunds,
   openedWallet,
   linkCleaned,
+  linkCleanup,
   ordersOnUnclaimedFunds,
   inNetwork,
 } from "./asset-order-links.server";
@@ -140,8 +141,13 @@ export class AssetOrders extends Context.Service<
       runStartedAt: DateTime.Utc,
     ): Effect.Effect<ReadonlyArray<AssetConcluded>, StoreFailure>;
 
+    linkCleanup(
+      id: AssetOrderId,
+    ): Effect.Effect<Option.Option<LinkCleanup>, StoreFailure>;
+
     authorizeLinkCleanup(
       id: AssetOrderId,
+      expired: Option.Option<LinkCleanup>,
       cleanup: LinkCleanup,
     ): Effect.Effect<LinkCleanup, StoreFailure>;
 
@@ -508,9 +514,11 @@ export class AssetOrders extends Context.Service<
               Effect.provideService(Database, db),
             ),
           ),
-        authorizeLinkCleanup: (id, cleanup) =>
+        linkCleanup: (id) =>
+          stored(linkCleanup(id).pipe(Effect.provideService(Database, db))),
+        authorizeLinkCleanup: (id, expired, cleanup) =>
           stored(
-            authorizeLinkCleanup(id, cleanup).pipe(
+            authorizeLinkCleanup(id, expired, cleanup).pipe(
               Effect.provideService(Database, db),
             ),
           ),

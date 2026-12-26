@@ -56,7 +56,10 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           yield* attend(message);
           yield* attend(message, 2);
 
-          const [first, ...retries] = world.submittedCleanups;
+          const submitted = () =>
+            world.submittedCleanups.map(({ envelope }) => envelope);
+
+          const [first, ...retries] = submitted();
 
           expect(retries).toEqual([first, first]);
 
@@ -66,7 +69,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             ),
           );
           yield* attend(message, 3);
-          expect(world.submittedCleanups.at(-1)).not.toEqual(first);
+          expect(submitted().at(-1)).not.toBe(first);
         }),
     );
 

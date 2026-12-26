@@ -69,7 +69,6 @@ const sealedPaymentFees = Effect.gen(function* () {
 });
 
 it.effect.each([
-  ["recent network fees", feeStatsReply("250"), "2000", "500"],
   [
     "the ceiling when fees surge past it",
     feeStatsReply("900000"),
@@ -117,11 +116,17 @@ it.effect("fee statistics are reused briefly and never once stale", () =>
     );
 
     expect(yield* outerFee).toBe("600");
-    statistics = feeStatsReply("700");
+    statistics = feeStatsReply("700", 112);
     expect(yield* outerFee).toBe("600");
 
     yield* TestClock.adjust("1 minute");
     expect(yield* outerFee).toBe("1400");
+    yield* TestClock.adjust("1 minute");
+    expect(yield* outerFee).toBe("2000");
+
+    statistics = feeStatsReply("800", 124);
+    expect(yield* outerFee).toBe("1600");
+
     statistics = rpcError;
     yield* TestClock.adjust("1 minute");
     expect(yield* outerFee).toBe("2000");

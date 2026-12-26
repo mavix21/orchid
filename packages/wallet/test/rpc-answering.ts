@@ -92,11 +92,11 @@ export const accountEntryXdr = (
     }),
   ).toXDR("base64");
 
-export const feeStatsReply = (p90: string) =>
+export const feeStatsReply = (p90: string, latestLedger = 100) =>
   rpcOk({
     sorobanInclusionFee: { p90: "77" },
     inclusionFee: { p90 },
-    latestLedger: 100,
+    latestLedger,
   });
 
 export const cappedChain = (

@@ -172,7 +172,7 @@ export const worldChain: Pick<
   | "unclaimedFunds"
   | "sealLinkCleanup"
   | "submitLinkCleanup"
-  | "pastOpeningWindow"
+  | "pastExpiry"
 > = {
   issuer: (asset) =>
     Effect.succeed(
@@ -211,7 +211,7 @@ export const worldChain: Pick<
 
       if (!world.unmergeable.has(link)) world.accounts.delete(link);
     }),
-  pastOpeningWindow: (sealed) =>
+  pastExpiry: (sealed) =>
     Effect.map(
       Clock.currentTimeMillis,
       (now) => DateTime.toEpochMillis(sealed.expiresAt) < now,

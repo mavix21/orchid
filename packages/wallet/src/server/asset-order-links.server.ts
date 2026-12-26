@@ -1,9 +1,10 @@
 import { Database } from "@workspace/db";
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import {
   AssetOrder,
@@ -51,12 +52,37 @@ export const ordersOnUnclaimedFunds = Effect.fn("AssetOrders.onUnclaimedFunds")(
   },
 );
 
+export const linkCleanup = Effect.fn("AssetOrders.linkCleanup")(function* (
+  id: AssetOrderId,
+) {
+  const db = yield* Database;
+
+  const [order] = yield* db
+    .select({
+      envelope: assetOrders.linkCleanupEnvelope,
+      expiresAt: assetOrders.linkCleanupExpiresAt,
+    })
+    .from(assetOrders)
+    .where(and(inNetwork, eq(assetOrders.id, id)));
+
+  return order?.envelope && order.expiresAt
+    ? Option.some(
+        new LinkCleanup({
+          envelope: order.envelope,
+          expiresAt: DateTime.makeUnsafe(order.expiresAt),
+        }),
+      )
+    : Option.none();
+});
+
 export const authorizeLinkCleanup = Effect.fn(
   "AssetOrders.authorizeLinkCleanup",
-)(function* (id: AssetOrderId, cleanup: LinkCleanup) {
+)(function* (
+  id: AssetOrderId,
+  expired: Option.Option<LinkCleanup>,
+  cleanup: LinkCleanup,
+) {
   const db = yield* Database;
-  const now = yield* DateTime.now;
-  const order = and(inNetwork, eq(assetOrders.id, id));
 
   const written = yield* db
     .update(assetOrders)
@@ -66,34 +92,27 @@ export const authorizeLinkCleanup = Effect.fn(
     })
     .where(
       and(
-        order,
-        or(
-          isNull(assetOrders.linkCleanupExpiresAt),
-          lte(assetOrders.linkCleanupExpiresAt, DateTime.toDateUtc(now)),
-        ),
+        inNetwork,
+        eq(assetOrders.id, id),
+        Option.match(expired, {
+          onNone: () => isNull(assetOrders.linkCleanupEnvelope),
+          onSome: ({ envelope }) =>
+            eq(assetOrders.linkCleanupEnvelope, envelope),
+        }),
       ),
     )
     .returning({ id: assetOrders.id });
 
   if (written[0]) return cleanup;
 
-  const [live] = yield* db
-    .select({
-      envelope: assetOrders.linkCleanupEnvelope,
-      expiresAt: assetOrders.linkCleanupExpiresAt,
-    })
-    .from(assetOrders)
-    .where(order);
+  const winner = yield* linkCleanup(id);
 
-  if (!live?.envelope || !live.expiresAt)
+  if (Option.isNone(winner))
     return yield* new StoreFailure({
       cause: new Error("Link cleanup authorization disappeared"),
     });
 
-  return new LinkCleanup({
-    envelope: live.envelope,
-    expiresAt: DateTime.makeUnsafe(live.expiresAt),
-  });
+  return winner.value;
 });
 
 export const linkCleaned = Effect.fn("AssetOrders.linkCleaned")(function* (
