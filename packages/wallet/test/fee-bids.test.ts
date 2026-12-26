@@ -1,10 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import {
-  Account,
-  FeeBumpTransaction,
-  Keypair,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Account, Keypair } from "@stellar/stellar-sdk";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -19,7 +14,6 @@ import {
 } from "../src/contract";
 import { Chain } from "../src/server/Chain.server";
 import { draftPayment, signingPayload } from "../src/stellar/envelopes";
-import { networkPassphrase } from "../src/stellar/network";
 import {
   cappedChain,
   feeStatsReply,
@@ -27,6 +21,7 @@ import {
   rpcError,
   signedForBy,
 } from "./rpc-answering";
+import { decodeFeeBump } from "./sealing-fixtures";
 import { rotatedSigners } from "./stellar-settings";
 import { addressOf, randomAddress } from "./test-keys";
 
@@ -34,10 +29,7 @@ const holder = Keypair.random();
 const address = addressOf(holder);
 
 const feesOf = (envelope: string) => {
-  const outer = TransactionBuilder.fromXDR(envelope, networkPassphrase);
-
-  if (!(outer instanceof FeeBumpTransaction))
-    throw new Error("Expected fee bump");
+  const outer = decodeFeeBump(envelope);
 
   return { outer: outer.fee, inner: outer.innerTransaction.fee };
 };

@@ -46,7 +46,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a cleanup retry resends the identical signed transaction until the ledger passes its expiry",
+      "a cleanup retry resends the identical signed transaction until the ledger passes its expiry, then waits for signing authority",
       () =>
         Effect.gen(function* () {
           const { address, receive } = yield* receivedLink("resend");
@@ -78,7 +78,19 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
           expect(submitted()).toEqual([first, first, first]);
 
-          yield* attend(message, 3);
+          assertTagged(
+            yield* attend(message, 3).pipe(
+              Effect.provide(
+                walletWithChain(() => ({
+                  sealLinkCleanup: () => Effect.succeedNone,
+                })),
+              ),
+            ),
+            "WorkRetry",
+          );
+          expect(submitted()).toEqual([first, first, first]);
+
+          yield* attend(message, 4);
           expect(submitted().at(-1)).not.toBe(first);
         }),
     );
