@@ -55,6 +55,7 @@ import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
 import { accountEntryXdr } from "./rpc-answering";
 import {
   channel,
+  channelRoot,
   cleanupKeys,
   feePayer,
   feePayerAccount,
@@ -73,7 +74,7 @@ import {
 } from "./sealing-fixtures";
 import { assertTagged } from "./tagged";
 
-const channelKey = channelKeypair(rotatedSigners.feePayer, 0);
+const channelKey = channelKeypair(channelRoot, 0);
 const to = Schema.decodeSync(AccountAddress)(Keypair.random().publicKey());
 
 const missingResponse = (

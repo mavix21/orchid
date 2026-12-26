@@ -25,6 +25,7 @@ const humanCheckAnswering = (
         reserveSponsorSecret: Redacted.make("unused"),
         feePayerAddress: randomAddress(),
         feePayerSecret: Redacted.make("unused"),
+        channelSecret: Redacted.make("unused"),
         linkCleanupSecret: Redacted.make("unused"),
         linkCleanupFallbackAddress: randomAddress(),
         passkeyOrigins: [],

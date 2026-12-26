@@ -60,6 +60,7 @@ export const walletSettingsLayer = Layer.suspend(() =>
       reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
       feePayerAddress: Schema.decodeSync(AccountAddress)(env.FEE_PAYER_ADDRESS),
       feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
+      channelSecret: Redacted.make(env.CHANNEL_SECRET),
       linkCleanupSecret: Redacted.make(env.LINK_CLEANUP_SECRET),
       linkCleanupFallbackAddress: Schema.decodeSync(AccountAddress)(
         env.LINK_CLEANUP_FALLBACK_ADDRESS,

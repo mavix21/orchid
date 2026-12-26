@@ -40,7 +40,12 @@ import {
   walletWithChain,
   world,
 } from "./stellar-harness";
-import { cleanupKeys, feePayer, rotatedSigners } from "./stellar-settings";
+import {
+  channelRoot,
+  cleanupKeys,
+  feePayer,
+  rotatedSigners,
+} from "./stellar-settings";
 import { assertTagged } from "./tagged";
 import {
   stroops,
@@ -64,7 +69,7 @@ const walletTables = Database.use((db) =>
   ),
 );
 
-const openingChannel = addressOf(channelKeypair(rotatedSigners.feePayer, 1));
+const openingChannel = addressOf(channelKeypair(channelRoot, 1));
 
 const signingChain = walletWithChain(() => ({
   draftOpening: (address) =>
