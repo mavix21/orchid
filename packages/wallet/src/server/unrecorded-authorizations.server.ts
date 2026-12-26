@@ -75,7 +75,7 @@ export const unrecordedAuthorizations = Effect.fn(
       ),
     executor
       .select({
-        id: sql<string>`${assetOrders.id}::text`.as("id"),
+        id: sql<string>`${assetOrders.linkCleanupEnvelope}`.as("id"),
         envelope: sql<string>`${assetOrders.linkCleanupEnvelope}`.as(
           "envelope",
         ),

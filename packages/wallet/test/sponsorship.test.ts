@@ -29,6 +29,7 @@ import {
   authorizeTransfer,
   claimBalance,
   claimFor,
+  currentLedger,
   dbLayer,
   draftTransfer,
   euro,
@@ -244,6 +245,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "an opening that never reached the network keeps its place, so its holder can always open it",
       () =>
         Effect.gen(function* () {
+          const beforeOpening = currentLedger();
           const key = randomKey();
           const maria = claimFor(key, "maria");
           const pedro = yield* draftedOpening("pedro");
@@ -274,8 +276,20 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             assertTagged(yield* reopening, "SponsorshipUnavailable");
             world.sponsor.feesUnlocked = 1_000n;
             assertTagged(yield* reopening, "OpeningPending");
+
             yield* settleSubmitted();
             assertTagged(yield* opening(maria), "Opened");
+
+            const late = pedro.open.pipe(within({}));
+
+            world.laggingLedger = Option.some({
+              ...beforeOpening,
+              closedAt: DateTime.subtract(yield* DateTime.now, { hours: 2 }),
+              sponsor: { ...world.sponsor, feesUnlocked: 2_999n },
+            });
+            assertTagged(yield* late, "SponsorshipUnavailable");
+            world.laggingLedger = Option.none();
+            assertTagged(yield* late, "OpeningPending");
           }).pipe(within({ outstanding: reserves(3) }));
         }),
     );
@@ -284,8 +298,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
       "a repair adds to the sign-up it follows, both in the daily count and for an approval that read an older ledger",
       () =>
         Effect.gen(function* () {
-          const signedUpAt = yield* DateTime.now;
+          const beforeSigningUp = currentLedger();
           const maria = yield* fundedWallet("maria");
+
+          yield* fundedWallet("pedro");
+
           const claim = claimFor(maria, "maria");
 
           world.accounts.set(
@@ -305,17 +322,17 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const late = yield* draftedOpening("ana");
 
           assertTagged(
-            yield* late.open.pipe(within({ daily: reserves(5) })),
+            yield* late.open.pipe(within({ daily: reserves(8) })),
             "SponsorshipUnavailable",
           );
-          world.ledgerClosedAt = Option.some(signedUpAt);
+          world.laggingLedger = Option.some(beforeSigningUp);
           assertTagged(
-            yield* late.open.pipe(within({ outstanding: reserves(5) })),
+            yield* late.open.pipe(within({ outstanding: reserves(9) })),
             "SponsorshipUnavailable",
           );
-          world.ledgerClosedAt = Option.none();
+          world.laggingLedger = Option.none();
           assertTagged(
-            yield* late.open.pipe(within({ daily: reserves(6) })),
+            yield* late.open.pipe(within({ daily: reserves(9) })),
             "OpeningPending",
           );
         }),

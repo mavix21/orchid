@@ -19,12 +19,14 @@ export const sponsorshipFlow = Effect.gen(function* () {
   const reconciledCapacity = Effect.gen(function* () {
     const commitmentOf = chain.sponsorshipCommitment;
 
+    const unrecorded = yield* sponsorships.unrecorded(commitmentOf);
+
     const capacity = yield* chain.sponsorshipCapacity([
       ...(yield* sponsorships.unreleased),
-      ...(yield* sponsorships.unrecorded(commitmentOf)),
+      ...unrecorded,
     ]);
 
-    return { ...capacity, commitmentOf };
+    return { ...capacity, commitmentOf, unrecorded };
   });
 
   const refusal = Effect.fn("Wallet.sponsorshipRefusal")(function* (

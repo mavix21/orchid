@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "5e4e3fd6-d01c-4bba-852b-3d45818131d5",
+  "id": "b519b349-f3a4-453a-9f60-d48625b77a8b",
   "prevIds": ["46f25e1c-f2ff-4a51-b19b-bbf8ad8d7098"],
   "footprints": [
     {
@@ -306,7 +306,7 @@
           }
         ],
         "isUnique": true,
-        "where": "\"releasedAt\" is null",
+        "where": "\"releasedAt\" is null and \"reserves\" > 0",
         "with": "",
         "method": "btree",
         "concurrently": false,
@@ -378,7 +378,7 @@
         "schema": "public",
         "table": "sponsorship_commitments",
         "name": "sponsorship_commitments_reserves",
-        "value": "\"reserves\" > 0",
+        "value": "\"reserves\" >= 0",
         "entityType": "checks"
       }
     }
