@@ -1,11 +1,11 @@
-import { Account, type Keypair } from "@stellar/stellar-sdk";
+import { Account } from "@stellar/stellar-sdk";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  AccountAddress,
+  type AccountAddress,
   type Asset,
   type UnclaimedFundsId,
   type DestinationAddress,
@@ -20,6 +20,8 @@ import type { StroopsPerOperation } from "../stellar/fee-bids.server";
 import { sealFeeBump } from "../stellar/fee-bump.server";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { AccountState } from "../stellar/ledger.server";
+import type { UnauthorizedAccounts } from "../stellar/signing-authority.server";
+import type { OperatingAccount } from "../stellar/signing-keys.server";
 import type { StoreFailure } from "./store-failure.server";
 
 export interface LinkReceive {
@@ -54,8 +56,9 @@ export interface LinkChain {
 }
 
 export const linkChain = (
-  sponsor: Keypair,
-  feePayer: Keypair,
+  reserveSponsor: OperatingAccount,
+  feePayer: OperatingAccount,
+  unauthorizedAccounts: UnauthorizedAccounts,
   account: (
     address: AccountAddress,
   ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
@@ -65,8 +68,6 @@ export const linkChain = (
   send: (envelope: string) => Effect.Effect<void>,
   feeBid: Effect.Effect<StroopsPerOperation>,
 ): LinkChain => {
-  const reserveSponsor = Schema.decodeSync(AccountAddress)(sponsor.publicKey());
-
   const lifetime = Effect.map(Clock.currentTimeMillis, (now) => {
     const minTime = Math.floor(now / 1000);
 
@@ -92,7 +93,7 @@ export const linkChain = (
         envelope: draftLinkReceive({
           ...receive,
           channel: yield* leaseChannel(maxTime),
-          reserveSponsor,
+          reserveSponsor: reserveSponsor.address,
           minTime,
           maxTime,
         }),
@@ -106,16 +107,30 @@ export const linkChain = (
 
       if (Option.isNone(state)) return Option.none();
 
+      const unauthorized = yield* unauthorizedAccounts([
+        { address: link, signer: reserveSponsor.signer, threshold: "high" },
+        { ...feePayer, threshold: "low" },
+      ]);
+
+      if (unauthorized.length > 0) {
+        yield* Effect.logWarning(
+          "Link cleanup waits for a signer with authority",
+          { link, unauthorized },
+        );
+
+        return Option.none();
+      }
+
       const bid = yield* feeBid;
       const { maxTime } = yield* lifetime;
 
       const merge = draftLinkCleanup(
         new Account(link, state.value.sequence),
-        reserveSponsor,
+        reserveSponsor.address,
         maxTime,
       );
 
-      merge.sign(sponsor);
+      merge.sign(reserveSponsor.signer);
 
       return Option.some(
         new LinkCleanup({

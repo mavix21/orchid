@@ -21,12 +21,13 @@ import { Chain } from "../src/server/Chain.server";
 import { draftPayment, signingPayload } from "../src/stellar/envelopes";
 import { networkPassphrase } from "../src/stellar/network";
 import {
-  accountEntryXdr,
   cappedChain,
   feeStatsReply,
+  operatingEntries,
   rpcError,
-  rpcOk,
+  signedForBy,
 } from "./rpc-answering";
+import { rotatedSigners } from "./stellar-settings";
 import { addressOf, randomAddress } from "./test-keys";
 
 const holder = Keypair.random();
@@ -135,13 +136,11 @@ it.effect("fee statistics are reused briefly and never once stale", () =>
 
 it.effect("a link cleanup bids within the same ceiling", () =>
   Effect.gen(function* () {
-    const chain = cappedChain("https://cleanup.test", "2000", (method) =>
-      method === "getFeeStats"
-        ? feeStatsReply("900000")
-        : rpcOk({
-            entries: [{ xdr: accountEntryXdr(holder, 123n) }],
-            latestLedger: 7,
-          }),
+    const chain = cappedChain(
+      "https://cleanup.test",
+      "2000",
+      () => feeStatsReply("900000"),
+      [signedForBy(holder, rotatedSigners.reserveSponsor), ...operatingEntries],
     );
 
     const cleanup = yield* Chain.use((c) => c.sealLinkCleanup(address)).pipe(

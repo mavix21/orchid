@@ -44,6 +44,7 @@ import { type LinkChain, linkChain } from "./chain-links.server";
 import { type DepositChain, depositChain } from "./chain-deposits.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
+import { unauthorizedAccounts } from "../stellar/signing-authority.server";
 import { signingKeys } from "../stellar/signing-keys.server";
 import { accountKey, lineKey } from "../stellar/ledger-assets.server";
 
@@ -90,6 +91,19 @@ export class ApprovalInvalid extends Schema.TaggedError<ApprovalInvalid>()(
   {},
 ) {}
 
+export const ifApproved = (
+  sealing: Effect.Effect<Sealed, ApprovalInvalid | ChainUnreachable>,
+): Effect.Effect<Option.Option<Sealed>, ChainUnreachable> =>
+  sealing.pipe(
+    Effect.asSome,
+    Effect.catchTag("ApprovalInvalid", () => Effect.succeedNone),
+  );
+
+export class SigningAuthorityMissing extends Schema.TaggedError<SigningAuthorityMissing>()(
+  "SigningAuthorityMissing",
+  { accounts: Schema.Array(AccountAddress) },
+) {}
+
 export class SubmissionRejected extends Schema.TaggedError<SubmissionRejected>()(
   "SubmissionRejected",
   {
@@ -133,7 +147,7 @@ export class Chain extends Context.Service<
         request: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
-      ): Effect.Effect<Sealed, ApprovalInvalid>;
+      ): Effect.Effect<Sealed, ApprovalInvalid | ChainUnreachable>;
       submit(
         sealed: Sealed,
       ): Effect.Effect<void, ChainUnreachable | SubmissionRejected>;
@@ -154,11 +168,14 @@ export class Chain extends Context.Service<
 
       const feeBid = yield* feeBids(rpc, rpcUrl);
 
-      const { sponsor, feePayer, channels: channelKeys } = yield* signingKeys;
+      const {
+        reserveSponsor,
+        feePayer,
+        channels: channelKeys,
+      } = yield* signingKeys;
 
-      const sponsorAddress = Schema.decodeSync(AccountAddress)(
-        sponsor.publicKey(),
-      );
+      const sponsorAddress = reserveSponsor.address;
+      const withoutAuthority = unauthorizedAccounts(rpc);
 
       const account = Effect.fn("Chain.account")(function* (
         address: AccountAddress,
@@ -243,13 +260,17 @@ export class Chain extends Context.Service<
         );
       });
 
-      const seal = (
+      const timeToSubmit = (signingRequest: SigningRequest, now: number) =>
+        DateTime.toEpochMillis(signingRequest.expiresAt) >=
+        now + approvalMargin * 1000;
+
+      const approved = (
         signingRequest: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
       ) =>
-        Effect.all([feeBid, Clock.currentTimeMillis]).pipe(
-          Effect.flatMap(([bid, now]) =>
+        Clock.currentTimeMillis.pipe(
+          Effect.flatMap((now) =>
             Effect.try({
               try: () => {
                 const facts = readEnvelope(signingRequest.envelope);
@@ -294,8 +315,7 @@ export class Chain extends Context.Service<
                   !permitted ||
                   facts.value.maxTime * 1000 !==
                     DateTime.toEpochMillis(signingRequest.expiresAt) ||
-                  DateTime.toEpochMillis(signingRequest.expiresAt) <
-                    now + approvalMargin * 1000
+                  !timeToSubmit(signingRequest, now)
                 )
                   throw new Error("Invalid or stale approval");
 
@@ -312,25 +332,58 @@ export class Chain extends Context.Service<
                   btoa(String.fromCharCode(...approval.signature)),
                 );
 
-                if (sponsoring) inner.sign(sponsor);
-
-                const channel =
-                  Predicate.isTagged(facts.value, "OpeningFacts") ||
-                  Predicate.isTagged(facts.value, "LinkReceiveFacts")
-                    ? channels.signer(facts.value.channel)
-                    : Option.none();
-
-                if (Option.isSome(channel)) inner.sign(channel.value);
-
-                return new Sealed({
-                  ...sealFeeBump(inner, feePayer, bid),
-                  expiresAt: signingRequest.expiresAt,
-                });
+                return { facts: facts.value, inner, sponsoring };
               },
               catch: () => new ApprovalInvalid(),
             }),
           ),
         );
+
+      const seal = Effect.fn("Chain.seal")(function* (
+        signingRequest: SigningRequest,
+        approval: Approval,
+        holder: AccountAddress,
+      ) {
+        const { facts, inner, sponsoring } = yield* approved(
+          signingRequest,
+          approval,
+          holder,
+        );
+
+        const [accounts, bid] = yield* Effect.all(
+          [
+            withoutAuthority([
+              { ...feePayer, threshold: "low" },
+              ...(sponsoring
+                ? [{ ...reserveSponsor, threshold: "medium" as const }]
+                : []),
+            ]),
+            feeBid,
+          ],
+          { concurrency: rpcReadConcurrency },
+        );
+
+        if (accounts.length > 0)
+          return yield* Effect.die(new SigningAuthorityMissing({ accounts }));
+
+        if (!timeToSubmit(signingRequest, yield* Clock.currentTimeMillis))
+          return yield* new ApprovalInvalid();
+
+        if (sponsoring) inner.sign(reserveSponsor.signer);
+
+        const channel =
+          Predicate.isTagged(facts, "OpeningFacts") ||
+          Predicate.isTagged(facts, "LinkReceiveFacts")
+            ? channels.signer(facts.channel)
+            : Option.none();
+
+        if (Option.isSome(channel)) inner.sign(channel.value);
+
+        return new Sealed({
+          ...sealFeeBump(inner, feePayer, bid),
+          expiresAt: signingRequest.expiresAt,
+        });
+      });
 
       const send = (envelope: string) =>
         rpc.call(
@@ -396,8 +449,9 @@ export class Chain extends Context.Service<
       const assets = assetChain(rpc, sponsorAddress, source);
 
       const links = linkChain(
-        sponsor,
+        reserveSponsor,
         feePayer,
+        withoutAuthority,
         account,
         channels.lease,
         (envelope) => send(envelope).pipe(Effect.ignore),

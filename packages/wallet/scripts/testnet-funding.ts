@@ -4,6 +4,7 @@ import {
   Keypair,
   NotFoundError,
   Operation,
+  StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { channelKeypairs } from "../src/stellar/channel-pool.server";
@@ -120,12 +121,57 @@ export const fundWithUsdc = async (address: string, amount: string) => {
   return horizon.submitTransaction(payment);
 };
 
-export const openChannels = async (
-  sponsorSecret: string,
-  feePayerSecret: string,
+export const publicAddress = (name: string, value: string) => {
+  if (!StrKey.isValidEd25519PublicKey(value))
+    throw new Error(`${name} is not a Stellar public key.`);
+
+  return value;
+};
+
+export interface OperatingAccountKeys {
+  readonly address: string;
+  readonly secret: string;
+}
+
+const accountSignedBy = async (
+  { address, secret }: OperatingAccountKeys,
+  thresholds: ReadonlyArray<"low_threshold" | "med_threshold">,
 ) => {
-  const sponsor = Keypair.fromSecret(sponsorSecret);
-  const channels = channelKeypairs(Keypair.fromSecret(feePayerSecret));
+  const account = await horizon.loadAccount(address);
+  const key = Keypair.fromSecret(secret).publicKey();
+
+  const weight =
+    account.signers.find((entry) => entry.key === key)?.weight ?? 0;
+
+  if (
+    weight === 0 ||
+    thresholds.some((name) => weight < account.thresholds[name])
+  )
+    throw new Error(`The configured key lacks authority over ${address}.`);
+
+  return account;
+};
+
+const requireDistinctAccounts = (
+  sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
+) => {
+  if (
+    sponsor.address === feePayer.address ||
+    sponsor.secret === feePayer.secret
+  )
+    throw new Error(
+      "The reserve sponsor and the fee payer need distinct addresses and signing keys.",
+    );
+};
+
+export const openChannels = async (
+  sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
+) => {
+  requireDistinctAccounts(sponsor, feePayer);
+
+  const channels = channelKeypairs(Keypair.fromSecret(feePayer.secret));
 
   const opened = await Promise.all(
     channels.map((channel) => isOpenOnTestnet(channel.publicKey())),
@@ -136,7 +182,7 @@ export const openChannels = async (
   if (missing.length === 0) return 0;
 
   const opening = new TransactionBuilder(
-    await horizon.loadAccount(sponsor.publicKey()),
+    await accountSignedBy(sponsor, ["low_threshold", "med_threshold"]),
     { fee: "10000", networkPassphrase },
   );
 
@@ -159,7 +205,7 @@ export const openChannels = async (
 
   const transaction = opening.setTimeout(60).build();
 
-  transaction.sign(sponsor, ...missing);
+  transaction.sign(Keypair.fromSecret(sponsor.secret), ...missing);
 
   await horizon.submitTransaction(transaction);
 
@@ -167,30 +213,36 @@ export const openChannels = async (
 };
 
 export const openSandboxPartner = async (
-  sponsorSecret: string,
-  feePayerSecret: string,
+  sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
 ) => {
-  const sponsor = Keypair.fromSecret(sponsorSecret);
-  const feePayer = Keypair.fromSecret(feePayerSecret);
-  const partner = sandboxPartnerKeypair(feePayer);
+  requireDistinctAccounts(sponsor, feePayer);
+
+  const feePayerSigner = Keypair.fromSecret(feePayer.secret);
+  const partner = sandboxPartnerKeypair(feePayerSigner);
 
   if (await isOpenOnTestnet(partner.publicKey())) return false;
 
-  const opening = new TransactionBuilder(
-    await horizon.loadAccount(feePayer.publicKey()),
-    { fee: "10000", networkPassphrase },
-  )
+  const [source] = await Promise.all([
+    accountSignedBy(feePayer, ["low_threshold"]),
+    accountSignedBy(sponsor, ["med_threshold"]),
+  ]);
+
+  const opening = new TransactionBuilder(source, {
+    fee: "10000",
+    networkPassphrase,
+  })
     .addOperation(
       Operation.beginSponsoringFutureReserves({
         sponsoredId: partner.publicKey(),
-        source: sponsor.publicKey(),
+        source: sponsor.address,
       }),
     )
     .addOperation(
       Operation.createAccount({
         destination: partner.publicKey(),
         startingBalance: "0",
-        source: sponsor.publicKey(),
+        source: sponsor.address,
       }),
     )
     .addOperation(
@@ -202,7 +254,7 @@ export const openSandboxPartner = async (
     .setTimeout(60)
     .build();
 
-  opening.sign(feePayer, sponsor, partner);
+  opening.sign(feePayerSigner, Keypair.fromSecret(sponsor.secret), partner);
 
   await horizon.submitTransaction(opening);
 

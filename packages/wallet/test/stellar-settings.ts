@@ -6,16 +6,28 @@ import { WalletSettings } from "../src/server/settings.server";
 import { passkeyOrigin } from "./ledger-world";
 import { addressOf } from "./test-keys";
 
-export const sponsor = Keypair.random();
-export const feePayer = Keypair.random();
-export const reserveSponsor = addressOf(sponsor);
-export const channel = addressOf(channelKeypair(feePayer, 0));
+export const sponsorAccount = Keypair.random();
+export const feePayerAccount = Keypair.random();
+export const reserveSponsor = addressOf(sponsorAccount);
+export const feePayer = addressOf(feePayerAccount);
 
-export const settingsFor = (rpcUrl = "https://soroban-testnet.stellar.org") =>
+export const rotatedSigners = {
+  reserveSponsor: Keypair.random(),
+  feePayer: Keypair.random(),
+};
+
+export const channel = addressOf(channelKeypair(rotatedSigners.feePayer, 0));
+
+export const settingsFor = (
+  rpcUrl = "https://soroban-testnet.stellar.org",
+  signers = rotatedSigners,
+) =>
   Layer.succeed(WalletSettings, {
     rpcUrl,
-    reserveSponsorSecret: Redacted.make(sponsor.secret()),
-    feePayerSecret: Redacted.make(feePayer.secret()),
+    reserveSponsorAddress: reserveSponsor,
+    reserveSponsorSecret: Redacted.make(signers.reserveSponsor.secret()),
+    feePayerAddress: feePayer,
+    feePayerSecret: Redacted.make(signers.feePayer.secret()),
     passkeyOrigins: [passkeyOrigin],
     humanCheckSecret: Redacted.make("human-check-secret"),
     sessionSecret: Redacted.make("session-secret"),

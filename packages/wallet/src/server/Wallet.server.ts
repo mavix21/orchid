@@ -52,6 +52,7 @@ import {
   DraftPurpose,
   type MemoRule,
   type Sealed,
+  ifApproved,
 } from "./Chain.server";
 import { memoRefusal } from "./memo-refusal.server";
 import { Directory, StoreFailure, type WalletRow } from "./Directory.server";
@@ -320,7 +321,7 @@ export class Wallet extends Context.Service<
 
             const sealed = yield* chain
               .seal(stored.request, approval.value, stored.order.from)
-              .pipe(Effect.option);
+              .pipe(ifApproved);
 
             if (Option.isNone(sealed)) return proposedStep(stored, requirement);
 

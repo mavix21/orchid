@@ -28,7 +28,9 @@ export const partnerAddress = randomAddress();
 
 const settings = Layer.succeed(WalletSettings, {
   rpcUrl: "https://ledger.memory.test",
+  reserveSponsorAddress: randomAddress(),
   reserveSponsorSecret: Redacted.make("unused-reserve-sponsor"),
+  feePayerAddress: randomAddress(),
   feePayerSecret: Redacted.make("unused-fee-payer"),
   passkeyOrigins: [passkeyOrigin],
   humanCheckSecret: Redacted.make("human-check-secret"),

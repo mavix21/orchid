@@ -11,7 +11,12 @@ import {
   FeeCeiling,
   StroopsPerOperation,
 } from "../src/stellar/fee-bids.server";
-import { settingsFor } from "./stellar-settings";
+import {
+  feePayerAccount,
+  rotatedSigners,
+  settingsFor,
+  sponsorAccount,
+} from "./stellar-settings";
 import { dbLayer } from "./test-database";
 
 export { bodyText, httpClientAnswering, jsonResponse };
@@ -92,6 +97,28 @@ export const accountEntryXdr = (
     }),
   ).toXDR("base64");
 
+export const signedForBy = (
+  account: Keypair,
+  signer: Keypair,
+  weight = 1,
+  thresholds: ReadonlyArray<number> = [0, 1, 1, 1],
+) => ({
+  xdr: accountEntryXdr(account, 1n, 1, {
+    thresholds: new Uint8Array(thresholds),
+    signers: [
+      new xdr.Signer({
+        key: xdr.SignerKey.signerKeyTypeEd25519(signer.rawPublicKey()),
+        weight,
+      }),
+    ],
+  }),
+});
+
+export const operatingEntries = [
+  signedForBy(sponsorAccount, rotatedSigners.reserveSponsor),
+  signedForBy(feePayerAccount, rotatedSigners.feePayer),
+];
+
 export const feeStatsReply = (p90: string, latestLedger = 100) =>
   rpcOk({
     sorobanInclusionFee: { p90: "77" },
@@ -102,7 +129,8 @@ export const feeStatsReply = (p90: string, latestLedger = 100) =>
 export const cappedChain = (
   rpcUrl: string,
   ceiling: string,
-  reply: (method: string, req: HttpClientRequest.HttpClientRequest) => string,
+  statistics: () => string,
+  entries: ReadonlyArray<{ readonly xdr: string }> = operatingEntries,
 ) =>
   Layer.fresh(Chain.layer).pipe(
     Layer.provide(
@@ -114,15 +142,24 @@ export const cappedChain = (
     Layer.provide(settingsFor(rpcUrl)),
     Layer.provide(
       httpClientAnswering((req) =>
-        Effect.sync(() => jsonResponse(reply(rpcMethod(req), req))),
+        Effect.sync(() =>
+          jsonResponse(
+            rpcMethod(req) === "getFeeStats"
+              ? statistics()
+              : rpcOk({ entries, latestLedger: 100 }),
+          ),
+        ),
       ),
     ),
     Layer.provide(dbLayer),
   );
 
-export const chainWithHttp = (http: Layer.Layer<HttpClient.HttpClient>) =>
+export const chainWithHttp = (
+  http: Layer.Layer<HttpClient.HttpClient>,
+  signers = rotatedSigners,
+) =>
   Chain.layer.pipe(
-    Layer.provide(settingsFor(testRpcUrl)),
+    Layer.provide(settingsFor(testRpcUrl, signers)),
     Layer.provide(http),
     Layer.provide(dbLayer),
   );

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-start/server";
 import { databaseLayer } from "@workspace/db";
 import {
-  type AccountAddress,
+  AccountAddress,
   ServerFailure,
   SessionRequired,
 } from "@workspace/wallet";
@@ -54,7 +54,11 @@ export const walletSettingsLayer = Layer.suspend(() =>
     ),
     Layer.succeed(WalletSettings, {
       rpcUrl: networkProfile.stellar.rpcUrl,
+      reserveSponsorAddress: Schema.decodeSync(AccountAddress)(
+        env.RESERVE_SPONSOR_ADDRESS,
+      ),
       reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
+      feePayerAddress: Schema.decodeSync(AccountAddress)(env.FEE_PAYER_ADDRESS),
       feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
       passkeyOrigins: servedOrigins(),
       humanCheckSecret: Redacted.make(env.TURNSTILE_SECRET_KEY),
