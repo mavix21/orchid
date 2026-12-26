@@ -19,12 +19,14 @@ import {
   PaymentLinkUsed,
   PaymentMemo,
   ReceiveLink,
+  ServiceFailed,
   RecipientCannotReceive,
   baseAsset,
 } from "../src/contract";
 import { readEnvelope } from "../src/stellar/envelopes";
 import { draftLinkReceive } from "../src/stellar/link-receive";
 import { usdc } from "../src/stellar/network";
+import { ledgers } from "./rpc-events";
 import { assertTagged } from "./tagged";
 import {
   fundLink,
@@ -164,7 +166,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "an external link claim with a digits text memo pays once across replay, cleans up, and marks the link claimed",
+      "an external link claim with a digits text memo survives a refusal to sign, pays once across replay, cleans up, and marks the link claimed",
       () =>
         Effect.gen(function* () {
           const { wallet, sender, link, unclaimedFunds } =
@@ -207,6 +209,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           expect(facts.memo).toEqual(memo);
 
           const approval = approve(drafted.request, link);
+
+          ledgers.signersRevoked = true;
+          expect(
+            yield* wallet.claimPaymentLink(claim, approval).pipe(Effect.flip),
+          ).toEqual(new ServiceFailed());
+          ledgers.signersRevoked = false;
+
           const beforeSubmit = world.submitted.length;
           const released = yield* wallet.claimPaymentLink(claim, approval);
           const replayed = yield* wallet.claimPaymentLink(claim, approval);

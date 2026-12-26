@@ -22,8 +22,16 @@ const humanCheckTestKeys = {
 };
 
 const testnetAccounts = [
-  { key: "RESERVE_SPONSOR_SECRET", role: "reserve sponsor" },
-  { key: "FEE_PAYER_SECRET", role: "fee payer" },
+  {
+    addressKey: "RESERVE_SPONSOR_ADDRESS",
+    secretKey: "RESERVE_SPONSOR_SECRET",
+    role: "reserve sponsor",
+  },
+  {
+    addressKey: "FEE_PAYER_ADDRESS",
+    secretKey: "FEE_PAYER_SECRET",
+    role: "fee payer",
+  },
 ];
 
 const fail = (message) => {
@@ -124,29 +132,45 @@ const testnetAddressOf = (testnet, key, secret) => {
   }
 };
 
-const ensureTestnetAccount = async (testnet, existing, { key, role }) => {
-  const secret = existing.get(key);
+const ensureTestnetAccount = async (
+  testnet,
+  existing,
+  { addressKey, secretKey, role },
+) => {
+  const secret = existing.get(secretKey);
+  const configuredAddress = existing.get(addressKey);
+
+  if (secret === undefined && configuredAddress !== undefined)
+    fail(
+      `apps/web/.dev.vars has ${addressKey} without ${secretKey}. Add a signing key of that account, or remove the line to create a new one.`,
+    );
 
   if (secret === undefined) {
     const keypair = await testnet.fundedTestnetKeypair();
 
     report(`created and funded the ${role} ${keypair.publicKey()}.`);
 
-    return [[key, keypair.secret()]];
+    return [
+      [addressKey, keypair.publicKey()],
+      [secretKey, keypair.secret()],
+    ];
   }
 
-  const address = testnetAddressOf(testnet, key, secret);
+  const signerAddress = testnetAddressOf(testnet, secretKey, secret);
+  const address = configuredAddress ?? signerAddress;
+
+  const added = configuredAddress === undefined ? [[addressKey, address]] : [];
 
   if (await testnet.isOpenOnTestnet(address)) {
     report(`the ${role} ${address} is open on testnet.`);
 
-    return [];
+    return added;
   }
 
   await testnet.fundWithFriendbot(address);
   report(`funded the ${role} ${address} again after a testnet reset.`);
 
-  return [];
+  return added;
 };
 
 const ensureDevVars = async () => {
@@ -165,20 +189,19 @@ const ensureDevVars = async () => {
 
   const secrets = new Map([...existing, ...funded]);
 
-  const channels = await testnet.openChannels(
-    secrets.get("RESERVE_SPONSOR_SECRET"),
-    secrets.get("FEE_PAYER_SECRET"),
+  const [reserveSponsor, feePayer] = testnetAccounts.map(
+    ({ addressKey, secretKey }) => ({
+      address: secrets.get(addressKey),
+      secret: secrets.get(secretKey),
+    }),
   );
+
+  const channels = await testnet.openChannels(reserveSponsor, feePayer.secret);
 
   if (channels > 0)
     report(`the reserve sponsor opened ${channels} channel accounts.`);
 
-  if (
-    await testnet.openSandboxPartner(
-      secrets.get("RESERVE_SPONSOR_SECRET"),
-      secrets.get("FEE_PAYER_SECRET"),
-    )
-  )
+  if (await testnet.openSandboxPartner(reserveSponsor, feePayer))
     report("the reserve sponsor opened the sandbox payout partner.");
 
   const generated = [

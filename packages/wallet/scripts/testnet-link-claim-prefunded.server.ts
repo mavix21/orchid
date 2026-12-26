@@ -65,7 +65,10 @@ await Promise.all(
   [sponsor, feePayer].map((key) => fundWithFriendbot(key.publicKey())),
 );
 
-await openChannels(sponsor.secret(), feePayer.secret());
+await openChannels(
+  { address: sponsor.publicKey(), secret: sponsor.secret() },
+  feePayer.secret(),
+);
 
 const walletService = await runtime.runPromise(Wallet);
 

@@ -43,6 +43,7 @@ import { type LinkChain, linkChain } from "./chain-links.server";
 import { type DepositChain, depositChain } from "./chain-deposits.server";
 import { ChainUnreachable } from "./chain-errors.server";
 import { accountFromEntries, stellarRpc } from "../stellar/ledger.server";
+import { unauthorizedAccounts } from "../stellar/signing-authority.server";
 import { signingKeys } from "../stellar/signing-keys.server";
 import { accountKey, lineKey } from "../stellar/ledger-assets.server";
 
@@ -89,6 +90,19 @@ export class ApprovalInvalid extends Schema.TaggedError<ApprovalInvalid>()(
   {},
 ) {}
 
+export const ifApproved = (
+  sealing: Effect.Effect<Sealed, ApprovalInvalid | ChainUnreachable>,
+): Effect.Effect<Option.Option<Sealed>, ChainUnreachable> =>
+  sealing.pipe(
+    Effect.asSome,
+    Effect.catchTag("ApprovalInvalid", () => Effect.succeedNone),
+  );
+
+export class SigningAuthorityMissing extends Schema.TaggedError<SigningAuthorityMissing>()(
+  "SigningAuthorityMissing",
+  { accounts: Schema.Array(AccountAddress) },
+) {}
+
 export class SubmissionRejected extends Schema.TaggedError<SubmissionRejected>()(
   "SubmissionRejected",
   {
@@ -132,7 +146,7 @@ export class Chain extends Context.Service<
         request: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
-      ): Effect.Effect<Sealed, ApprovalInvalid>;
+      ): Effect.Effect<Sealed, ApprovalInvalid | ChainUnreachable>;
       submit(
         sealed: Sealed,
       ): Effect.Effect<void, ChainUnreachable | SubmissionRejected>;
@@ -151,11 +165,14 @@ export class Chain extends Context.Service<
         defaultRpcTimeout,
       );
 
-      const { sponsor, feePayer, channels: channelKeys } = yield* signingKeys;
+      const {
+        reserveSponsor,
+        feePayer,
+        channels: channelKeys,
+      } = yield* signingKeys;
 
-      const sponsorAddress = Schema.decodeSync(AccountAddress)(
-        sponsor.publicKey(),
-      );
+      const sponsorAddress = reserveSponsor.address;
+      const withoutAuthority = unauthorizedAccounts(rpc);
 
       const account = Effect.fn("Chain.account")(function* (
         address: AccountAddress,
@@ -240,7 +257,7 @@ export class Chain extends Context.Service<
         );
       });
 
-      const seal = (
+      const approved = (
         signingRequest: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
@@ -309,35 +326,59 @@ export class Chain extends Context.Service<
                   btoa(String.fromCharCode(...approval.signature)),
                 );
 
-                if (sponsoring) inner.sign(sponsor);
-
-                const channel =
-                  Predicate.isTagged(facts.value, "OpeningFacts") ||
-                  Predicate.isTagged(facts.value, "LinkReceiveFacts")
-                    ? channels.signer(facts.value.channel)
-                    : Option.none();
-
-                if (Option.isSome(channel)) inner.sign(channel.value);
-
-                const outer = TransactionBuilder.buildFeeBumpTransaction(
-                  feePayer.publicKey(),
-                  baseFee,
-                  inner,
-                  networkPassphrase,
-                );
-
-                outer.sign(feePayer);
-
-                return new Sealed({
-                  envelope: outer.toXDR(),
-                  hash: bytesToHex(outer.hash()),
-                  expiresAt: signingRequest.expiresAt,
-                });
+                return { facts: facts.value, inner, sponsoring };
               },
               catch: () => new ApprovalInvalid(),
             }),
           ),
         );
+
+      const seal = Effect.fn("Chain.seal")(function* (
+        signingRequest: SigningRequest,
+        approval: Approval,
+        holder: AccountAddress,
+      ) {
+        const { facts, inner, sponsoring } = yield* approved(
+          signingRequest,
+          approval,
+          holder,
+        );
+
+        const accounts = yield* withoutAuthority([
+          { ...feePayer, threshold: "low" },
+          ...(sponsoring
+            ? [{ ...reserveSponsor, threshold: "medium" as const }]
+            : []),
+        ]);
+
+        if (accounts.length > 0)
+          return yield* Effect.die(new SigningAuthorityMissing({ accounts }));
+
+        if (sponsoring) inner.sign(reserveSponsor.signer);
+
+        const channel =
+          Predicate.isTagged(facts, "OpeningFacts") ||
+          Predicate.isTagged(facts, "LinkReceiveFacts")
+            ? channels.signer(facts.channel)
+            : Option.none();
+
+        if (Option.isSome(channel)) inner.sign(channel.value);
+
+        const outer = TransactionBuilder.buildFeeBumpTransaction(
+          feePayer.address,
+          baseFee,
+          inner,
+          networkPassphrase,
+        );
+
+        outer.sign(feePayer.signer);
+
+        return new Sealed({
+          envelope: outer.toXDR(),
+          hash: bytesToHex(outer.hash()),
+          expiresAt: signingRequest.expiresAt,
+        });
+      });
 
       const send = (envelope: string) =>
         rpc.call(
@@ -403,8 +444,9 @@ export class Chain extends Context.Service<
       const assets = assetChain(rpc, sponsorAddress, source);
 
       const links = linkChain(
-        sponsor,
+        reserveSponsor,
         feePayer,
+        withoutAuthority,
         account,
         channels.lease,
         (envelope) => send(envelope).pipe(Effect.ignore),

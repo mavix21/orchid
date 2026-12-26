@@ -120,11 +120,15 @@ export const fundWithUsdc = async (address: string, amount: string) => {
   return horizon.submitTransaction(payment);
 };
 
+export interface OperatingAccountKeys {
+  readonly address: string;
+  readonly secret: string;
+}
+
 export const openChannels = async (
-  sponsorSecret: string,
+  sponsor: OperatingAccountKeys,
   feePayerSecret: string,
 ) => {
-  const sponsor = Keypair.fromSecret(sponsorSecret);
   const channels = channelKeypairs(Keypair.fromSecret(feePayerSecret));
 
   const opened = await Promise.all(
@@ -136,7 +140,7 @@ export const openChannels = async (
   if (missing.length === 0) return 0;
 
   const opening = new TransactionBuilder(
-    await horizon.loadAccount(sponsor.publicKey()),
+    await horizon.loadAccount(sponsor.address),
     { fee: "10000", networkPassphrase },
   );
 
@@ -159,7 +163,7 @@ export const openChannels = async (
 
   const transaction = opening.setTimeout(60).build();
 
-  transaction.sign(sponsor, ...missing);
+  transaction.sign(Keypair.fromSecret(sponsor.secret), ...missing);
 
   await horizon.submitTransaction(transaction);
 
@@ -167,30 +171,29 @@ export const openChannels = async (
 };
 
 export const openSandboxPartner = async (
-  sponsorSecret: string,
-  feePayerSecret: string,
+  sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
 ) => {
-  const sponsor = Keypair.fromSecret(sponsorSecret);
-  const feePayer = Keypair.fromSecret(feePayerSecret);
-  const partner = sandboxPartnerKeypair(feePayer);
+  const feePayerSigner = Keypair.fromSecret(feePayer.secret);
+  const partner = sandboxPartnerKeypair(feePayerSigner);
 
   if (await isOpenOnTestnet(partner.publicKey())) return false;
 
   const opening = new TransactionBuilder(
-    await horizon.loadAccount(feePayer.publicKey()),
+    await horizon.loadAccount(feePayer.address),
     { fee: "10000", networkPassphrase },
   )
     .addOperation(
       Operation.beginSponsoringFutureReserves({
         sponsoredId: partner.publicKey(),
-        source: sponsor.publicKey(),
+        source: sponsor.address,
       }),
     )
     .addOperation(
       Operation.createAccount({
         destination: partner.publicKey(),
         startingBalance: "0",
-        source: sponsor.publicKey(),
+        source: sponsor.address,
       }),
     )
     .addOperation(
@@ -202,7 +205,7 @@ export const openSandboxPartner = async (
     .setTimeout(60)
     .build();
 
-  opening.sign(feePayer, sponsor, partner);
+  opening.sign(feePayerSigner, Keypair.fromSecret(sponsor.secret), partner);
 
   await horizon.submitTransaction(opening);
 

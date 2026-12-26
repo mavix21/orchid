@@ -8,6 +8,7 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { HumanCheckRefused, HumanCheckToken } from "../src/contract";
 import { HumanCheck } from "../src/server/HumanCheck.server";
 import { WalletSettings } from "../src/server/settings.server";
+import { randomAddress } from "./test-keys";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
 
 const secret = "siteverify-secret";
@@ -20,7 +21,9 @@ const humanCheckAnswering = (
     Layer.provide(
       Layer.succeed(WalletSettings, {
         rpcUrl: "https://rpc.test",
+        reserveSponsorAddress: randomAddress(),
         reserveSponsorSecret: Redacted.make("unused"),
+        feePayerAddress: randomAddress(),
         feePayerSecret: Redacted.make("unused"),
         passkeyOrigins: [],
         humanCheckSecret: Redacted.make(secret),

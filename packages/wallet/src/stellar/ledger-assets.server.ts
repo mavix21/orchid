@@ -53,13 +53,13 @@ export const unclaimedFundsKey = (unclaimedFunds: UnclaimedFundsId) =>
     }),
   );
 
-const parse = (entries: ReadonlyArray<LedgerEntry>) =>
+export const parse = (entries: ReadonlyArray<LedgerEntry>) =>
   entries.map((raw) => ({
     raw,
     data: xdr.LedgerEntryData.fromXdr(raw.xdr, "base64"),
   }));
 
-const owns = (address: AccountAddress, accountId: xdr.PublicKey) =>
+export const owns = (address: AccountAddress, accountId: xdr.PublicKey) =>
   accountId.equals(Keypair.fromPublicKey(address).xdrPublicKey());
 
 const amountOf = (value: bigint) =>

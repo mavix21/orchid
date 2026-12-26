@@ -34,6 +34,7 @@ import {
   type ChainUnreachable,
   DraftPurpose,
   type LinkReceive,
+  ifApproved,
 } from "./Chain.server";
 import type { ReconciledStep } from "./asset-order-records.server";
 import { StoreFailure } from "./Directory.server";
@@ -222,7 +223,7 @@ export const externalLinkClaimFlow = (shared: LinkReceiveShared) =>
 
         const sealed = yield* chain
           .seal(stored.request, approval.value, order.link)
-          .pipe(Effect.option);
+          .pipe(ifApproved);
 
         if (Option.isNone(sealed) || !(yield* current(stored.request)))
           return new ExternalLinkDraft({

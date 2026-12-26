@@ -137,11 +137,11 @@ Orchid deploys no custom Soroban smart contract for payments or payment links: p
 | Clean up    | The reserve sponsor merges the spent link account back into itself.                                                                                                                                                                                                |
 | Reclaim     | The sender claims the balance back with `claimClaimableBalance`, with no waiting period.                                                                                                                                                                           |
 
-| Account                | Derived from                       | Role                                                                                                             |
-| ---------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Link account           | The link code in the URL fragment  | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
-| Channel accounts       | The fee payer's key, eight of them | Transaction source for wallet openings and link receives, leased per draft                                       |
-| Sandbox payout partner | The fee payer's key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
+| Account                | Derived from                               | Role                                                                                                             |
+| ---------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Link account           | The link code in the URL fragment          | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
+| Channel accounts       | The fee payer's signing key, eight of them | Transaction source for wallet openings and link receives, leased per draft                                       |
+| Sandbox payout partner | The fee payer's signing key                | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
 
 | Testnet transaction                            | Hash                                                                                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |

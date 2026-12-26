@@ -27,6 +27,7 @@ import {
   chainWithHttp,
   httpClientAnswering,
   jsonResponse,
+  operatingEntries,
   rpcAnswering,
   rpcOk,
   submittedTransaction,
@@ -66,7 +67,15 @@ const sealedPayment = Effect.gen(function* () {
       new Approval({ signature: holder.sign(signingPayload(envelope)) }),
       address,
     ),
-  ).pipe(Effect.provide(chainSubmitting(() => "")));
+  ).pipe(
+    Effect.provide(
+      chainWithHttp(
+        rpcAnswering(() =>
+          rpcOk({ entries: operatingEntries, latestLedger: 7 }),
+        ),
+      ),
+    ),
+  );
 });
 
 const txBadSeqXdr = new xdr.TransactionResult({
@@ -169,7 +178,10 @@ it.effect(
       const chainLayer = chainWithHttp(
         rpcAnswering(() =>
           rpcOk({
-            entries: [{ xdr: accountEntryXdr(holder, 123n) }],
+            entries: [
+              { xdr: accountEntryXdr(holder, 123n) },
+              ...operatingEntries,
+            ],
             latestLedger: 7,
           }),
         ),
