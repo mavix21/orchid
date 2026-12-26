@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Account, Keypair, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Keypair } from "@stellar/stellar-sdk";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -14,14 +14,8 @@ import {
 } from "../src/stellar/envelopes";
 import {
   accountEntryXdr,
-  chainWithHttp,
-  httpClientAnswering,
-  jsonResponse,
   operatingEntries,
-  rpcMethod,
-  rpcOk,
   signedForBy,
-  submittedTransaction,
 } from "./rpc-answering";
 import {
   address,
@@ -179,50 +173,40 @@ it.live.each([
   {
     name: "merges a received link account while the reserve sponsor key it trusts signs",
     signer: sponsorAccount,
-    merges: [{ source: address, destination: reserveSponsor }],
+    merge: Option.some({
+      feeSource: feePayer,
+      source: address,
+      destination: reserveSponsor,
+    }),
   },
   {
     name: "leaves a received link account pending once that key is rotated out",
     signer: rotatedSigners.reserveSponsor,
-    merges: [],
+    merge: Option.none(),
   },
-])("cleanup $name", ({ signer, merges }) =>
+])("cleanup $name", ({ signer, merge }) =>
   Effect.gen(function* () {
-    const submitted: Array<Transaction> = [];
-
-    const http = httpClientAnswering((req) =>
-      Effect.sync(() => {
-        if (rpcMethod(req) === "sendTransaction") {
-          submitted.push(
-            decodeFeeBump(submittedTransaction(req)).innerTransaction,
-          );
-
-          return jsonResponse(rpcOk({ status: "PENDING" }));
-        }
-
-        return jsonResponse(
-          rpcOk({
-            entries: [signedForBy(holder, sponsorAccount), feePayerSigned],
-            latestLedger: 100,
-          }),
-        );
-      }),
-    );
-
-    const gone = yield* Chain.use((c) => c.cleanUpLink(address)).pipe(
+    const cleanup = yield* Chain.use((c) => c.sealLinkCleanup(address)).pipe(
       Effect.provide(
-        chainWithHttp(http, { ...rotatedSigners, reserveSponsor: signer }),
+        chainReading([signedForBy(holder, sponsorAccount), feePayerSigned], {
+          ...rotatedSigners,
+          reserveSponsor: signer,
+        }),
       ),
     );
 
-    expect(gone).toBe(false);
     expect(
-      submitted.map((tx) => ({
-        source: tx.source,
-        destination: tx.operations.flatMap((op) =>
-          op.type === "accountMerge" ? [op.destination] : [],
-        )[0],
-      })),
-    ).toEqual(merges);
+      Option.map(cleanup, ({ envelope }) => {
+        const { feeSource, innerTransaction } = decodeFeeBump(envelope);
+
+        return {
+          feeSource,
+          source: innerTransaction.source,
+          destination: innerTransaction.operations.flatMap((op) =>
+            op.type === "accountMerge" ? [op.destination] : [],
+          )[0],
+        };
+      }),
+    ).toEqual(merge);
   }),
 );

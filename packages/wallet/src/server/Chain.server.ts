@@ -4,7 +4,6 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -30,7 +29,9 @@ import {
 import { baseAccountOf } from "../stellar/destination";
 import { draftOpening, draftPayment, readEnvelope } from "../stellar/envelopes";
 import { approvalMargin, paymentLifetime } from "../policy";
-import { baseFee, networkPassphrase, usdc } from "../stellar/network";
+import { networkPassphrase, usdc } from "../stellar/network";
+import { feeBids } from "../stellar/fee-bids.server";
+import { sealFeeBump } from "../stellar/fee-bump.server";
 import { type AccountChain, accountChain } from "./chain-accounts.server";
 import { type AssetChain, assetChain } from "./chain-assets.server";
 import {
@@ -55,7 +56,7 @@ export { MemoRule } from "./chain-destinations.server";
 
 export { DraftPurpose } from "./chain-drafts.server";
 
-export type { LinkReceive } from "./chain-links.server";
+export { LinkCleanup, type LinkReceive } from "./chain-links.server";
 
 import { memoRequirementFor } from "../stellar/exchange-memos.server";
 import { validateRpcUrl } from "./rpc-settings.server";
@@ -129,8 +130,8 @@ export class Chain extends Context.Service<
     LinkChain &
     DepositChain & {
       validAddress(address: DestinationAddress): boolean;
-      pastOpeningWindow(
-        sealed: Sealed,
+      pastExpiry(
+        signed: Pick<Sealed, "expiresAt">,
       ): Effect.Effect<boolean, ChainUnreachable>;
       draftOpening(
         address: AccountAddress,
@@ -164,6 +165,8 @@ export class Chain extends Context.Service<
         rpcUrl,
         defaultRpcTimeout,
       );
+
+      const feeBid = yield* feeBids(rpc, rpcUrl);
 
       const {
         reserveSponsor,
@@ -347,12 +350,18 @@ export class Chain extends Context.Service<
           holder,
         );
 
-        const accounts = yield* withoutAuthority([
-          { ...feePayer, threshold: "low" },
-          ...(sponsoring
-            ? [{ ...reserveSponsor, threshold: "medium" as const }]
-            : []),
-        ]);
+        const [accounts, bid] = yield* Effect.all(
+          [
+            withoutAuthority([
+              { ...feePayer, threshold: "low" },
+              ...(sponsoring
+                ? [{ ...reserveSponsor, threshold: "medium" as const }]
+                : []),
+            ]),
+            feeBid,
+          ],
+          { concurrency: rpcReadConcurrency },
+        );
 
         if (accounts.length > 0)
           return yield* Effect.die(new SigningAuthorityMissing({ accounts }));
@@ -370,18 +379,8 @@ export class Chain extends Context.Service<
 
         if (Option.isSome(channel)) inner.sign(channel.value);
 
-        const outer = TransactionBuilder.buildFeeBumpTransaction(
-          feePayer.address,
-          baseFee,
-          inner,
-          networkPassphrase,
-        );
-
-        outer.sign(feePayer.signer);
-
         return new Sealed({
-          envelope: outer.toXDR(),
-          hash: bytesToHex(outer.hash()),
+          ...sealFeeBump(inner, feePayer, bid),
           expiresAt: signingRequest.expiresAt,
         });
       });
@@ -433,7 +432,7 @@ export class Chain extends Context.Service<
       const settlement = (sealed: Sealed) =>
         resolveSettlement(sealed, { transaction, account });
 
-      const pastOpeningWindow = (sealed: Sealed) =>
+      const pastExpiry = ({ expiresAt }: Pick<Sealed, "expiresAt">) =>
         rpc
           .call(
             "getLatestLedger",
@@ -443,7 +442,7 @@ export class Chain extends Context.Service<
           .pipe(
             Effect.map(
               ({ closeTime }) =>
-                closeTime * 1000 > DateTime.toEpochMillis(sealed.expiresAt),
+                closeTime * 1000 > DateTime.toEpochMillis(expiresAt),
             ),
           );
 
@@ -456,6 +455,7 @@ export class Chain extends Context.Service<
         account,
         channels.lease,
         (envelope) => send(envelope).pipe(Effect.ignore),
+        feeBid,
       );
 
       return Chain.of({
@@ -467,7 +467,7 @@ export class Chain extends Context.Service<
         ...draftChain(account),
         ...depositChain(rpc),
         validAddress: addressRules.hasValidChecksum,
-        pastOpeningWindow,
+        pastExpiry,
         draftOpening: draftOpen,
         draftPayment: draftPay,
         ...links,

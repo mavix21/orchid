@@ -16,8 +16,9 @@ import { signingPayload } from "../src/stellar/envelopes";
 import { networkPassphrase } from "../src/stellar/network";
 import {
   chainWithHttp,
+  httpClientAnswering,
+  jsonResponse,
   operatingEntries,
-  rpcAnswering,
   rpcOk,
 } from "./rpc-answering";
 import { rotatedSigners } from "./stellar-settings";
@@ -31,7 +32,9 @@ export const chainReading = (
   signers = rotatedSigners,
 ) =>
   chainWithHttp(
-    rpcAnswering(() => rpcOk({ entries, latestLedger: 100 })),
+    httpClientAnswering(() =>
+      Effect.succeed(jsonResponse(rpcOk({ entries, latestLedger: 100 }))),
+    ),
     signers,
   );
 

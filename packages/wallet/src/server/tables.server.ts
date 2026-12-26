@@ -102,6 +102,8 @@ export const assetOrders = pgTable(
     concludedAt: timestamp({ withTimezone: true }),
     sweepCheckedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    linkCleanupEnvelope: text(),
+    linkCleanupExpiresAt: timestamp({ withTimezone: true }),
     linkCleanedAt: timestamp({ withTimezone: true }),
   },
   (table) => [

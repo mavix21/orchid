@@ -5,6 +5,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import { ServiceFailed } from "../src/contract";
 import {
+  feeStatsReply,
   jsonResponse,
   queriedHash,
   rpcOk,
@@ -48,7 +49,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "keeps an authorized transfer Pending on NOT_FOUND and submit timeout, then settles on replay without resubmitting",
+      "keeps an authorized transfer Pending on NOT_FOUND and submit timeout, submits its original fee after fees rise, then settles on replay without resubmitting",
       () =>
         Effect.gen(function* () {
           const signed = yield* signedTransfer("maria");
@@ -77,6 +78,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
                       : testnetReply(method),
                   ),
                 ),
+              ),
+              Match.when("getFeeStats", () =>
+                Effect.succeed(jsonResponse(feeStatsReply("5000"))),
               ),
               Match.orElse(() =>
                 Effect.succeed(jsonResponse(testnetReply(method))),

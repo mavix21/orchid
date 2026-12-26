@@ -172,7 +172,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           yield* sweepNow.pipe(
             Effect.provide(
               walletWithChain(() => ({
-                pastOpeningWindow: () => Effect.succeed(false),
+                pastExpiry: () => Effect.succeed(false),
               })),
             ),
           );

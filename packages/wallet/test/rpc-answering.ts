@@ -8,6 +8,10 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { Chain } from "../src/server/Chain.server";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
 import {
+  FeeCeiling,
+  StroopsPerOperation,
+} from "../src/stellar/fee-bids.server";
+import {
   feePayerAccount,
   rotatedSigners,
   settingsFor,
@@ -114,6 +118,41 @@ export const operatingEntries = [
   signedForBy(sponsorAccount, rotatedSigners.reserveSponsor),
   signedForBy(feePayerAccount, rotatedSigners.feePayer),
 ];
+
+export const feeStatsReply = (p90: string, latestLedger = 100) =>
+  rpcOk({
+    sorobanInclusionFee: { p90: "77" },
+    inclusionFee: { p90 },
+    latestLedger,
+  });
+
+export const cappedChain = (
+  rpcUrl: string,
+  ceiling: string,
+  statistics: () => string,
+  entries: ReadonlyArray<{ readonly xdr: string }> = operatingEntries,
+) =>
+  Layer.fresh(Chain.layer).pipe(
+    Layer.provide(
+      Layer.succeed(
+        FeeCeiling,
+        Schema.decodeSync(StroopsPerOperation)(ceiling),
+      ),
+    ),
+    Layer.provide(settingsFor(rpcUrl)),
+    Layer.provide(
+      httpClientAnswering((req) =>
+        Effect.sync(() =>
+          jsonResponse(
+            rpcMethod(req) === "getFeeStats"
+              ? statistics()
+              : rpcOk({ entries, latestLedger: 100 }),
+          ),
+        ),
+      ),
+    ),
+    Layer.provide(dbLayer),
+  );
 
 export const chainWithHttp = (
   http: Layer.Layer<HttpClient.HttpClient>,

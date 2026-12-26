@@ -124,11 +124,33 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
       )
         return true;
 
-      const gone = yield* chain.cleanUpLink(action.link);
+      const { id } = concluded.order;
 
-      if (gone) yield* orders.linkCleaned(concluded.order.id);
+      if ((yield* chain.standing(action.link)) === "absent") {
+        yield* orders.linkCleaned(id);
 
-      return gone;
+        return true;
+      }
+
+      const authorized = yield* orders.linkCleanup(id);
+
+      if (
+        Option.isSome(authorized) &&
+        !(yield* chain.pastExpiry(authorized.value))
+      ) {
+        yield* chain.submitLinkCleanup(authorized.value);
+
+        return false;
+      }
+
+      const sealed = yield* chain.sealLinkCleanup(action.link);
+
+      if (Option.isSome(sealed))
+        yield* chain.submitLinkCleanup(
+          yield* orders.authorizeLinkCleanup(id, authorized, sealed.value),
+        );
+
+      return false;
     });
 
     const settled = (

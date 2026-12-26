@@ -2,6 +2,8 @@ export { concealFailure } from "./failures.server";
 
 export { WalletSettings } from "./settings.server";
 
+export { FeeCeiling, StroopsPerOperation } from "../stellar/fee-bids.server";
+
 export { Wallet } from "./Wallet.server";
 
 export { YieldRoute } from "./YieldRoute.server";

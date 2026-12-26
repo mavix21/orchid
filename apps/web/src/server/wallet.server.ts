@@ -13,12 +13,14 @@ import {
 } from "@workspace/wallet";
 import {
   ClientAddress,
+  FeeCeiling,
   PaymentRequests,
   PayoutPartner,
   Principal,
   RequestPayments,
   SessionCookie,
   type SessionGrant,
+  StroopsPerOperation,
   Wallet,
   WalletSettings,
   YieldAccountSettings,
@@ -43,18 +45,26 @@ import { servedOrigins } from "./served-origins.server";
 import { workQueueLayer } from "./work-queue.server";
 
 export const walletSettingsLayer = Layer.suspend(() =>
-  Layer.succeed(WalletSettings, {
-    rpcUrl: networkProfile.stellar.rpcUrl,
-    reserveSponsorAddress: Schema.decodeSync(AccountAddress)(
-      env.RESERVE_SPONSOR_ADDRESS,
+  Layer.merge(
+    Layer.succeed(
+      FeeCeiling,
+      Schema.decodeSync(StroopsPerOperation)(
+        env.FEE_CEILING_STROOPS_PER_OPERATION,
+      ),
     ),
-    reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
-    feePayerAddress: Schema.decodeSync(AccountAddress)(env.FEE_PAYER_ADDRESS),
-    feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
-    passkeyOrigins: servedOrigins(),
-    humanCheckSecret: Redacted.make(env.TURNSTILE_SECRET_KEY),
-    sessionSecret: Redacted.make(env.SESSION_SECRET),
-  }),
+    Layer.succeed(WalletSettings, {
+      rpcUrl: networkProfile.stellar.rpcUrl,
+      reserveSponsorAddress: Schema.decodeSync(AccountAddress)(
+        env.RESERVE_SPONSOR_ADDRESS,
+      ),
+      reserveSponsorSecret: Redacted.make(env.RESERVE_SPONSOR_SECRET),
+      feePayerAddress: Schema.decodeSync(AccountAddress)(env.FEE_PAYER_ADDRESS),
+      feePayerSecret: Redacted.make(env.FEE_PAYER_SECRET),
+      passkeyOrigins: servedOrigins(),
+      humanCheckSecret: Redacted.make(env.TURNSTILE_SECRET_KEY),
+      sessionSecret: Redacted.make(env.SESSION_SECRET),
+    }),
+  ),
 );
 
 const payoutPartnerLayer = Layer.suspend(() =>

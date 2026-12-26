@@ -177,14 +177,18 @@ it.effect(
       yield* TestClock.setTime(1_700_000_000_000);
 
       const chainLayer = chainWithHttp(
-        rpcAnswering(() =>
-          rpcOk({
-            entries: [
-              { xdr: accountEntryXdr(holder, 123n) },
-              ...operatingEntries,
-            ],
-            latestLedger: 7,
-          }),
+        httpClientAnswering(() =>
+          Effect.succeed(
+            jsonResponse(
+              rpcOk({
+                entries: [
+                  { xdr: accountEntryXdr(holder, 123n) },
+                  ...operatingEntries,
+                ],
+                latestLedger: 7,
+              }),
+            ),
+          ),
         ),
       );
 
