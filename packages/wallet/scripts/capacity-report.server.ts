@@ -41,6 +41,9 @@ const {
   available,
   outstandingSponsorship,
   feeRunway,
+  unusedWallets,
+  previouslyFundedWallets,
+  uncertainWallets,
   pendingCleanups: { legacy, dedicated },
 } = report;
 
@@ -54,6 +57,12 @@ Reserve sponsor
   Permanent wallet reserves: ${xlm(report.permanentWalletReserves)}
   Pending legacy link cleanups: ${legacy.accounts}, holding ${xlm(legacy.reserves)}
   Pending link cleanups: ${dedicated.accounts}, holding ${xlm(dedicated.reserves)}
+
+Wallets by use, without those known to have opened less than 90 days ago
+  Unused, ordinary sign-up: ${unusedWallets.ordinary.accounts}, holding ${xlm(unusedWallets.ordinary.reserves)}
+  Unused, payment link sign-up: ${unusedWallets.paymentLink.accounts}, holding ${xlm(unusedWallets.paymentLink.reserves)}
+  Previously funded: ${previouslyFundedWallets.accounts}, holding ${xlm(previouslyFundedWallets.reserves)}
+  Uncertain history: ${uncertainWallets.accounts}, holding ${xlm(uncertainWallets.reserves)}
 
 Fee payer
   Available: ${xlm(available.feePayer)}

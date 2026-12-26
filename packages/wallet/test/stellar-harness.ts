@@ -333,8 +333,12 @@ export const {
 
 export { settleHash };
 
-export const { payUsername, receiveInto, claimExternally } =
-  activityFlows(scenarios);
+export const {
+  payUsername,
+  payWithoutTrustline,
+  receiveInto,
+  claimExternally,
+} = activityFlows(scenarios);
 
 const links = linkFlows(scenarios);
 

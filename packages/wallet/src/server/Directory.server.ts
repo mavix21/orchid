@@ -250,6 +250,7 @@ export class Directory extends Context.Service<
         );
 
         const bound = yield* profile(row);
+        const now = yield* DateTime.now;
 
         return yield* db.transaction((tx) =>
           Effect.gen(function* () {
@@ -261,6 +262,8 @@ export class Directory extends Context.Service<
               .update(wallets)
               .set({
                 status: "active",
+                openedAt:
+                  row.status === "opening" ? DateTime.toDateUtc(now) : null,
                 version: row.version + 1,
                 depositCheckLedger: null,
                 depositCheckClosedAt: null,
