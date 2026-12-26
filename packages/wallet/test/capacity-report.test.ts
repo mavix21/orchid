@@ -1,7 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import { Account, Keypair, xdr } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,6 +17,7 @@ import {
 } from "../src/contract";
 import { LinkCleanup } from "../src/server/chain-links.server";
 import { defaultRpcTimeout } from "../src/server/settings.server";
+import { transfers } from "../src/server/tables.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { capacityReport } from "../src/stellar/capacity-report.server";
 import { channelKeypair } from "../src/stellar/channel-pool.server";
@@ -163,11 +164,17 @@ interface UnusableRead {
 
 const closedBeforeTheRecords = { header: 199, entries: 199, closesIn: -5_000 };
 
-const advancedMidRead = { header: 200, entries: 201, closesIn: 0 };
+const advancedMidRead = { header: 200, entries: 201, closesIn: 1_000 };
 
 const reportFrom = (
   entries: ReadonlyArray<{ readonly key: string; readonly xdr: string }>,
-  { closesIn = 0, unusableReads = new Array<UnusableRead>() } = {},
+  {
+    closedAt,
+    unusableReads = [],
+  }: {
+    readonly closedAt?: number;
+    readonly unusableReads?: ReadonlyArray<UnusableRead>;
+  } = {},
 ) => {
   let attempt = -1;
 
@@ -196,7 +203,9 @@ const reportFrom = (
               rpcOk({
                 headerXdr: headerClosedAt(
                   unusable?.header ?? 201,
-                  Date.now() + (unusable?.closesIn ?? closesIn),
+                  unusable
+                    ? Date.now() + unusable.closesIn
+                    : (closedAt ?? Date.now() + 1_000),
                 ),
               }),
             );
@@ -326,8 +335,18 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const payment = selfOrder(sofia);
 
-          yield* authorizeTransfer(sofia, payment, { failSubmit: true });
+          const { authorized } = yield* authorizeTransfer(sofia, payment, {
+            failSubmit: true,
+          });
+
           assertTagged(yield* send(payment), "Pending");
+
+          const firstExpiry = yield* Database.use((db) =>
+            db
+              .select({ expiresAt: transfers.expiresAt })
+              .from(transfers)
+              .where(eq(transfers.id, lucia.transferId)),
+          ).pipe(Effect.map((rows) => rows[0]?.expiresAt.getTime()));
 
           const stored = yield* walletTables;
 
@@ -382,13 +401,15 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           expect(
             yield* reportFrom(unsettledLedger, {
+              closedAt: firstExpiry,
               unusableReads: [closedBeforeTheRecords, advancedMidRead],
             }),
           ).toEqual(unsettled);
 
           expect(
             yield* reportFrom(unsettledLedger, {
-              closesIn: 3_600_000,
+              closedAt:
+                DateTime.toEpochMillis(authorized.sealed.expiresAt) + 1_000,
             }),
           ).toEqual({
             ...unsettled,

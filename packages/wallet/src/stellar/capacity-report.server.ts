@@ -7,8 +7,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Database } from "@workspace/db";
-import { and, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
+import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -96,9 +95,9 @@ const ReceivedLink = Schema.fromJsonString(
   Schema.Struct({ action: Schema.Struct({ link: AccountAddress }) }),
 );
 
-const unexpired = (expiresAt: PgColumn) => gte(expiresAt, sql`now()`);
-
-const operatorRecords = Effect.fn("CapacityReport.records")(function* () {
+const operatorRecords = Effect.fn("CapacityReport.records")(function* (
+  startedAt: Date,
+) {
   const db = yield* Database;
 
   return yield* db.transaction(
@@ -128,7 +127,7 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* () {
             and(
               eq(wallets.network, network),
               isNotNull(wallets.attemptHash),
-              unexpired(wallets.attemptExpiresAt),
+              gt(wallets.attemptExpiresAt, startedAt),
             ),
           );
 
@@ -139,7 +138,7 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* () {
             and(
               eq(transfers.network, network),
               isNotNull(transfers.hash),
-              unexpired(transfers.expiresAt),
+              gt(transfers.expiresAt, startedAt),
             ),
           );
 
@@ -150,14 +149,16 @@ const operatorRecords = Effect.fn("CapacityReport.records")(function* () {
             and(
               inNetwork,
               isNotNull(assetOrders.hash),
-              unexpired(assetOrders.expiresAt),
+              gt(assetOrders.expiresAt, startedAt),
             ),
           );
 
         const cleanups = yield* tx
           .select({ envelope: assetOrders.linkCleanupEnvelope })
           .from(assetOrders)
-          .where(and(inNetwork, unexpired(assetOrders.linkCleanupExpiresAt)));
+          .where(
+            and(inNetwork, gt(assetOrders.linkCleanupExpiresAt, startedAt)),
+          );
 
         return {
           wallets: opened.map(({ address }) => decodeAddress(address)),
@@ -192,7 +193,7 @@ const ledgerSnapshot = (
     );
 
     if (
-      closedAt < recordsReadAt ||
+      closedAt <= recordsReadAt ||
       reads.some(({ latestLedger }) => latestLedger !== header.ledgerSeq)
     )
       return yield* new ChainUnreachable({
@@ -216,7 +217,9 @@ export const capacityReport = Effect.fn("CapacityReport.read")(function* (
   rpc: StellarRpc,
   { reserveSponsor, feePayer, feeCeiling }: OperatorSettings,
 ) {
-  const records = yield* stored(operatorRecords());
+  const records = yield* stored(
+    operatorRecords(new Date(yield* Clock.currentTimeMillis)),
+  );
 
   const recordsReadAt = Math.floor((yield* Clock.currentTimeMillis) / 1000);
   const commitments = records.envelopes.map(commitmentOf);
