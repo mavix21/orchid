@@ -7,7 +7,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { Chain } from "../src/server/Chain.server";
 import { bodyText, httpClientAnswering, jsonResponse } from "./http-answering";
-import { settingsFor } from "./stellar-settings";
+import {
+  feePayerAccount,
+  rotatedSigners,
+  settingsFor,
+  sponsorAccount,
+} from "./stellar-settings";
 import { dbLayer } from "./test-database";
 
 export { bodyText, httpClientAnswering, jsonResponse };
@@ -88,9 +93,34 @@ export const accountEntryXdr = (
     }),
   ).toXDR("base64");
 
-export const chainWithHttp = (http: Layer.Layer<HttpClient.HttpClient>) =>
+export const signedForBy = (
+  account: Keypair,
+  signer: Keypair,
+  weight = 1,
+  thresholds: ReadonlyArray<number> = [0, 1, 1, 1],
+) => ({
+  xdr: accountEntryXdr(account, 1n, 1, {
+    thresholds: new Uint8Array(thresholds),
+    signers: [
+      new xdr.Signer({
+        key: xdr.SignerKey.signerKeyTypeEd25519(signer.rawPublicKey()),
+        weight,
+      }),
+    ],
+  }),
+});
+
+export const operatingEntries = [
+  signedForBy(sponsorAccount, rotatedSigners.reserveSponsor),
+  signedForBy(feePayerAccount, rotatedSigners.feePayer),
+];
+
+export const chainWithHttp = (
+  http: Layer.Layer<HttpClient.HttpClient>,
+  signers = rotatedSigners,
+) =>
   Chain.layer.pipe(
-    Layer.provide(settingsFor(testRpcUrl)),
+    Layer.provide(settingsFor(testRpcUrl, signers)),
     Layer.provide(http),
     Layer.provide(dbLayer),
   );

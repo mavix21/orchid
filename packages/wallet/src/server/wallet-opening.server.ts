@@ -17,7 +17,7 @@ import {
   Profile,
   WalletClaim,
 } from "../contract";
-import { Chain, ChainUnreachable, Sealed } from "./Chain.server";
+import { Chain, ChainUnreachable, Sealed, ifApproved } from "./Chain.server";
 import { Directory, StoreFailure, type WalletRow } from "./Directory.server";
 import {
   type Binding,
@@ -189,7 +189,7 @@ export const openingFlow = Effect.gen(function* () {
 
       const sealed = yield* chain
         .seal(pending.request, approval.value, claim.address)
-        .pipe(Effect.option);
+        .pipe(ifApproved);
 
       if (Option.isNone(sealed)) return pending;
 

@@ -26,14 +26,26 @@ const fundedTestnetSecrets = async () => {
     fundedTestnetKeypair(),
   ]);
 
+  const sponsorKeys = {
+    address: reserveSponsor.publicKey(),
+    secret: reserveSponsor.secret(),
+  };
+
+  const feePayerKeys = {
+    address: feePayer.publicKey(),
+    secret: feePayer.secret(),
+  };
+
   await Promise.all([
-    openChannels(reserveSponsor.secret(), feePayer.secret()),
-    openSandboxPartner(reserveSponsor.secret(), feePayer.secret()),
+    openChannels(sponsorKeys, feePayerKeys),
+    openSandboxPartner(sponsorKeys, feePayerKeys),
   ]);
 
   return {
-    RESERVE_SPONSOR_SECRET: reserveSponsor.secret(),
-    FEE_PAYER_SECRET: feePayer.secret(),
+    RESERVE_SPONSOR_ADDRESS: sponsorKeys.address,
+    RESERVE_SPONSOR_SECRET: sponsorKeys.secret,
+    FEE_PAYER_ADDRESS: feePayerKeys.address,
+    FEE_PAYER_SECRET: feePayerKeys.secret,
   };
 };
 

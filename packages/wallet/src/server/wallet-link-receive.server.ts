@@ -43,6 +43,7 @@ import {
   type ChainUnreachable,
   DraftPurpose,
   type LinkReceive,
+  ifApproved,
 } from "./Chain.server";
 import type { ReconciledStep } from "./asset-order-records.server";
 import { StoreFailure } from "./Directory.server";
@@ -341,7 +342,7 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
 
         const sealed = yield* chain
           .seal(stored.request, approval.value, action.link)
-          .pipe(Effect.option);
+          .pipe(ifApproved);
 
         if (Option.isNone(sealed) || !(yield* current(stored.request)))
           return new AssetDraft({ request: stored.request });

@@ -1,20 +1,29 @@
 import { expect, it } from "@effect/vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { WalletSettings } from "../src/server/settings.server";
-import { channelKeypairs } from "../src/stellar/channel-pool.server";
-import { sandboxPartnerKeypair } from "../src/stellar/sandbox-partner";
 import { signingKeys } from "../src/stellar/signing-keys.server";
+import { randomAddress } from "./test-keys";
 
-const keysOf = (sponsor: Keypair, feePayer: Keypair) =>
+const original = {
+  reserveSponsorAddress: randomAddress(),
+  reserveSponsor: Keypair.random(),
+  feePayerAddress: randomAddress(),
+  feePayer: Keypair.random(),
+};
+
+const keysOf = (configured: typeof original) =>
   signingKeys.pipe(
     Effect.provide(
       Layer.succeed(WalletSettings, {
         rpcUrl: "https://ledger.unused.test",
-        reserveSponsorSecret: Redacted.make(sponsor.secret()),
-        feePayerSecret: Redacted.make(feePayer.secret()),
+        reserveSponsorAddress: configured.reserveSponsorAddress,
+        reserveSponsorSecret: Redacted.make(configured.reserveSponsor.secret()),
+        feePayerAddress: configured.feePayerAddress,
+        feePayerSecret: Redacted.make(configured.feePayer.secret()),
         passkeyOrigins: [],
         humanCheckSecret: Redacted.make("unused"),
         sessionSecret: Redacted.make("unused"),
@@ -22,45 +31,19 @@ const keysOf = (sponsor: Keypair, feePayer: Keypair) =>
     ),
   );
 
-const addressesOf = (keys: Effect.Success<typeof signingKeys>) => ({
-  sponsor: keys.sponsor.publicKey(),
-  feePayer: keys.feePayer.publicKey(),
-  channels: keys.channels.map((channel) => channel.publicKey()),
-  sandboxPartner: keys.sandboxPartner.publicKey(),
-});
-
-it.effect("keeps the derived keys while the secrets stay the same", () =>
-  Effect.gen(function* () {
-    const sponsor = Keypair.random();
-    const feePayer = Keypair.random();
-
-    expect(yield* keysOf(sponsor, feePayer)).toBe(
-      yield* keysOf(sponsor, feePayer),
-    );
-  }),
-);
-
-const original = { sponsor: Keypair.random(), feePayer: Keypair.random() };
-
 it.effect.each([
   {
-    name: "reserve sponsor",
-    rotated: { ...original, sponsor: Keypair.random() },
+    name: "address",
+    shared: { ...original, feePayerAddress: original.reserveSponsorAddress },
   },
-  { name: "fee payer", rotated: { ...original, feePayer: Keypair.random() } },
-])("signs with the new $name once its secret rotates", ({ rotated }) =>
+  {
+    name: "signing key",
+    shared: { ...original, feePayer: original.reserveSponsor },
+  },
+])("refuses one $name for both operating accounts", ({ shared }) =>
   Effect.gen(function* () {
-    yield* keysOf(original.sponsor, original.feePayer);
+    const refused = yield* keysOf(shared).pipe(Effect.exit);
 
-    const keys = yield* keysOf(rotated.sponsor, rotated.feePayer);
-
-    expect(addressesOf(keys)).toEqual({
-      sponsor: rotated.sponsor.publicKey(),
-      feePayer: rotated.feePayer.publicKey(),
-      channels: channelKeypairs(rotated.feePayer).map((channel) =>
-        channel.publicKey(),
-      ),
-      sandboxPartner: sandboxPartnerKeypair(rotated.feePayer).publicKey(),
-    });
+    expect(Exit.hasDies(refused)).toBe(true);
   }),
 );

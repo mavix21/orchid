@@ -1,11 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import {
   Account,
-  FeeBumpTransaction,
   Keypair,
   Memo,
   Operation,
-  Transaction,
   TransactionBuilder,
   rpc,
   xdr,
@@ -14,7 +12,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import {
   AccountAddress,
   AddressRecipient,
@@ -51,48 +48,30 @@ import {
   draftOpening,
   draftPayment,
   readEnvelope,
-  signingPayload,
 } from "../src/stellar/envelopes";
 import { draftLinkReceive } from "../src/stellar/link-receive";
 import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
-import { accountEntryXdr, chainWithHttp } from "./rpc-answering";
-import { channel, feePayer, reserveSponsor, sponsor } from "./stellar-settings";
+import { accountEntryXdr } from "./rpc-answering";
+import {
+  channel,
+  feePayer,
+  feePayerAccount,
+  reserveSponsor,
+  rotatedSigners,
+  sponsorAccount,
+} from "./stellar-settings";
+import {
+  address,
+  chainLayer,
+  decodeFeeBump,
+  decodeTx,
+  holder,
+  seal,
+} from "./sealing-fixtures";
 import { assertTagged } from "./tagged";
 
-const holder = Keypair.random();
-const address = Schema.decodeSync(AccountAddress)(holder.publicKey());
-const channelKey = channelKeypair(feePayer, 0);
+const channelKey = channelKeypair(rotatedSigners.feePayer, 0);
 const to = Schema.decodeSync(AccountAddress)(Keypair.random().publicKey());
-
-const chainLayer = chainWithHttp(FetchHttpClient.layer);
-
-const decodeTx = (raw: string) => {
-  const tx = TransactionBuilder.fromXDR(raw, networkPassphrase);
-
-  if (!(tx instanceof Transaction)) throw new Error("Expected transaction");
-
-  return tx;
-};
-
-const decodeFeeBump = (raw: string) => {
-  const tx = TransactionBuilder.fromXDR(raw, networkPassphrase);
-
-  if (!(tx instanceof FeeBumpTransaction)) throw new Error("Expected fee bump");
-
-  return tx;
-};
-
-const seal = (envelope: UnsignedEnvelope, expires: number) =>
-  Chain.use((c) =>
-    c.seal(
-      new SigningRequest({
-        envelope,
-        expiresAt: DateTime.makeUnsafe(expires * 1000),
-      }),
-      new Approval({ signature: holder.sign(signingPayload(envelope)) }),
-      address,
-    ),
-  ).pipe(Effect.provide(chainLayer));
 
 const missingResponse = (
   hash: string,
@@ -344,7 +323,7 @@ it.live(
       const draftTx = decodeTx(envelope);
       const outer = decodeFeeBump(sealed.envelope);
 
-      expect(outer.feeSource).toBe(feePayer.publicKey());
+      expect(outer.feeSource).toBe(feePayer);
       expect(outer.innerTransaction.tx.toXDR("base64")).toBe(
         draftTx.tx.toXDR("base64"),
       );
@@ -354,7 +333,7 @@ it.live(
           signature.hint.toXDR("hex"),
         ),
       ).toEqual(
-        [holder, sponsor, channelKey].map((signer) =>
+        [holder, rotatedSigners.reserveSponsor, channelKey].map((signer) =>
           Buffer.from(signer.signatureHint()).toString("hex"),
         ),
       );
@@ -365,7 +344,7 @@ it.live(
       ).toBe(true);
 
       const outsidePool = draftOpening({
-        channel: new Account(feePayer.publicKey(), "123"),
+        channel: new Account(feePayer, "123"),
         reserveSponsor,
         address,
         createAccount: true,
@@ -494,17 +473,17 @@ it("sponsorship requires matching account and trustline sponsors, not sponsored 
     entries: ReadonlyArray<{ readonly xdr: string; readonly extXdr?: string }>,
   ) => Option.getOrThrow(accountFromEntries(entries, 100, reserveSponsor));
 
-  const ownedAccount = { xdr: account, extXdr: sponsoredBy(sponsor) };
-  const ownedTrust = { xdr: trust, extXdr: sponsoredBy(sponsor) };
+  const ownedAccount = { xdr: account, extXdr: sponsoredBy(sponsorAccount) };
+  const ownedTrust = { xdr: trust, extXdr: sponsoredBy(sponsorAccount) };
 
   expect(state([ownedAccount, ownedTrust]).sponsored).toBe(true);
   expect(state([{ xdr: account }, { xdr: trust }]).sponsored).toBe(false);
   expect(
-    state([{ xdr: account, extXdr: sponsoredBy(feePayer) }, ownedTrust])
+    state([{ xdr: account, extXdr: sponsoredBy(feePayerAccount) }, ownedTrust])
       .accountSponsored,
   ).toBe(false);
   expect(
-    state([ownedAccount, { xdr: trust, extXdr: sponsoredBy(feePayer) }])
+    state([ownedAccount, { xdr: trust, extXdr: sponsoredBy(feePayerAccount) }])
       .sponsored,
   ).toBe(false);
 });
@@ -585,7 +564,7 @@ it.live(
           (signature) => signature.hint.toXDR("hex"),
         ),
       ).toEqual(
-        [holder, sponsor, channelKey].map((signer) =>
+        [holder, rotatedSigners.reserveSponsor, channelKey].map((signer) =>
           Buffer.from(signer.signatureHint()).toString("hex"),
         ),
       );

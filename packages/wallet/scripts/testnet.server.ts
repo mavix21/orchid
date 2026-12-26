@@ -214,7 +214,10 @@ await Promise.all(
   ),
 );
 
-await openChannels(sponsor.secret(), feePayer.secret());
+await openChannels(
+  { address: sponsor.publicKey(), secret: sponsor.secret() },
+  { address: feePayer.publicKey(), secret: feePayer.secret() },
+);
 
 console.log(
   "Friendbot funded fresh, separate reserve sponsor and fee payer, and the sponsor opened their channels.",

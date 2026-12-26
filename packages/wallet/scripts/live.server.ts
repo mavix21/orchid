@@ -8,8 +8,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { type PaymentLinkIntent, type WalletClient } from "@workspace/wallet";
+import { AccountAddress } from "../src/contract";
 import { networkProfile } from "../src/contract/network-profile";
 import { AssetOrders } from "../src/server/AssetOrders.server";
 import { Backups } from "../src/server/Backups.server";
@@ -67,6 +69,9 @@ const dependencies = Layer.mergeAll(
   Deposits.layer,
 );
 
+const addressOf = (key: Keypair) =>
+  Schema.decodeSync(AccountAddress)(key.publicKey());
+
 export const walletServices = (
   database: ReturnType<typeof databaseLayer>,
   settings: {
@@ -87,7 +92,9 @@ export const walletServices = (
     Layer.provide(
       Layer.succeed(WalletSettings, {
         rpcUrl,
+        reserveSponsorAddress: addressOf(settings.sponsor),
         reserveSponsorSecret: Redacted.make(settings.sponsor.secret()),
+        feePayerAddress: addressOf(settings.feePayer),
         feePayerSecret: Redacted.make(settings.feePayer.secret()),
         passkeyOrigins: settings.passkeyOrigins,
         humanCheckSecret: Redacted.make("1x0000000000000000000000000000000AA"),

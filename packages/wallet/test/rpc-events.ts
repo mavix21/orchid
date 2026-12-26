@@ -7,6 +7,7 @@ import {
   bodyText,
   httpClientAnswering,
   jsonResponse,
+  operatingEntries,
   rpcError,
   rpcOk,
 } from "./rpc-answering";
@@ -30,6 +31,7 @@ const pristine = () => ({
   failingRequest: 0,
   eventRequests: 0,
   down: false,
+  signersRevoked: false,
 });
 
 export const ledgers = pristine();
@@ -315,6 +317,14 @@ export const ledgersHttp = httpClientAnswering((request) =>
               ledgerRetentionWindow:
                 ledgers.latestLedger - ledgers.oldestLedger,
             }),
+      );
+
+    if (decoded.method === "getLedgerEntries" && !ledgers.down)
+      return jsonResponse(
+        rpcOk({
+          entries: ledgers.signersRevoked ? [] : operatingEntries,
+          latestLedger: ledgers.latestLedger,
+        }),
       );
 
     return jsonResponse(

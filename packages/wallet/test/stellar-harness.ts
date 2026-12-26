@@ -66,8 +66,8 @@ import {
   channel,
   feePayer,
   reserveSponsor,
+  rotatedSigners,
   settingsFor,
-  sponsor,
 } from "./stellar-settings";
 import {
   accountState,
@@ -84,7 +84,7 @@ import {
 
 export * from "./wallet-scenarios";
 
-export { channel, feePayer, reserveSponsor };
+export { channel, reserveSponsor };
 
 const exchangeMemos = new Array<KnownExchangeMemo>();
 
@@ -146,8 +146,9 @@ const fakeChain = Layer.effect(
     const holdings = holdingsReader(account, reserveSponsor);
 
     const links = linkChain(
-      sponsor,
-      feePayer,
+      { address: reserveSponsor, signer: rotatedSigners.reserveSponsor },
+      { address: feePayer, signer: rotatedSigners.feePayer },
+      () => Effect.succeed([]),
       account,
       () => Effect.sync(() => sourceOf(channel)),
       () => Effect.void,

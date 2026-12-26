@@ -38,6 +38,7 @@ import {
   DraftPurpose,
   type Expired,
   type Rejected,
+  ifApproved,
 } from "./Chain.server";
 import { Directory, StoreFailure } from "./Directory.server";
 import {
@@ -261,7 +262,7 @@ export const assetFlow = Effect.gen(function* () {
 
         const sealed = yield* chain
           .seal(stored.request, approval.value, order.wallet)
-          .pipe(Effect.option);
+          .pipe(ifApproved);
 
         if (Option.isNone(sealed))
           return new AssetDraft({ request: stored.request });
