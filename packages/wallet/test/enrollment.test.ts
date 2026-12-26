@@ -22,6 +22,7 @@ import {
   EnrollmentPending,
   makeEnrollmentEffects,
 } from "../src/device/enrollment";
+import { Rejected } from "../src/server/Chain.server";
 import { Principal, type SessionGrant } from "../src/server/Principal.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { network } from "../src/device-network";
@@ -385,6 +386,56 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           );
 
           expect(persisted.credential.id).toBe(auth.registered[0]?.id);
+        }),
+    );
+
+    it.effect(
+      "signs its opening again when the network rejected it and the commit's answer and session were lost",
+      () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(clearDatabase);
+
+          const wallet = settlingOpenings(yield* Wallet);
+          let dropCommittedResponse = true;
+
+          const tab = makeEnrollmentEffects(
+            enrollmentPartsFor(
+              {
+                ...wallet,
+                enroll: (enrollment, approval) =>
+                  wallet
+                    .enroll(enrollment, approval)
+                    .pipe(
+                      Effect.andThen((step) =>
+                        dropCommittedResponse
+                          ? Effect.fail(new Offline())
+                          : Effect.succeed(step),
+                      ),
+                    ),
+              },
+              new SoftwareAuthenticator(passkeyOrigin),
+            ),
+          );
+
+          const started = yield* tab.start("maria");
+
+          assertTagged(started, "EnrollmentPending");
+          expect(yield* tab.advance(started.review)).toEqual(new Offline());
+          dropCommittedResponse = false;
+
+          const [lost] = world.submitted;
+
+          world.evidence.set(
+            Option.getOrThrow(Option.fromNullishOr(lost)).hash,
+            new Rejected({ code: "txFailed" }),
+          );
+          world.accounts.clear();
+
+          assertTagged(yield* tab.advance(), "DraftRejected");
+
+          const renewed = Option.getOrThrow(yield* tab.pending());
+
+          assertTagged(yield* tab.advance(renewed.review), "WalletEnrolled");
         }),
     );
   },

@@ -51,6 +51,7 @@ import {
   useHumanCheckStatus,
 } from "@/wallet/human-check-widget";
 import { OpeningFlow } from "@/wallet/opening-flow";
+import { SessionGate } from "@/wallet/session-gate";
 import { m } from "@/paraglide/messages";
 
 const issueMessage = (issue: UsernameIssue) =>
@@ -158,28 +159,24 @@ export function EnrollmentFlow({
   }, [walletClient]);
 
   const readReceive = (answer: ReviewEnrollmentReceiveOutcome) => {
-    if (Predicate.isTagged(answer, "EnrollmentPending")) {
-      send(EnrollmentEvent.Refreshed({ pending: answer }));
-
-      return;
-    }
-
-    if (Predicate.isTagged(answer, "UsernameTaken")) {
-      send(
-        EnrollmentEvent.Refused({
-          refusal: answer,
-          moment: "activation",
-          pending: Option.none(),
-        }),
-      );
-
-      return;
-    }
-
     send(
-      EnrollmentEvent.ReceiveBlocked({
-        problem: notice(receiveRefusal(answer)),
-      }),
+      Match.value(answer).pipe(
+        Match.tag("EnrollmentPending", (pending) =>
+          EnrollmentEvent.Refreshed({ pending }),
+        ),
+        Match.tag("UsernameTaken", "ChallengeRefused", (refusal) =>
+          EnrollmentEvent.Refused({
+            refusal,
+            moment: "activation",
+            pending: Option.none(),
+          }),
+        ),
+        Match.orElse((blocked) =>
+          EnrollmentEvent.ReceiveBlocked({
+            problem: notice(receiveRefusal(blocked)),
+          }),
+        ),
+      ),
     );
   };
 
@@ -412,7 +409,9 @@ export function EnrollmentFlow({
         Checking: () => <OrchidPending title={m.account_preparing()} />,
         Finishing: ({ username: name }) => (
           <div className="flex flex-1 flex-col">
-            <OpeningFlow username={name} onOpened={onOpened} />
+            <SessionGate>
+              <OpeningFlow username={name} onOpened={onOpened} />
+            </SessionGate>
           </div>
         ),
         Confirming: ({ pending, committing }) => {

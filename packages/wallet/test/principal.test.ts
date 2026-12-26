@@ -2,7 +2,6 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   type AccountAddress,
@@ -11,7 +10,6 @@ import {
   AssetOrderId,
   UnclaimedFundsId,
   ClaimUnclaimedFunds,
-  CredentialId,
   ReceiveLink,
 } from "../src/contract";
 import {
@@ -20,30 +18,22 @@ import {
   SessionCookie,
 } from "../src/server/Principal.server";
 import { RateLimits } from "../src/server/RateLimits.server";
-import { mintedClaims, sealToken } from "../src/server/session-token.server";
 import { assertTagged } from "./tagged";
 import {
   addressOf,
   claimFor,
   fundedWallet,
   opening,
+  tokenFor,
   useDisposableDatabase,
   walletWith,
   walletTestLayer,
 } from "./wallet-harness";
 import { randomKey, randomAddress } from "./test-keys";
 
-const credentialId = Schema.decodeSync(CredentialId)("Y3JlZGVudGlhbA");
-
 const unclaimedFunds = Schema.decodeSync(UnclaimedFundsId)(
   `00000000${"a".repeat(64)}`,
 );
-
-const tokenFor = (address: AccountAddress) =>
-  sealToken(
-    Redacted.make("session-secret"),
-    mintedClaims(address, credentialId, Date.now()),
-  );
 
 const budget = (allowed: number) => {
   const spendFrom = () => {

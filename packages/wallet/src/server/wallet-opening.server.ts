@@ -15,27 +15,57 @@ import {
   OpeningPending,
   OpenStep,
   Profile,
+  type RateLimited,
+  type SessionRequired,
   WalletClaim,
 } from "../contract";
 import { Chain, ChainUnreachable, Sealed, ifApproved } from "./Chain.server";
+import { Backups } from "./Backups.server";
 import { Directory, StoreFailure, type WalletRow } from "./Directory.server";
 import {
   type Binding,
   checkedBinding,
   unavailability,
 } from "./username-standing.server";
-import { HumanCheck } from "./HumanCheck.server";
+import { HumanCheck, type HumanCheckVerdict } from "./HumanCheck.server";
+import { Principal } from "./Principal.server";
 import { type SealedOpening, openingAttempt } from "./opening-attempt.server";
 import { ReconcileOpening, WorkQueue, announcer } from "./work-queue.server";
 import { confirmedReads, live } from "./wallet-reads.server";
 
 export const openingFlow = Effect.gen(function* () {
   const chain = yield* Chain;
+  const backups = yield* Backups;
   const directory = yield* Directory;
   const humanCheck = yield* HumanCheck;
+  const principal = yield* Principal;
   const { readStanding } = yield* confirmedReads;
   const announce = announcer(yield* WorkQueue);
   const unchecked = checkedBinding(Effect.succeed(Option.none()));
+
+  const admittedApplicant = (
+    address: AccountAddress,
+  ): Effect.Effect<HumanCheckVerdict, StoreFailure> =>
+    Effect.map(backups.awaitsEnrollment(address), (verified) =>
+      verified ? Option.none() : Option.some(new HumanCheckRefused()),
+    );
+
+  const admittedHolder = (address: AccountAddress) =>
+    Effect.as(principal.speaksFor(address), Option.none<HumanCheckRefused>());
+
+  const admittedDraft = (claim: WalletClaim) =>
+    Effect.flatMap(
+      directory.bound(claim),
+      (
+        bound,
+      ): Effect.Effect<
+        HumanCheckVerdict,
+        StoreFailure | SessionRequired | RateLimited
+      > =>
+        bound
+          ? admittedHolder(claim.address)
+          : admittedApplicant(claim.address),
+    );
 
   const openedOrBound = Effect.fn("Wallet.openedOrBound")(function* (
     row: WalletRow,
@@ -113,11 +143,12 @@ export const openingFlow = Effect.gen(function* () {
       : new OpeningPending();
   };
 
-  const openWith = Effect.fn("Wallet.open")(function* (
+  const openWith = Effect.fn("Wallet.open")(function* <E>(
     claim: WalletClaim,
     approval: Option.Option<Approval>,
     binding: Binding,
-  ): Effect.fn.Return<OpenStep, StoreFailure | ChainUnreachable> {
+    admission: Effect.Effect<HumanCheckVerdict, E>,
+  ): Effect.fn.Return<OpenStep, StoreFailure | ChainUnreachable | E> {
     if (!chain.validAddress(claim.address))
       return new InvalidAddress({ address: claim.address });
 
@@ -136,6 +167,10 @@ export const openingFlow = Effect.gen(function* () {
     const usable = standing === "open";
 
     if (Option.isNone(existing)) {
+      const unproven = yield* admission;
+
+      if (Option.isSome(unproven)) return unproven.value;
+
       const drafted = yield* chain.draftOpening(claim.address);
       const written = yield* directory.start(claim.address, drafted);
 
@@ -212,6 +247,10 @@ export const openingFlow = Effect.gen(function* () {
       return new OpeningPending();
     }
 
+    const unproven = yield* admission;
+
+    if (Option.isSome(unproven)) return unproven.value;
+
     const drafted = yield* chain.draftOpening(claim.address);
     const written = yield* directory.draft(row, drafted);
 
@@ -222,10 +261,21 @@ export const openingFlow = Effect.gen(function* () {
     claim: WalletClaim,
     approval: Option.Option<Approval>,
     token: Option.Option<HumanCheckToken>,
-  ) => openWith(claim, approval, checkedBinding(humanCheck.verify(token)));
+  ) =>
+    openWith(
+      claim,
+      approval,
+      checkedBinding(humanCheck.verify(token)),
+      admittedDraft(claim),
+    );
 
   const resume = (profile: Profile) =>
-    openWith(new WalletClaim(profile), Option.none(), unchecked);
+    openWith(
+      new WalletClaim(profile),
+      Option.none(),
+      unchecked,
+      Effect.succeed(Option.none()),
+    );
 
-  return { open, openWith, resume, reconcileOpening };
+  return { open, openWith, admittedApplicant, resume, reconcileOpening };
 });

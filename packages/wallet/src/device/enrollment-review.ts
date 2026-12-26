@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import {
+  ChallengeRefused,
   InvalidResponse,
   type OpenStep,
   type UsernameTaken,
@@ -22,7 +23,7 @@ export const enrollmentReviewRequest = (port: Pick<WalletPort, "open">) =>
     current: Awaiting,
     redrafted: boolean,
   ): Effect.fn.Return<
-    OpeningReview | UsernameTaken | InvalidResponse,
+    OpeningReview | UsernameTaken | ChallengeRefused | InvalidResponse,
     WalletUnavailable
   > {
     const step: OpenStep = yield* port.open(claimOf(current), Option.none());
@@ -43,7 +44,7 @@ export const enrollmentReviewRequest = (port: Pick<WalletPort, "open">) =>
         );
       },
       UsernameTaken: Effect.succeed,
-      HumanCheckRefused: unexpected,
+      HumanCheckRefused: () => Effect.succeed(new ChallengeRefused()),
       OpeningPending: unexpected,
       Opened: unexpected,
       AddressBound: unexpected,

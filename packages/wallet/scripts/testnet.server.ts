@@ -18,6 +18,7 @@ import {
   ActivityPage,
   AddressRecipient,
   Approval,
+  CredentialId,
   DepositActivity,
   DestinationAddress,
   ExternalMemoRequired,
@@ -41,6 +42,8 @@ import {
 } from "../src/contract";
 import { Applied, Chain, Rejected, Sealed } from "../src/server/Chain.server";
 import { Directory, type WalletRow } from "../src/server/Directory.server";
+import { SessionCookie } from "../src/server/Principal.server";
+import { mintedClaims, sealToken } from "../src/server/session-token.server";
 import { Authorized, Transfers } from "../src/server/Transfers.server";
 import { Wallet } from "../src/server/Wallet.server";
 import {
@@ -49,7 +52,12 @@ import {
   signingPayload,
 } from "../src/stellar/envelopes";
 import { baseFee, networkPassphrase, usdc } from "../src/stellar/network";
-import { freshDatabase, rpcUrl, walletServices } from "./live.server";
+import {
+  freshDatabase,
+  rpcUrl,
+  sessionSecret,
+  walletServices,
+} from "./live.server";
 import {
   fundWithFriendbot,
   fundWithUsdc,
@@ -120,10 +128,33 @@ const walletRow = async (address: AccountAddress): Promise<WalletRow> =>
     await run(Directory.use((directory) => directory.byAddress(address))),
   );
 
+const credentialId = Schema.decodeSync(CredentialId)("bGl2ZS13YWxsZXQ");
+
 const opening = (
   claim: WalletClaim,
   approval: Option.Option<Approval> = Option.none(),
-) => run(Wallet.use((wallet) => wallet.open(claim, approval)));
+) =>
+  run(
+    Effect.gen(function* () {
+      const wallet = yield* Wallet;
+
+      yield* wallet.enrollmentChallenge(claim);
+
+      return yield* wallet
+        .open(claim, approval)
+        .pipe(
+          Effect.provideService(
+            SessionCookie,
+            Option.some(
+              yield* sealToken(
+                sessionSecret,
+                mintedClaims(claim.address, credentialId, Date.now()),
+              ),
+            ),
+          ),
+        );
+    }),
+  );
 
 const approvedBy = (key: Keypair, draft: OpeningDraft) =>
   approve(draft.request, key);

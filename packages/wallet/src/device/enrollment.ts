@@ -186,7 +186,11 @@ export function makeEnrollmentEffects(
       return Result.succeed(next);
     }
 
-    if (Predicate.isTagged(renewed, "UsernameTaken")) yield* clearPending;
+    if (
+      Predicate.isTagged(renewed, "UsernameTaken") ||
+      Predicate.isTagged(renewed, "ChallengeRefused")
+    )
+      yield* clearPending;
 
     return Result.fail(renewed);
   });

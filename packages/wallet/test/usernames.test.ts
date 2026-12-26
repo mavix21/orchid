@@ -137,8 +137,8 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             new HumanCheckRefused(),
           );
           expect(world.submitted).toHaveLength(0);
-          expect((yield* opening(claimFor(randomKey(), "maria")))._tag).toBe(
-            "OpeningDraft",
+          expect(yield* opening(claimFor(randomKey(), "maria"))).toEqual(
+            new HumanCheckRefused(),
           );
           world.humanCheckRefused = false;
           expect((yield* opening(claim, approveOpening(key, draft)))._tag).toBe(

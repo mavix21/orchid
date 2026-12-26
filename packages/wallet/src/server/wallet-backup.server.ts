@@ -39,7 +39,7 @@ import { type Binding, unavailability } from "./username-standing.server";
 const verifiableAlgorithm = Schema.Literals(["ES256", "RS256"]);
 
 export const backupFlow = Effect.gen(function* () {
-  const { openWith } = yield* openingFlow;
+  const { openWith, admittedApplicant } = yield* openingFlow;
   const { assertedBackup } = yield* passkeyAssertionFlow;
   const backups = yield* Backups;
   const directory = yield* Directory;
@@ -132,7 +132,7 @@ export const backupFlow = Effect.gen(function* () {
       if (Option.isSome(verdict)) return verdict.value;
 
       return new ChallengeIssued({
-        challenge: yield* backups.issue("enrollment"),
+        challenge: yield* backups.issueEnrollment(claim.address),
       });
     },
   );
@@ -191,7 +191,14 @@ export const backupFlow = Effect.gen(function* () {
           .pipe(Effect.tap(() => Ref.set(consumedHere, true))),
     };
 
-    const step = yield* openWith(claim, Option.some(approval), binding);
+    const step = yield* openWith(
+      claim,
+      Option.some(approval),
+      binding,
+      Option.isSome(existing)
+        ? Effect.succeed(Option.none())
+        : admittedApplicant(claim.address),
+    );
 
     const committed = Effect.fn("Wallet.enrollmentCommitted")(function* (
       opened: OpeningPending | Opened,

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "94d29359-4f2c-497e-9f98-a691acfb2e0a",
+  "prevIds": ["b8a2b3c9-e253-4c8e-be1a-e1e87a2e5608"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "passkey_challenges", "address"],
+      "writes": [
+        "s|col|public.passkey_challenges.address",
+        "n|col|public.passkey_challenges.address",
+        "e|col|public.passkey_challenges.address"
+      ],
+      "reads": ["n|tbl|public.passkey_challenges", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "passkey_challenges",
+        "name": "address",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
