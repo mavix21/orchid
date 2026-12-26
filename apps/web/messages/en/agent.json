@@ -25,8 +25,8 @@
   "agent_rate_limited": "You reached the assistant's limit for now. Try again later, or use Send.",
   "agent_conversation_full": "This conversation can't continue. Reload the page to start a new one.",
   "agent_session_required": "Confirm it's you, then send your request again.",
-  "agent_field_amount": "Amount",
-  "agent_field_recipient": "Recipient",
+  "agent_field_amount": "How much?",
+  "agent_field_recipient": "Who do you want to pay?",
   "agent_read_failed": "Your wallet could not be read for this answer.",
   "agent_about": "What Willow shares",
   "agent_step_thinking": "Willow is thinking",
@@ -38,5 +38,11 @@
   "agent_step_take_back": "Preparing to take back the link",
   "agent_step_recipient": "Checking the recipient",
   "agent_step_payment": "Checking the payment",
-  "agent_confirm": "Confirm"
+  "agent_confirm": "Confirm",
+  "agent_scope": "I can help with your Orchid balance, recent payments and payment links. I can also check who you’re paying or prepare a payment for you to review.",
+  "agent_ask_memo": "What memo did the exchange give you? Never share your secret phrase.",
+  "agent_balance": "Available to @{username}",
+  "agent_received": "Received",
+  "agent_recipient": "Recipient",
+  "agent_check": "You can send {amount} to {recipient}."
 }

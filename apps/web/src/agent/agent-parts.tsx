@@ -27,15 +27,9 @@ const proposalTypes = [
   "tool-propose_take_back",
 ] as const;
 
-const walletReadTypes = [
-  "tool-wallet_overview",
-  "tool-recent_activity",
-  "tool-payment_links",
-] as const;
-
 type Answer = ChatAddToolOutputFunction<AgentMessage>;
 
-const riskText: Readonly<Record<RiskFlag, () => string>> = {
+export const riskText: Readonly<Record<RiskFlag, () => string>> = {
   first_payment: m.agent_risk_first_payment,
   lookalike_username: m.agent_risk_lookalike_username,
   external_address: m.agent_risk_external_address,
@@ -225,7 +219,7 @@ type ProposedRecipient = Extract<
   { type: "tool-propose_transfer"; state: "output-available" }
 >["output"]["recipient"];
 
-const recipientLabel = (recipient: ProposedRecipient) =>
+export const recipientLabel = (recipient: ProposedRecipient) =>
   Match.value(recipient).pipe(
     Match.tag("Wallet", ({ username }) => `@${username}`),
     Match.tag(
@@ -287,10 +281,10 @@ export function AgentToolPart({
       ({ toolCallId, input }) => (
         <Choices
           outdated={outdated}
-          question={input.question}
+          question={m.agent_field_recipient()}
           options={input.options.map((option) => ({
             id: option,
-            label: option,
+            label: `@${option}`,
           }))}
           onChoose={(choice) =>
             void answer({ tool: "choose_one", toolCallId, output: { choice } })
@@ -317,16 +311,13 @@ export function AgentToolPart({
             void answer({ tool: "ask_value", toolCallId, output: { value } })
           }
         >
-          <p className="text-caption text-muted-foreground">
-            {fieldLabel[input.field]()}
-          </p>
-          <p>{input.question}</p>
+          <p>{fieldLabel[input.field]()}</p>
         </AnswerForm>
       ),
     ),
     Match.when(
       { type: "tool-ask_memo", state: "input-available" },
-      ({ toolCallId, input }) => (
+      ({ toolCallId }) => (
         <AnswerForm
           outdated={outdated}
           problem={memoProblem}
@@ -334,7 +325,7 @@ export function AgentToolPart({
             void answer({ tool: "ask_memo", toolCallId, output: { value } })
           }
         >
-          <p>{input.question}</p>
+          <p>{m.agent_ask_memo()}</p>
         </AnswerForm>
       ),
     ),
@@ -418,14 +409,6 @@ export function AgentToolPart({
     Match.when(
       { type: Match.is(...proposalTypes), state: "output-error" },
       () => <p>{m.agent_proposal_refused()}</p>,
-    ),
-    Match.when(
-      { type: Match.is(...walletReadTypes), state: "output-error" },
-      () => (
-        <p className="text-body text-muted-foreground">
-          {m.agent_read_failed()}
-        </p>
-      ),
     ),
     Match.orElse(() => null),
   );

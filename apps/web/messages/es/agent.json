@@ -25,8 +25,8 @@
   "agent_rate_limited": "Llegaste al límite del asistente por ahora. Inténtalo más tarde o usa Enviar.",
   "agent_conversation_full": "Esta conversación no puede continuar. Recarga la página para empezar una nueva.",
   "agent_session_required": "Confirma que eres tú y vuelve a enviar tu solicitud.",
-  "agent_field_amount": "Monto",
-  "agent_field_recipient": "Destinatario",
+  "agent_field_amount": "¿Cuánto?",
+  "agent_field_recipient": "¿A quién quieres pagarle?",
   "agent_read_failed": "No se pudo leer tu billetera para esta respuesta.",
   "agent_about": "Qué comparte Willow",
   "agent_step_thinking": "Willow está pensando",
@@ -38,5 +38,11 @@
   "agent_step_take_back": "Preparando la recuperación del link",
   "agent_step_recipient": "Revisando el destinatario",
   "agent_step_payment": "Revisando el pago",
-  "agent_confirm": "Confirmar"
+  "agent_confirm": "Confirmar",
+  "agent_scope": "Puedo ayudarte con tu saldo de Orchid, tus últimos pagos y tus links de pago. También puedo revisar a quién le vas a pagar o preparar un pago para que lo revises.",
+  "agent_ask_memo": "¿Qué memo te dio el exchange? Nunca compartas tu frase secreta.",
+  "agent_balance": "Disponible para @{username}",
+  "agent_received": "Recibido",
+  "agent_recipient": "Destinatario",
+  "agent_check": "Puedes enviar {amount} a {recipient}."
 }

@@ -15,6 +15,7 @@ import * as AiError from "effect/ai/AiError";
 import * as LanguageModel from "effect/ai/LanguageModel";
 import type * as Response from "effect/ai/Response";
 
+import { proposalToolNames } from "../src/agent/agent-proposals.server";
 import { agentTurn } from "../src/agent/agent.server";
 import { agentToolkitLayer } from "../src/agent/agent-tools.server";
 import { agentModel } from "../src/agent/agent-model.server";
@@ -45,7 +46,7 @@ import { finished } from "./agent-fixtures";
 
 const Step = Schema.TaggedStruct("Step", {});
 
-const Text = Schema.TaggedStruct("Text", { text: Schema.String });
+const Scope = Schema.TaggedStruct("Scope", {});
 
 const Failure = Schema.TaggedStruct("Failure", {});
 
@@ -54,7 +55,7 @@ const Call = Schema.TaggedStruct("Call", {
   call: TracedCall,
 });
 
-const Part = Schema.Union([Step, Text, Failure, Call]);
+const Part = Schema.Union([Step, Scope, Failure, Call]);
 
 type Part = typeof Part.Type;
 
@@ -70,14 +71,11 @@ const jsonOf = Schema.decodeUnknownSync(Schema.Json);
 
 const partsOf = (
   chunks: ReadonlyArray<UIMessageChunk>,
+  inputs: ReadonlyMap<string, Schema.Json>,
 ): ReadonlyArray<Part> => {
-  const texts = new Map<string, string>();
   const outcomes = new Map<string, CallOutcome>();
 
   for (const chunk of chunks) {
-    if (chunk.type === "text-delta")
-      texts.set(chunk.id, `${texts.get(chunk.id) ?? ""}${chunk.delta}`);
-
     if (chunk.type === "tool-output-available")
       outcomes.set(
         chunk.toolCallId,
@@ -91,8 +89,7 @@ const partsOf = (
   return chunks.flatMap((chunk): ReadonlyArray<Part> => {
     if (chunk.type === "start-step") return [Step.make({})];
 
-    if (chunk.type === "text-start")
-      return [Text.make({ text: texts.get(chunk.id) ?? "" })];
+    if (chunk.type === "data-scope") return [Scope.make({})];
 
     if (chunk.type === "tool-input-available")
       return [
@@ -100,13 +97,14 @@ const partsOf = (
           id: chunk.toolCallId,
           call: {
             name: chunk.toolName,
-            input: jsonOf(chunk.input),
+            input: inputs.get(chunk.toolCallId) ?? jsonOf(chunk.input),
             outcome: outcomes.get(chunk.toolCallId) ?? Pending.make({}),
           },
         }),
       ];
 
-    if (chunk.type === "error") return [Failure.make({})];
+    if (chunk.type === "error" || chunk.type === "text-delta")
+      return [Failure.make({})];
 
     return [];
   });
@@ -117,7 +115,7 @@ const encodedPartOf = (part: Part): ReadonlyArray<Schema.Json> =>
     Match.withReturnType<ReadonlyArray<Schema.Json>>(),
     Match.tagsExhaustive({
       Step: () => [{ type: "step-start" }],
-      Text: ({ text }) => [{ type: "text", text }],
+      Scope: () => [{ type: "data-scope", data: {} }],
       Failure: () => [],
       Call: ({ id, call }) => {
         const asked = {
@@ -281,6 +279,8 @@ const converse = <E>(
       messages: messagesOf(gold.utterance, turns),
     }).pipe(Effect.orDie);
 
+    const inputs = new Map<string, Schema.Json>();
+
     const turn = agentTurn(promptOf(request)).pipe(
       Stream.tap((part) =>
         part.type === "finish"
@@ -302,10 +302,20 @@ const converse = <E>(
     );
 
     const chunks = yield* uiChunks(
-      Stream.unwrap(Effect.map(runTurn(turn), Stream.fromIterable)),
+      Stream.unwrap(Effect.map(runTurn(turn), Stream.fromIterable)).pipe(
+        Stream.tap((part) =>
+          Effect.sync(() => {
+            if (
+              part.type === "tool-call" &&
+              proposalToolNames.includes(part.name)
+            )
+              inputs.set(part.id, jsonOf(part.params));
+          }),
+        ),
+      ),
     ).pipe(Stream.runCollect);
 
-    const asked = partsOf(chunks);
+    const asked = partsOf(chunks, inputs);
     const replied = answered(gold, callsIn(turns.flat()), asked);
     const next = [...turns, replied];
 
@@ -336,7 +346,11 @@ const evaluate = <E>(
               gold,
               calls,
               failed: parts.some(isFailure),
-              grade: gradeOf(gold, calls),
+              grade: gradeOf(
+                gold,
+                calls,
+                parts.some(Predicate.isTagged("Scope")),
+              ),
             };
           },
         ),

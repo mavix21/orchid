@@ -1,8 +1,8 @@
+import { DestinationAddress } from "@workspace/wallet";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
-import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import * as Prompt from "effect/ai/Prompt";
+import { clientTools } from "./agent-message";
 import { ProposeTransfer, proposalToolNames } from "./agent-proposals.server";
 import {
   AskMemo,
@@ -12,12 +12,9 @@ import {
 } from "./agent-tools.server";
 import { requestLimit } from "./agent-turn";
 import { readToolNames } from "./operations/read-toolkit.server";
-import { recipientOf } from "./operations/recipient-view.server";
 import { type TypedMemo, withoutSpent } from "./user-inputs.server";
 
 const historyLimit = 40;
-
-const replyLimit = 20_000;
 
 const partLimit = 64;
 
@@ -26,8 +23,6 @@ const toolPartLimit = 16_384;
 const toolCallIdLimit = 128;
 
 const Text = Schema.String.check(Schema.isMaxLength(requestLimit));
-
-const Reply = Schema.String.check(Schema.isMaxLength(replyLimit));
 
 const ToolCallId = Schema.String.check(
   Schema.isMinLength(1),
@@ -45,7 +40,7 @@ const BoundedJson = Schema.Json.check(withinToolPart);
 
 const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Text });
 
-const ReplyPart = Schema.Struct({ type: Schema.Literal("text"), text: Reply });
+const ScopePart = Schema.Struct({ type: Schema.Literal("data-scope") });
 
 const StepStart = Schema.Struct({ type: Schema.Literal("step-start") });
 
@@ -129,7 +124,7 @@ const MemoAnswer = partOf(
 );
 
 const AssistantPart = Schema.Union([
-  ReplyPart,
+  ScopePart,
   StepStart,
   ServerToolPart,
   AssetAnswer,
@@ -161,72 +156,35 @@ export const ChatRequest = Schema.Struct({
 
 export type ChatRequest = typeof ChatRequest.Type;
 
-const skippedQuestion = "The user did not answer and wrote a new message.";
-
-const toolCallOf = (part: AssistantPart) =>
-  part.type === "text" || part.type === "step-start"
-    ? []
-    : [
-        Prompt.toolCallPart({
-          id: part.toolCallId,
-          name: part.type.slice("tool-".length),
-          params: part.input,
-          providerExecuted: false,
-        }),
-      ];
-
-const toolResultOf = (part: AssistantPart) => {
-  if (part.type === "text" || part.type === "step-start") return [];
-
-  const name = part.type.slice("tool-".length);
-
-  const result = Match.value(part).pipe(
-    Match.when({ state: "input-available" }, () => skippedQuestion),
-    Match.when({ state: "output-error" }, ({ errorText }) => errorText),
-    Match.orElse(({ output }) => output),
-  );
-
-  return [
-    Prompt.toolResultPart({
-      id: part.toolCallId,
-      name,
-      isFailure: part.state !== "output-available",
-      result,
-      providerExecuted: false,
-    }),
-  ];
-};
-
-const stepsOf = (parts: ReadonlyArray<AssistantPart>) => {
-  const steps: Array<Array<AssistantPart>> = [[]];
-
-  for (const part of parts) {
-    if (part.type === "step-start") steps.push([]);
-    else steps.at(-1)?.push(part);
-  }
-
-  return steps;
-};
-
 const assistantMessagesOf = ({ parts }: AssistantTurn) =>
-  stepsOf(parts).flatMap((step) => {
-    const texts = step.flatMap((part) =>
-      part.type === "text" ? [Prompt.textPart({ text: part.text })] : [],
-    );
+  parts.flatMap((part) => {
+    if (
+      !("state" in part) ||
+      part.state !== "output-available" ||
+      !clientTools.has(part.type)
+    )
+      return [];
 
-    const calls = step.flatMap(toolCallOf);
+    const call = {
+      id: part.toolCallId,
+      name: part.type.slice("tool-".length),
+      providerExecuted: false,
+    };
 
-    const results = step.flatMap(toolResultOf);
-
-    const content = [...texts, ...calls];
-
-    if (content.length === 0) return [];
-
-    const said = Prompt.assistantMessage({ content });
-
-    return results.length === 0
-      ? [said]
-      : [said, Prompt.toolMessage({ content: results })];
+    return [
+      Prompt.assistantMessage({
+        content: [Prompt.toolCallPart({ ...call, params: part.input })],
+      }),
+      Prompt.toolMessage({
+        content: [
+          Prompt.toolResultPart({
+            ...call,
+            isFailure: false,
+            result: part.output,
+          }),
+        ],
+      }),
+    ];
   });
 
 export const promptOf = (request: ChatRequest) =>
@@ -244,8 +202,13 @@ export const promptOf = (request: ChatRequest) =>
     ),
   );
 
-const decodeTransferInput = Schema.decodeUnknownOption(
-  ProposeTransfer.parametersSchema,
+const spentMemo = Schema.decodeUnknownOption(
+  Schema.Struct({
+    recipient: Schema.TaggedStruct("External", {
+      address: DestinationAddress,
+    }),
+    memo: Schema.Struct({ value: Schema.String }),
+  }),
 );
 
 const transferType = `tool-${ProposeTransfer.name}` as const;
@@ -259,22 +222,12 @@ const spentMemoOf = (part: AssistantPart): ReadonlyArray<TypedMemo> => {
   if (part.type !== transferType || part.state !== "output-available")
     return [];
 
-  return Option.match(
-    decodeTransferInput(part.input).pipe(
-      Option.flatMap(({ recipient, memo }) =>
-        Option.all({
-          to: recipientOf(recipient),
-          value: Option.fromUndefinedOr(memo),
-        }),
-      ),
-    ),
-    {
-      onNone: () => [],
-      onSome: ({ to, value }) =>
-        Predicate.isTagged(to, "Address")
-          ? [{ destination: to.value, value }]
-          : [],
-    },
+  return spentMemo(part.output).pipe(
+    Option.map(({ recipient, memo }) => ({
+      destination: recipient.address,
+      value: memo.value,
+    })),
+    Option.toArray,
   );
 };
 

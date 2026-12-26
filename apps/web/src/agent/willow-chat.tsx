@@ -20,12 +20,7 @@ import { requestLimit } from "./agent-turn";
 import { conversationOf, refusalStatusOf } from "./assistant-conversation";
 import { useLiveWillow, useWillowLook } from "./willow-avatar";
 import { WillowReply } from "./willow-reply";
-import {
-  isBusy,
-  isWritingReply,
-  replyStepOf,
-  runningToolOf,
-} from "./willow-state";
+import { isBusy, replyStepOf, runningToolOf } from "./willow-state";
 
 const pickableAssetsOf = (holding: Holding) => {
   const held = holding.balances.map((balance) => balance.asset);
@@ -106,14 +101,13 @@ export function WillowChat({
   const busy = isBusy(status);
   const running = busy ? runningToolOf(messages) : undefined;
   const look = useWillowLook(status, running !== undefined);
-  const working = busy && !isWritingReply(messages);
   const lastAt = messages.length - 1;
 
   useLiveWillow(face, look, onAwake);
 
   useEffect(() => {
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
-  }, [messages, error, working]);
+  }, [messages, error, busy]);
 
   const assets = pickableAssetsOf(holding);
 
@@ -143,26 +137,16 @@ export function WillowChat({
             align={message.role === "user" ? "end" : "start"}
           >
             <MessageContent>
+              {message.role === "assistant" && !(busy && at === lastAt) ? (
+                <WillowReply parts={message.parts} />
+              ) : null}
               {message.parts.map((part, index) =>
                 part.type === "text" ? (
-                  part.text.trim() === "" ? null : (
-                    <Bubble
-                      key={`${message.id}-${index}`}
-                      variant={message.role === "user" ? "default" : "muted"}
-                      align={message.role === "user" ? "end" : "start"}
-                    >
-                      <BubbleContent>
-                        {message.role === "user" ? (
-                          part.text
-                        ) : (
-                          <WillowReply
-                            text={part.text}
-                            streaming={part.state === "streaming"}
-                          />
-                        )}
-                      </BubbleContent>
+                  message.role === "user" ? (
+                    <Bubble key={`${message.id}-${index}`} align="end">
+                      <BubbleContent>{part.text}</BubbleContent>
                     </Bubble>
-                  )
+                  ) : null
                 ) : (
                   <AgentToolPart
                     key={`${message.id}-${index}`}
@@ -173,13 +157,13 @@ export function WillowChat({
                   />
                 ),
               )}
-              {working && at === lastAt && message.role === "assistant" ? (
+              {busy && at === lastAt && message.role === "assistant" ? (
                 <WillowWorking key={replyStepOf(message)} tool={running} />
               ) : null}
             </MessageContent>
           </Message>
         ))}
-        {working && messages.at(-1)?.role !== "assistant" ? (
+        {busy && messages.at(-1)?.role !== "assistant" ? (
           <Message>
             <MessageContent>
               <WillowWorking tool={running} />

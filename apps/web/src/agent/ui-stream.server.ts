@@ -8,33 +8,57 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AiError from "effect/ai/AiError";
 import type * as Response from "effect/ai/Response";
+import { AskMemo, AskValue, ChooseOne } from "./agent-tools.server";
+import { Refusal } from "./operations/refusal.server";
 
 const unavailable = "The assistant is unavailable right now.";
 
 const declined = "The assistant declined this request.";
 
+const inputOf = (
+  name: string,
+  params: Response.ToolCallPartEncoded["params"],
+) =>
+  Match.value(name).pipe(
+    Match.when(AskMemo.name, () =>
+      Schema.decodeUnknownOption(AskMemo.parametersSchema)(params),
+    ),
+    Match.when(AskValue.name, () =>
+      Schema.decodeUnknownOption(AskValue.parametersSchema)(params),
+    ),
+    Match.when(ChooseOne.name, () =>
+      Schema.decodeUnknownOption(ChooseOne.parametersSchema)(params),
+    ),
+    Match.orElse(() => Option.some({})),
+  );
+
 const chunksOf = (part: Response.AnyPart): ReadonlyArray<UIMessageChunk> =>
   Match.value(part).pipe(
     Match.withReturnType<ReadonlyArray<UIMessageChunk>>(),
     Match.discriminatorsExhaustive("type")({
-      "text-start": ({ id }) => [{ type: "text-start", id }],
-      "text-delta": ({ id, delta }) => [{ type: "text-delta", id, delta }],
-      "text-end": ({ id }) => [{ type: "text-end", id }],
-      "tool-call": ({ id, name, params }) => [
-        {
+      "text-start": () => [],
+      "text-delta": () => [],
+      "text-end": () => [],
+      "tool-call": ({ id, name, params }) =>
+        Option.toArray(inputOf(name, params)).map((input) => ({
           type: "tool-input-available",
           toolCallId: id,
           toolName: name,
-          input: params,
-        },
-      ],
+          input,
+        })),
       "tool-result": (result) =>
         result.isFailure
           ? [
               {
                 type: "tool-output-error",
                 toolCallId: result.id,
-                errorText: JSON.stringify(result.encodedResult),
+                errorText: Option.match(
+                  Schema.decodeUnknownOption(Refusal)(result.encodedResult),
+                  {
+                    onNone: () => unavailable,
+                    onSome: (refusal) => JSON.stringify(refusal),
+                  },
+                ),
               },
             ]
           : [
@@ -69,6 +93,8 @@ const chunksOf = (part: Response.AnyPart): ReadonlyArray<UIMessageChunk> =>
     }),
   );
 
+type Step = "empty" | "open" | "closed";
+
 const ProviderError = Schema.Struct({ type: Schema.String });
 
 const providerErrorCategoryOf = (part: Response.ErrorPart) =>
@@ -99,17 +125,24 @@ export const uiChunks = <E, R>(parts: Stream.Stream<Response.AnyPart, E, R>) =>
         : Effect.void,
     ),
     Stream.mapAccum(
-      () => false,
-      (stepOpen, part): readonly [boolean, ReadonlyArray<UIMessageChunk>] => {
+      (): Step => "empty",
+      (step, part): readonly [Step, ReadonlyArray<UIMessageChunk>] => {
         const chunks = chunksOf(part);
 
-        if (chunks.length === 0) return [stepOpen, chunks];
+        if (chunks.length === 0) return [step, chunks];
 
-        const opening: ReadonlyArray<UIMessageChunk> = stepOpen
-          ? []
-          : [{ type: "start-step" }];
+        const opening: ReadonlyArray<UIMessageChunk> =
+          step === "open" ? [] : [{ type: "start-step" }];
 
-        return [part.type !== "finish", [...opening, ...chunks]];
+        if (part.type !== "finish") return ["open", [...opening, ...chunks]];
+
+        if (step === "empty" && part.reason !== "content-filter")
+          return [
+            "closed",
+            [...opening, { type: "data-scope", data: {} }, ...chunks],
+          ];
+
+        return ["closed", [...opening, ...chunks]];
       },
     ),
     Stream.catchCause((cause) =>
