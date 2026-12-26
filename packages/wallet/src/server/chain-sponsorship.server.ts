@@ -58,10 +58,10 @@ export const ledgerLag = Duration.minutes(1);
 
 export const canSettleAfter =
   ({ accounts, closedAt }: LedgerSnapshot) =>
-  ({ source, sequence, reserves, expiresAt }: UnreleasedCommitment) => {
+  ({ source, sequence, expiresAt }: UnreleasedCommitment) => {
     const used = accounts.get(source)?.account.seqNum;
 
-    const sequenceLeft = used === undefined ? reserves > 0 : used < sequence;
+    const sequenceLeft = used === undefined || used < sequence;
 
     return sequenceLeft && closedAt * 1000 <= DateTime.toEpochMillis(expiresAt);
   };

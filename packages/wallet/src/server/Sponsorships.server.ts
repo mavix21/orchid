@@ -13,7 +13,6 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
@@ -134,12 +133,15 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
     commitmentOf,
   );
 
-  const unrecorded = Array.dedupeWith(
-    [...readBefore, ...readNow],
-    (one, other) => one.id === other.id,
-  ).filter(
+  const settled = new Set(concluded);
+
+  const unrecorded = [
+    ...new Map(
+      [...readBefore, ...readNow].map((read) => [read.id, read]),
+    ).values(),
+  ].filter(
     ({ id }) =>
-      !concluded.includes(id) &&
+      !settled.has(id) &&
       !Option.exists(admitting, ({ sealed }) => sealed.hash === id),
   );
 
