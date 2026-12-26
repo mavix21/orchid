@@ -16,6 +16,7 @@ import {
 } from "../contract";
 import { draftLinkCleanup, draftLinkReceive } from "../stellar/link-receive";
 import { paymentLifetime } from "../policy";
+import type { ChannelLease } from "../stellar/channel-pool.server";
 import type { StroopsPerOperation } from "../stellar/fee-bids.server";
 import { sealFeeBump } from "../stellar/fee-bump.server";
 import type { ChainUnreachable } from "./chain-errors.server";
@@ -70,17 +71,11 @@ export const linkChain = (
     address: AccountAddress,
   ) => Effect.Effect<Option.Option<AccountState>, ChainUnreachable>,
   leaseChannel: (
-    maxTime: number,
-  ) => Effect.Effect<Account, ChainUnreachable | StoreFailure>,
+    link: AccountAddress,
+  ) => Effect.Effect<ChannelLease, ChainUnreachable | StoreFailure>,
   send: (envelope: string) => Effect.Effect<void>,
   feeBid: Effect.Effect<StroopsPerOperation>,
 ): LinkChain => {
-  const lifetime = Effect.map(Clock.currentTimeMillis, (now) => {
-    const minTime = Math.floor(now / 1000);
-
-    return { minTime, maxTime: minTime + paymentLifetime };
-  });
-
   return {
     prepareLinkReceive: Effect.fn("Chain.prepareLinkReceive")(function* (
       receive: LinkReceive,
@@ -94,19 +89,17 @@ export const linkChain = (
     draftLinkReceive: Effect.fn("Chain.draftLinkReceive")(function* (
       receive: PreparedLinkReceive,
     ) {
-      const { minTime, maxTime } = yield* lifetime;
+      const lease = yield* leaseChannel(receive.link);
 
       return new SigningRequest({
         envelope: draftLinkReceive({
           ...receive,
-          channel: yield* leaseChannel(maxTime),
+          ...lease,
           reserveSponsor: reserveSponsor.address,
           cleanupSigner: linkCleanup.signerAddress,
           cleanupFallback: linkCleanup.fallbackAddress,
-          minTime,
-          maxTime,
         }),
-        expiresAt: DateTime.makeUnsafe(maxTime * 1000),
+        expiresAt: DateTime.makeUnsafe(lease.maxTime * 1000),
       });
     }),
     sealLinkCleanup: Effect.fn("Chain.sealLinkCleanup")(function* (
@@ -151,7 +144,9 @@ export const linkChain = (
       }
 
       const bid = yield* feeBid;
-      const { maxTime } = yield* lifetime;
+
+      const maxTime =
+        Math.floor((yield* Clock.currentTimeMillis) / 1000) + paymentLifetime;
 
       const merge = draftLinkCleanup(
         new Account(link, state.value.sequence),

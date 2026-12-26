@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3b242c54-c604-4d5b-b2e6-0e57be5113cc",
+  "prevIds": ["94d29359-4f2c-497e-9f98-a691acfb2e0a"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "channel_leases", "leasedFor"],
+      "writes": [
+        "s|col|public.channel_leases.leasedFor",
+        "n|col|public.channel_leases.leasedFor",
+        "e|col|public.channel_leases.leasedFor"
+      ],
+      "reads": ["n|tbl|public.channel_leases", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "channel_leases", "drafts"],
+      "writes": [
+        "s|col|public.channel_leases.drafts",
+        "n|col|public.channel_leases.drafts",
+        "e|col|public.channel_leases.drafts"
+      ],
+      "reads": ["n|tbl|public.channel_leases", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "channel_leases",
+        "name": "leasedFor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "channel_leases",
+        "name": "drafts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

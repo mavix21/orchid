@@ -199,6 +199,8 @@ export const passkeyChallenges = pgTable("passkey_challenges", {
 
 export const channelLeases = pgTable("channel_leases", {
   address: text().primaryKey(),
+  leasedFor: text(),
+  drafts: integer().notNull().default(1),
   sequence: bigint({ mode: "bigint" }).notNull(),
   leasedUntil: timestamp({ withTimezone: true }).notNull(),
 });

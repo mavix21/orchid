@@ -1,7 +1,7 @@
 import { xdr } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import type { ChainUnreachable } from "../server/chain-errors.server";
-import { accountKey, owns, parse } from "./ledger-assets.server";
+import { accountKey, accountsIn, owns } from "./ledger-assets.server";
 import type { StellarRpc } from "./ledger.server";
 import type { OperatingAccount } from "./signing-keys.server";
 
@@ -43,9 +43,7 @@ export const missingAuthorities =
   (required) =>
     rpc.entries(required.map(({ address }) => accountKey(address))).pipe(
       Effect.map(({ entries = [] }) => {
-        const accounts = parse(entries).flatMap(({ data }) =>
-          data.type === "account" ? [data.value] : [],
-        );
+        const accounts = accountsIn(entries);
 
         return required.filter(
           (authority) =>
