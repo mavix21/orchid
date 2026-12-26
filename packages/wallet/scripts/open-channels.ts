@@ -25,7 +25,7 @@ const feePayer = {
 };
 
 console.log(
-  `Opened ${await openChannels(reserveSponsor, feePayer.secret)} missing channels.`,
+  `Opened ${await openChannels(reserveSponsor, feePayer)} missing channels.`,
 );
 
 console.log(

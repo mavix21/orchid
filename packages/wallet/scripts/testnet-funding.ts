@@ -135,7 +135,7 @@ export interface OperatingAccountKeys {
 
 const accountSignedBy = async (
   { address, secret }: OperatingAccountKeys,
-  threshold: "low_threshold" | "med_threshold",
+  thresholds: ReadonlyArray<"low_threshold" | "med_threshold">,
 ) => {
   const account = await horizon.loadAccount(address);
   const key = Keypair.fromSecret(secret).publicKey();
@@ -143,17 +143,35 @@ const accountSignedBy = async (
   const weight =
     account.signers.find((entry) => entry.key === key)?.weight ?? 0;
 
-  if (weight === 0 || weight < account.thresholds[threshold])
+  if (
+    weight === 0 ||
+    thresholds.some((name) => weight < account.thresholds[name])
+  )
     throw new Error(`The configured key lacks authority over ${address}.`);
 
   return account;
 };
 
+const requireDistinctAccounts = (
+  sponsor: OperatingAccountKeys,
+  feePayer: OperatingAccountKeys,
+) => {
+  if (
+    sponsor.address === feePayer.address ||
+    sponsor.secret === feePayer.secret
+  )
+    throw new Error(
+      "The reserve sponsor and the fee payer need distinct addresses and signing keys.",
+    );
+};
+
 export const openChannels = async (
   sponsor: OperatingAccountKeys,
-  feePayerSecret: string,
+  feePayer: OperatingAccountKeys,
 ) => {
-  const channels = channelKeypairs(Keypair.fromSecret(feePayerSecret));
+  requireDistinctAccounts(sponsor, feePayer);
+
+  const channels = channelKeypairs(Keypair.fromSecret(feePayer.secret));
 
   const opened = await Promise.all(
     channels.map((channel) => isOpenOnTestnet(channel.publicKey())),
@@ -164,7 +182,7 @@ export const openChannels = async (
   if (missing.length === 0) return 0;
 
   const opening = new TransactionBuilder(
-    await accountSignedBy(sponsor, "med_threshold"),
+    await accountSignedBy(sponsor, ["low_threshold", "med_threshold"]),
     { fee: "10000", networkPassphrase },
   );
 
@@ -198,14 +216,16 @@ export const openSandboxPartner = async (
   sponsor: OperatingAccountKeys,
   feePayer: OperatingAccountKeys,
 ) => {
+  requireDistinctAccounts(sponsor, feePayer);
+
   const feePayerSigner = Keypair.fromSecret(feePayer.secret);
   const partner = sandboxPartnerKeypair(feePayerSigner);
 
   if (await isOpenOnTestnet(partner.publicKey())) return false;
 
   const [source] = await Promise.all([
-    accountSignedBy(feePayer, "low_threshold"),
-    accountSignedBy(sponsor, "med_threshold"),
+    accountSignedBy(feePayer, ["low_threshold"]),
+    accountSignedBy(sponsor, ["med_threshold"]),
   ]);
 
   const opening = new TransactionBuilder(source, {

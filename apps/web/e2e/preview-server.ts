@@ -37,7 +37,7 @@ const fundedTestnetSecrets = async () => {
   };
 
   await Promise.all([
-    openChannels(sponsorKeys, feePayerKeys.secret),
+    openChannels(sponsorKeys, feePayerKeys),
     openSandboxPartner(sponsorKeys, feePayerKeys),
   ]);
 

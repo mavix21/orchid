@@ -200,7 +200,7 @@ const ensureDevVars = async () => {
     }),
   );
 
-  const channels = await testnet.openChannels(reserveSponsor, feePayer.secret);
+  const channels = await testnet.openChannels(reserveSponsor, feePayer);
 
   if (channels > 0)
     report(`the reserve sponsor opened ${channels} channel accounts.`);

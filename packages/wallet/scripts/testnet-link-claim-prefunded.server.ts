@@ -67,7 +67,7 @@ await Promise.all(
 
 await openChannels(
   { address: sponsor.publicKey(), secret: sponsor.secret() },
-  feePayer.secret(),
+  { address: feePayer.publicKey(), secret: feePayer.secret() },
 );
 
 const walletService = await runtime.runPromise(Wallet);
