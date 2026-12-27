@@ -66,8 +66,8 @@ it("a new balance of another currency stays unviewed until it is viewed", () => 
   const arrived = noticing(moreDollars, 20n, 12n, readFrom(20));
   const outdatedRead = noticing(arrived, 20n, 7n, readFrom(15));
   const readAgain = noticing(outdatedRead, 20n, 12n, readFrom(30));
-  const viewedOutdated = viewBalances(readAgain, readFrom(15));
-  const viewed = viewBalances(viewedOutdated, readFrom(30));
+  const viewedOutdated = viewBalances(readAgain, holding(20n, 7n));
+  const viewed = viewBalances(viewedOutdated, holding(20n, 12n));
   const spent = noticing(viewed, 20n, 2n, readFrom(40));
   const arrivedAfterSpending = noticing(spent, 20n, 5n, readFrom(50));
 

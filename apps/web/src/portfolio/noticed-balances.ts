@@ -149,17 +149,18 @@ export const noticeHolding = (
 
 export const viewBalances = (
   noticed: NoticedBalances,
-  readTimes: ReadTimes,
-): NoticedBalances =>
-  isOutdated(readTimes, noticed)
-    ? noticed
-    : {
-        ...noticed,
-        currencies: noticed.currencies.map((currency) => ({
-          ...currency,
-          viewed: currency.held,
-        })),
-      };
+  shown: Pick<Holding, "balances">,
+): NoticedBalances => ({
+  ...noticed,
+  currencies: noticed.currencies.map((currency) =>
+    shown.balances.some(
+      ({ asset, amount }) =>
+        sameAsset(asset, currency.asset) && amount === currency.held,
+    )
+      ? { ...currency, viewed: currency.held }
+      : currency,
+  ),
+});
 
 export const hasUnviewedBalance = ({ currencies }: NoticedBalances) =>
   currencies.some(({ held, viewed }) => held > viewed);

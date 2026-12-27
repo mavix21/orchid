@@ -104,7 +104,7 @@ export function useBalanceNotice(
   useEffect(() => {
     if (portfolioShown && pageShown)
       Option.map(readStored(storedText()), (noticed) =>
-        store(viewBalances(noticed, readTimes)),
+        store(viewBalances(noticed, holding)),
       );
-  }, [readTimes, portfolioShown, pageShown]);
+  }, [holding, portfolioShown, pageShown]);
 }
