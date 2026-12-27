@@ -2,7 +2,9 @@ import {
   Amount,
   type Asset,
   Balance,
+  type DollarPrices,
   baseAsset,
+  dollarPriceScale,
   nativeAsset,
   precisionOf,
   sameAsset,
@@ -12,32 +14,34 @@ import * as Option from "effect/Option";
 
 import { amountLabel, centDigits, moneyDigits } from "@/send/money";
 
-const hundredthsPerUnit = 100n;
-
-const solesHundredthsPerDollar = 375n;
-
-const dollarHundredthsPerLumen = 24n;
-
 const unitsPerCent =
   10n ** BigInt(precisionOf(baseAsset).decimals - centDigits);
 
-const convertedToCents = (amount: Amount, hundredthsRate: bigint) => {
-  const divisor = hundredthsPerUnit * unitsPerCent;
-  const cents = (amount * hundredthsRate + divisor / 2n) / divisor;
+const convertedToCents = (amount: Amount, worth: bigint, per: bigint) => {
+  const divisor = per * unitsPerCent;
+  const cents = (amount * worth + divisor / 2n) / divisor;
 
   return Amount.make(cents * unitsPerCent);
 };
 
-export const dollarsOf = ({ asset, amount }: Balance): Option.Option<Amount> =>
+export const dollarsOf = (
+  { asset, amount }: Balance,
+  { lumen }: DollarPrices,
+): Option.Option<Amount> =>
   sameAsset(asset, baseAsset)
     ? Option.some(amount)
     : sameAsset(asset, nativeAsset)
-      ? Option.some(convertedToCents(amount, dollarHundredthsPerLumen))
+      ? Option.map(lumen, (price) =>
+          convertedToCents(amount, price, dollarPriceScale),
+        )
       : Option.none();
 
-export const estimatedTotal = (balances: ReadonlyArray<Balance>) =>
+export const estimatedTotal = (
+  balances: ReadonlyArray<Balance>,
+  prices: DollarPrices,
+) =>
   Amount.make(
-    Arr.getSomes(balances.map(dollarsOf)).reduce(
+    Arr.getSomes(balances.map((balance) => dollarsOf(balance, prices))).reduce(
       (total, dollars) => total + dollars,
       0n,
     ),
@@ -69,5 +73,12 @@ export const exactDollarTotal = (
     Amount.make(dollars.reduce((total, amount) => total + amount, 0n)),
   );
 
-export const solesLabel = (dollars: Amount) =>
-  `S/ ${moneyLabel(convertedToCents(dollars, solesHundredthsPerDollar))}`;
+export const solesLabel = (
+  dollars: Amount,
+  { currencies }: DollarPrices,
+): Option.Option<string> =>
+  Option.map(
+    currencies.PEN,
+    (price) =>
+      `S/ ${moneyLabel(convertedToCents(dollars, dollarPriceScale, price))}`,
+  );

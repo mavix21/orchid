@@ -5,15 +5,21 @@ import {
   ListIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import type { Amount } from "@workspace/wallet";
+import type { Amount, DollarPrices } from "@workspace/wallet";
 
 import { ActionTile } from "@/components/action-tile";
 import { DollarFigure } from "@/components/dollar-figure";
 import { HomeCard } from "@/home/home-card";
-import { solesLabel } from "@/portfolio/exchange-rates";
+import { SolesEstimate } from "@/portfolio/soles-estimate";
 import { m } from "@/paraglide/messages";
 
-export function DollarBalance({ dollars }: { dollars: Amount }) {
+export function DollarBalance({
+  dollars,
+  prices,
+}: {
+  dollars: Amount;
+  prices: DollarPrices;
+}) {
   return (
     <HomeCard view="wallet">
       <div className="flex flex-col gap-5">
@@ -23,9 +29,7 @@ export function DollarBalance({ dollars }: { dollars: Amount }) {
             className="text-display"
             data-testid="home-balance"
           />
-          <p className="text-body text-muted-foreground">
-            ≈ {solesLabel(dollars)}
-          </p>
+          <SolesEstimate dollars={dollars} prices={prices} />
         </div>
         <div className="flex gap-2">
           <ActionTile

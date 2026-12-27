@@ -111,6 +111,12 @@ _Avoid_: Payment or transfer when the money did not go through Orchid.
 **Portfolio**: Every asset a wallet holds, each in its own units, with an estimated total in dollars. The dollar balance on its own is what the holder sends as dollars.
 _Avoid_: Total balance.
 
+**Dollar price**: What one XLM, or one unit of a **Display currency**, is worth in dollars. It is only for estimates and never decides what a payment or payout moves.
+_Avoid_: Quote, which is a **Payout quote**.
+
+**Display currency**: A currency other than dollars that Orchid can estimate a balance in. The app shows soles.
+_Avoid_: Local currency, which is what a payout is paid in.
+
 **Yield route**: The fixed path by which a holder's USDC can earn in a vault and return to their wallet. The wallet's network setting decides which one applies, and savings is offered only while it verifies.
 _Avoid_: Bridge or chain when talking to users.
 

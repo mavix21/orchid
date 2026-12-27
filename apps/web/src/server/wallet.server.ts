@@ -16,6 +16,7 @@ import {
   FeeCeiling,
   PaymentRequests,
   PayoutPartner,
+  Prices,
   Principal,
   RequestPayments,
   SessionCookie,
@@ -144,6 +145,10 @@ const requestYieldRouteLayer = YieldRoute.layer.pipe(
   Layer.provide(FetchHttpClient.layer),
 );
 
+const requestPricesLayer = Prices.layer.pipe(
+  Layer.provide(FetchHttpClient.layer),
+);
+
 const requestYieldAccountsLayer = Layer.suspend(() =>
   YieldAccounts.layer.pipe(
     Layer.provide(walletSettingsLayer),
@@ -238,6 +243,14 @@ export const answerWallet = answeringWith(requestWalletLayer);
 export const answerPaymentRequests = answeringWith(requestPaymentRequestsLayer);
 
 export const answerRequestPayments = answeringWith(requestRequestPaymentsLayer);
+
+export const answerHome = answeringWith(
+  Layer.merge(requestRequestPaymentsLayer, requestPricesLayer),
+);
+
+export const answerPrices = answeringWith(
+  Layer.merge(requestPricesLayer, requestPrincipalLayer),
+);
 
 export const answerYieldRoute = answeringWith(
   Layer.merge(requestYieldRouteLayer, requestPrincipalLayer),
