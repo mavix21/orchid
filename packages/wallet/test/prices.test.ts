@@ -138,8 +138,11 @@ const reflector = (name: string) => {
 
 const priced = (price: bigint) => Option.some(DollarPrice.make(price));
 
+const lumenPriced = (price: bigint, validForMillis: number) =>
+  Option.some({ price: DollarPrice.make(price), validForMillis });
+
 const publishedPrices = new DollarPrices({
-  lumen: priced(11_434_863_229_929n),
+  lumen: lumenPriced(11_434_863_229_929n, 3_600_000),
   currencies: {
     PEN: priced(28_639_738_445_329n),
     BRL: priced(17_701_678_307_789n),
@@ -151,14 +154,6 @@ const publishedPrices = new DollarPrices({
 });
 
 const atStart = TestClock.setTime(start);
-
-it.effect("serves XLM and every display currency from Reflector", () =>
-  Effect.gen(function* () {
-    yield* atStart;
-
-    expect(yield* reflector("published").current).toEqual(publishedPrices);
-  }),
-);
 
 it.effect.each([
   {
@@ -204,18 +199,18 @@ it.effect("reuses prices briefly and drops XLM once it is an hour old", () =>
     const oracle = reflector("changing");
     const lumen = Effect.map(oracle.current, (prices) => prices.lumen);
 
-    expect(yield* lumen).toEqual(priced(11_434_863_229_929n));
+    expect(yield* oracle.current).toEqual(publishedPrices);
 
     oracle.publish(lumenView, quoted(12_000_000_000_000n, start + 300_000));
     yield* TestClock.adjust("1 minute");
-    expect(yield* lumen).toEqual(priced(11_434_863_229_929n));
+    expect(yield* lumen).toEqual(lumenPriced(11_434_863_229_929n, 3_540_000));
 
     yield* TestClock.adjust("4 minutes");
-    expect(yield* lumen).toEqual(priced(12_000_000_000_000n));
+    expect(yield* lumen).toEqual(lumenPriced(12_000_000_000_000n, 3_600_000));
 
     oracle.goDown();
     yield* TestClock.adjust("1 hour");
-    expect(yield* lumen).toEqual(priced(12_000_000_000_000n));
+    expect(yield* lumen).toEqual(lumenPriced(12_000_000_000_000n, 0));
 
     yield* TestClock.adjust("1 second");
     expect(yield* lumen).toEqual(Option.none());

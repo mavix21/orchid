@@ -26,36 +26,49 @@ const hundredLumens = Balance.make({
   amount: Amount.make(1_000_000_000n),
 });
 
-const prices = new DollarPrices({
-  lumen: Option.some(DollarPrice.make(11_434_863_229_929n)),
-  currencies: {
-    ...unknownDollarPrices.currencies,
-    PEN: Option.some(DollarPrice.make(28_639_738_445_329n)),
-  },
+const lumen = Option.some({
+  price: DollarPrice.make(11_434_863_229_929n),
+  validForMillis: 60_000,
 });
 
-const estimates = (known: DollarPrices) => {
-  const total = estimatedTotal([tenDollars, hundredLumens], known);
+const PEN = Option.some(DollarPrice.make(28_639_738_445_329n));
 
-  return {
-    lumens: dollarsOf(hundredLumens, known),
-    total,
-    soles: solesLabel(total, known),
-  };
-};
-
-it("estimates XLM in dollars and the total in soles at the read prices", () => {
-  expect(estimates(prices)).toEqual({
+it.each([
+  {
+    name: "both prices known",
+    known: { lumen, PEN },
     lumens: Option.some(114_300_000n),
     total: 214_300_000n,
     soles: Option.some("S/ 74.83"),
-  });
-});
-
-it("counts only USDC and shows no soles when their prices are unknown", () => {
-  expect(estimates(unknownDollarPrices)).toEqual({
+  },
+  {
+    name: "no XLM price",
+    known: { lumen: Option.none(), PEN },
     lumens: Option.none(),
     total: 100_000_000n,
+    soles: Option.some("S/ 34.92"),
+  },
+  {
+    name: "no soles price",
+    known: { lumen, PEN: Option.none() },
+    lumens: Option.some(114_300_000n),
+    total: 214_300_000n,
     soles: Option.none(),
-  });
-});
+  },
+])(
+  "estimates 10 USDC and 100 XLM with $name",
+  ({ known, lumens, total, soles }) => {
+    const prices = new DollarPrices({
+      lumen: known.lumen,
+      currencies: { ...unknownDollarPrices.currencies, PEN: known.PEN },
+    });
+
+    const estimated = estimatedTotal([tenDollars, hundredLumens], prices);
+
+    expect({
+      lumens: dollarsOf(hundredLumens, prices),
+      total: estimated,
+      soles: solesLabel(estimated, prices),
+    }).toEqual({ lumens, total, soles });
+  },
+);

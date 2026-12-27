@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -15,6 +16,8 @@ import {
 
 const lumenPriceMaxAge = Duration.hours(1);
 
+const currencyReadConcurrency = 3;
+
 export class Prices extends Context.Service<
   Prices,
   { readonly current: Effect.Effect<DollarPrices> }
@@ -28,16 +31,17 @@ export class Prices extends Context.Service<
         const lumen = Effect.gen(function* () {
           const last = yield* lastOraclePrice(client, oracles.lumen, "XLM");
 
-          const oldest = DateTime.subtractDuration(
-            yield* DateTime.now,
-            lumenPriceMaxAge,
-          );
+          const now = yield* Clock.currentTimeMillis;
 
           return last.pipe(
-            Option.filter(({ quotedAt }) =>
-              DateTime.isGreaterThanOrEqualTo(quotedAt, oldest),
-            ),
-            Option.map(({ price }) => price),
+            Option.map(({ price, quotedAt }) => ({
+              price,
+              validForMillis:
+                DateTime.toEpochMillis(quotedAt) +
+                Duration.toMillis(lumenPriceMaxAge) -
+                now,
+            })),
+            Option.filter(({ validForMillis }) => validForMillis >= 0),
           );
         });
 
@@ -59,7 +63,7 @@ export class Prices extends Context.Service<
                   CLP: priceOf("CLP"),
                   ARS: priceOf("ARS"),
                 },
-                { concurrency: "unbounded" },
+                { concurrency: currencyReadConcurrency },
               ),
             },
             { concurrency: "unbounded" },
