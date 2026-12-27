@@ -56,11 +56,16 @@ function HomeScreen() {
 }
 
 function HomeView({ home }: { home: DeviceHome }) {
-  const { overview, arrival, activity } = home;
+  const { overview, arrival, activity, readAt } = home;
 
   return Match.valueTags(overview, {
     Holding: (holding) => (
-      <Home holding={holding} arrival={arrival} activity={activity} />
+      <Home
+        holding={holding}
+        readAt={readAt}
+        arrival={arrival}
+        activity={activity}
+      />
     ),
     NeedsReopening: ({ profile }) => <Reopening username={profile.username} />,
     InvalidAddress: () => <Problem message={m.common_stored_key_invalid()} />,
@@ -71,17 +76,19 @@ function HomeView({ home }: { home: DeviceHome }) {
 
 function Home({
   holding,
+  readAt,
   arrival,
   activity,
 }: {
   holding: Holding;
+  readAt: DeviceHome["readAt"];
   arrival: Option.Option<UnclaimedFunds>;
   activity: ActivityOutcome;
 }) {
   const router = useRouter();
   const view = homeViewOf(Route.useSearch());
 
-  useBalanceNotice(holding, activity, view === "portfolio");
+  useBalanceNotice({ holding, activity, readAt }, view === "portfolio");
 
   const dollars =
     holding.balances.find((balance) => balance.asset.id === baseAsset.id)

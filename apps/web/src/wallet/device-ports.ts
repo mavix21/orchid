@@ -6,7 +6,9 @@ import { paymentRequestPort } from "@/requests/payment-requests.functions";
 
 import { port } from "./port.functions";
 
-let overviewReadAt = DateTime.makeUnsafe(performance.timeOrigin);
+export const pageOpenedAt = DateTime.makeUnsafe(performance.timeOrigin);
+
+let overviewReadAt = pageOpenedAt;
 
 export const latestOverviewReadAt = () => overviewReadAt;
 

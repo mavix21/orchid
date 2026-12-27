@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ActivityOutcome, Holding } from "@workspace/wallet";
+import type * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { latestOverviewReadAt } from "@/wallet/device-ports";
 import {
   NoticedBalances,
   type NoticedDeposits,
   hasUnviewedBalance,
   noticeHolding,
-  viewHolding,
+  viewBalances,
 } from "./noticed-balances";
 
 const storageKey = "orchid-noticed-balances";
@@ -74,8 +74,15 @@ export const useNoticedDeposits = (): NoticedDeposits =>
   Option.getOrElse(useNoticedBalances(), () => nothingNoticed);
 
 export function useBalanceNotice(
-  holding: Holding,
-  activity: ActivityOutcome,
+  {
+    holding,
+    activity,
+    readAt,
+  }: {
+    holding: Holding;
+    activity: ActivityOutcome;
+    readAt: DateTime.Utc;
+  },
   portfolioShown: boolean,
 ) {
   useEffect(() => {
@@ -86,15 +93,15 @@ export function useBalanceNotice(
         Predicate.isTagged(activity, "RequestActivityPage")
           ? activity.page.entries
           : [],
-        latestOverviewReadAt(),
+        readAt,
       ),
     );
-  }, [holding, activity]);
+  }, [holding, activity, readAt]);
 
   useEffect(() => {
     if (portfolioShown)
       Option.map(readStored(storedText()), (noticed) =>
-        store(viewHolding(noticed, holding)),
+        store(viewBalances(noticed, readAt)),
       );
-  }, [holding, portfolioShown]);
+  }, [readAt, portfolioShown]);
 }

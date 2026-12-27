@@ -143,31 +143,19 @@ export const noticeHolding = (
   );
 };
 
-const viewedCurrency =
-  (shown: ReadonlyArray<Balance>) =>
-  (currency: NoticedCurrency): NoticedCurrency => {
-    const amount =
-      shown.find(({ asset }) => sameAsset(asset, currency.asset))?.amount ??
-      currency.viewed;
-
-    const newlyViewed = amount < currency.held ? amount : currency.held;
-
-    return {
-      ...currency,
-      viewed: newlyViewed > currency.viewed ? newlyViewed : currency.viewed,
-    };
-  };
-
-export const viewHolding = (
+export const viewBalances = (
   noticed: NoticedBalances,
-  { balances, profile }: Pick<Holding, "balances" | "profile">,
+  readAt: DateTime.Utc,
 ): NoticedBalances =>
-  noticed.address === profile.address
-    ? {
+  DateTime.isLessThan(readAt, noticed.checkedAt)
+    ? noticed
+    : {
         ...noticed,
-        currencies: noticed.currencies.map(viewedCurrency(balances)),
-      }
-    : noticed;
+        currencies: noticed.currencies.map((currency) => ({
+          ...currency,
+          viewed: currency.held,
+        })),
+      };
 
 export const hasUnviewedBalance = ({ currencies }: NoticedBalances) =>
   currencies.some(({ held, viewed }) => held > viewed);

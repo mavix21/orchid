@@ -20,7 +20,7 @@ import {
   type NoticedBalances,
   hasUnviewedBalance,
   noticeHolding,
-  viewHolding,
+  viewBalances,
   withNoticedDeposits,
 } from "../src/portfolio/noticed-balances";
 
@@ -67,8 +67,8 @@ it("a new balance of another currency stays unviewed until it is viewed", () => 
   const arrived = noticing(moreDollars, 20n, 12n, 20);
   const outdatedRead = noticing(arrived, 20n, 7n, 15);
   const readAgain = noticing(outdatedRead, 20n, 12n, 30);
-  const viewedOutdated = viewHolding(readAgain, holding(20n, 7n));
-  const viewed = viewHolding(viewedOutdated, holding(20n, 12n));
+  const viewedOutdated = viewBalances(readAgain, minute(15));
+  const viewed = viewBalances(viewedOutdated, minute(30));
   const spent = noticing(viewed, 20n, 2n, 40);
   const arrivedAfterSpending = noticing(spent, 20n, 5n, 50);
 
