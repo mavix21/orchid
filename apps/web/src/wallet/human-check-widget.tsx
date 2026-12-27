@@ -175,7 +175,7 @@ export function HumanCheckWidget() {
   const retry = (
     <div
       role="alert"
-      className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-background text-center"
+      className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-cutout text-center"
     >
       <p className="text-label text-destructive">{m.human_check_failed()}</p>
       <Button

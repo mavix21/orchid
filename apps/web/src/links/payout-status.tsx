@@ -120,8 +120,8 @@ function StageMarker({ state }: { state: StageState }) {
       className={cn(
         "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-300",
         state === "done" && "border-primary bg-primary text-primary-foreground",
-        state === "current" && "border-primary bg-background",
-        state === "upcoming" && "border-border bg-background",
+        state === "current" && "border-primary bg-cutout",
+        state === "upcoming" && "border-border bg-cutout",
       )}
     >
       {Match.value(state).pipe(
