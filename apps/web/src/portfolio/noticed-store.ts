@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ActivityOutcome, Holding } from "@workspace/wallet";
-import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { latestOverviewReadAt } from "@/wallet/device-ports";
 import {
   NoticedBalances,
   type NoticedDeposits,
@@ -86,7 +86,7 @@ export function useBalanceNotice(
         Predicate.isTagged(activity, "RequestActivityPage")
           ? activity.page.entries
           : [],
-        DateTime.nowUnsafe(),
+        latestOverviewReadAt(),
       ),
     );
   }, [holding, activity]);

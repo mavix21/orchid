@@ -82,7 +82,7 @@ const noticedCurrency = (
 const noticedDeposits = (
   previous: NoticedBalances,
   balances: ReadonlyArray<Balance>,
-  now: DateTime.Utc,
+  readAt: DateTime.Utc,
 ) =>
   balances.flatMap(({ asset, amount }) => {
     const increase = amount - knownCurrency(previous, asset).held;
@@ -90,11 +90,11 @@ const noticedDeposits = (
     return isPositiveAmount(increase)
       ? [
           new NoticedDeposit({
-            id: `${asset.id}:${DateTime.formatIso(now)}`,
+            id: `${asset.id}:${DateTime.formatIso(readAt)}`,
             asset,
             amount: increase,
             lastCheckedAt: previous.checkedAt,
-            createdAt: now,
+            createdAt: readAt,
           }),
         ]
       : [];
@@ -104,7 +104,7 @@ export const noticeHolding = (
   previous: Option.Option<NoticedBalances>,
   holding: Pick<Holding, "balances" | "profile">,
   entries: ReadonlyArray<ActivityEntry>,
-  now: DateTime.Utc,
+  readAt: DateTime.Utc,
 ): NoticedBalances => {
   const { address } = holding.profile;
   const balances = otherCurrencies(holding);
@@ -114,7 +114,7 @@ export const noticeHolding = (
     {
       onNone: () => ({
         address,
-        checkedAt: now,
+        checkedAt: readAt,
         currencies: balances.map(({ asset, amount }) => ({
           asset,
           held: amount,
@@ -125,17 +125,20 @@ export const noticeHolding = (
           .flatMap((entry) => Option.toArray(recordedArrival(entry)))
           .map(({ id }) => id),
       }),
-      onSome: (noticed) => ({
-        ...noticed,
-        checkedAt: now,
-        currencies: balances.map((balance) =>
-          noticedCurrency(noticed, balance),
-        ),
-        deposits: [
-          ...noticedDeposits(noticed, balances, now),
-          ...noticed.deposits,
-        ].slice(0, keptDeposits),
-      }),
+      onSome: (noticed) =>
+        DateTime.isLessThan(readAt, noticed.checkedAt)
+          ? noticed
+          : {
+              ...noticed,
+              checkedAt: readAt,
+              currencies: balances.map((balance) =>
+                noticedCurrency(noticed, balance),
+              ),
+              deposits: [
+                ...noticedDeposits(noticed, balances, readAt),
+                ...noticed.deposits,
+              ].slice(0, keptDeposits),
+            },
     },
   );
 };

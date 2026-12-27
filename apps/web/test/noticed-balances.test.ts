@@ -65,7 +65,8 @@ const firstNotice = noticeHolding(
 it("a new balance of another currency stays unviewed until it is viewed", () => {
   const moreDollars = noticing(firstNotice, 20n, 7n, 10);
   const arrived = noticing(moreDollars, 20n, 12n, 20);
-  const readAgain = noticing(arrived, 20n, 12n, 30);
+  const outdatedRead = noticing(arrived, 20n, 7n, 15);
+  const readAgain = noticing(outdatedRead, 20n, 12n, 30);
   const viewedOutdated = viewHolding(readAgain, holding(20n, 7n));
   const viewed = viewHolding(viewedOutdated, holding(20n, 12n));
   const spent = noticing(viewed, 20n, 2n, 40);
@@ -76,13 +77,16 @@ it("a new balance of another currency stays unviewed until it is viewed", () => 
       firstNotice,
       moreDollars,
       arrived,
+      outdatedRead,
       readAgain,
       viewedOutdated,
       viewed,
       spent,
       arrivedAfterSpending,
     ].map(hasUnviewedBalance),
-  ).toEqual([false, false, true, true, true, false, false, true]);
+  ).toEqual([false, false, true, true, true, true, false, false, true]);
+
+  expect(readAgain.deposits).toHaveLength(1);
 });
 
 it("activity lists only the part of a rise that no recorded payment explains", () => {
