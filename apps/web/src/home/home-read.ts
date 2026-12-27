@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
@@ -206,6 +206,7 @@ export const readHome = createIsomorphicFn()
 
 function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
   const router = useRouter();
+  const [expiredRead, setExpiredRead] = useState<typeof HomeRead.Type>();
 
   const watched =
     Predicate.isTagged(read, "DeviceHome") &&
@@ -228,10 +229,10 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
     )
       return;
 
-    const expiry = setTimeout(
-      () => refresh(),
-      read.prices.lumen.value.validForMillis,
-    );
+    const expiry = setTimeout(() => {
+      setExpiredRead(read);
+      refresh();
+    }, read.prices.lumen.value.validForMillis);
 
     return () => clearTimeout(expiry);
   }, [read]);
@@ -272,7 +273,15 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
       foregroundHome.take();
     };
   }, [watched]);
+
+  return { lumenPriceExpired: expiredRead === read };
 }
+
+const withoutLumenPrice = (home: DeviceHome) =>
+  DeviceHome.make({
+    ...home,
+    prices: new DollarPrices({ ...home.prices, lumen: Option.none() }),
+  });
 
 export function useHomeRead(
   routeId: string,
@@ -293,9 +302,9 @@ export function useHomeRead(
     Predicate.isTagged(read, "SessionHome") ? read.prefetched : undefined,
   );
 
-  useHomeRefresh(routeId, read);
+  const { lumenPriceExpired } = useHomeRefresh(routeId, read);
 
   return Predicate.isTagged(read, "SessionHome")
     ? Option.flatMap(read.prefetched, shownPrefetch)
-    : Option.some(read);
+    : Option.some(lumenPriceExpired ? withoutLumenPrice(read) : read);
 }

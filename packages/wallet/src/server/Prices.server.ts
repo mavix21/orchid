@@ -28,32 +28,15 @@ export class Prices extends Context.Service<
       Effect.gen(function* () {
         const client = yield* HttpClient.HttpClient;
 
-        const lumen = Effect.gen(function* () {
-          const last = yield* lastOraclePrice(client, oracles.lumen, "XLM");
-
-          const now = yield* Clock.currentTimeMillis;
-
-          return last.pipe(
-            Option.map(({ price, quotedAt }) => ({
-              price,
-              validForMillis:
-                DateTime.toEpochMillis(quotedAt) +
-                Duration.toMillis(lumenPriceMaxAge) -
-                now,
-            })),
-            Option.filter(({ validForMillis }) => validForMillis >= 0),
-          );
-        });
-
         const priceOf = (currency: DisplayCurrency) =>
           lastOraclePrice(client, oracles.currencies, currency).pipe(
             Effect.map(Option.map(({ price }) => price)),
           );
 
-        return Prices.of({
-          current: Effect.all(
+        const current = Effect.gen(function* () {
+          const { lumen, currencies } = yield* Effect.all(
             {
-              lumen,
+              lumen: lastOraclePrice(client, oracles.lumen, "XLM"),
               currencies: Effect.all(
                 {
                   PEN: priceOf("PEN"),
@@ -67,8 +50,26 @@ export class Prices extends Context.Service<
               ),
             },
             { concurrency: "unbounded" },
-          ).pipe(Effect.map((prices) => new DollarPrices(prices))),
+          );
+
+          const now = yield* Clock.currentTimeMillis;
+
+          return new DollarPrices({
+            currencies,
+            lumen: lumen.pipe(
+              Option.map(({ price, quotedAt }) => ({
+                price,
+                validForMillis:
+                  DateTime.toEpochMillis(quotedAt) +
+                  Duration.toMillis(lumenPriceMaxAge) -
+                  now,
+              })),
+              Option.filter(({ validForMillis }) => validForMillis >= 0),
+            ),
+          });
         });
+
+        return Prices.of({ current });
       }),
     );
 
