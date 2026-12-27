@@ -34,6 +34,11 @@ const holder = profileOf("mariarojas");
 
 const minute = (minutes: number) => DateTime.makeUnsafe(minutes * 60_000);
 
+const readFrom = (started: number, answered = started) => ({
+  startedAt: minute(started),
+  answeredAt: minute(answered),
+});
+
 const holding = (dollars: bigint, lumens: bigint) => ({
   profile: holder,
   balances: [
@@ -46,31 +51,25 @@ const noticing = (
   previous: NoticedBalances,
   dollars: bigint,
   lumens: bigint,
-  at: number,
-) =>
-  noticeHolding(
-    Option.some(previous),
-    holding(dollars, lumens),
-    [],
-    minute(at),
-  );
+  read: ReturnType<typeof readFrom>,
+) => noticeHolding(Option.some(previous), holding(dollars, lumens), [], read);
 
 const firstNotice = noticeHolding(
   Option.none(),
   holding(9n, 7n),
   [],
-  minute(0),
+  readFrom(0),
 );
 
 it("a new balance of another currency stays unviewed until it is viewed", () => {
-  const moreDollars = noticing(firstNotice, 20n, 7n, 10);
-  const arrived = noticing(moreDollars, 20n, 12n, 20);
-  const outdatedRead = noticing(arrived, 20n, 7n, 15);
-  const readAgain = noticing(outdatedRead, 20n, 12n, 30);
-  const viewedOutdated = viewBalances(readAgain, minute(15));
-  const viewed = viewBalances(viewedOutdated, minute(30));
-  const spent = noticing(viewed, 20n, 2n, 40);
-  const arrivedAfterSpending = noticing(spent, 20n, 5n, 50);
+  const moreDollars = noticing(firstNotice, 20n, 7n, readFrom(10));
+  const arrived = noticing(moreDollars, 20n, 12n, readFrom(20));
+  const outdatedRead = noticing(arrived, 20n, 7n, readFrom(15));
+  const readAgain = noticing(outdatedRead, 20n, 12n, readFrom(30));
+  const viewedOutdated = viewBalances(readAgain, readFrom(15));
+  const viewed = viewBalances(viewedOutdated, readFrom(30));
+  const spent = noticing(viewed, 20n, 2n, readFrom(40));
+  const arrivedAfterSpending = noticing(spent, 20n, 5n, readFrom(50));
 
   expect(
     [
@@ -100,17 +99,17 @@ it("activity lists only the part of a rise that no recorded payment explains", (
     });
 
   const alreadyHeld = receivedAt(9);
-  const received = receivedAt(11);
+  const received = receivedAt(12);
 
   const first = noticeHolding(
     Option.none(),
     holding(9n, 5n),
     [alreadyHeld],
-    minute(10),
+    readFrom(10),
   );
 
-  const partlyRecorded = noticing(first, 9n, 13n, 12);
-  const unrecorded = noticing(partlyRecorded, 9n, 15n, 13);
+  const partlyRecorded = noticing(first, 9n, 13n, readFrom(11, 13));
+  const unrecorded = noticing(partlyRecorded, 9n, 15n, readFrom(14));
 
   const [latest, earlier, ...recorded] = withNoticedDeposits(
     [received, alreadyHeld],
@@ -119,8 +118,8 @@ it("activity lists only the part of a rise that no recorded payment explains", (
   );
 
   expect([latest, earlier]).toMatchObject([
-    { asset: nativeAsset, amount: 2n, createdAt: minute(13) },
-    { asset: nativeAsset, amount: 3n, createdAt: minute(12) },
+    { asset: nativeAsset, amount: 2n, createdAt: minute(14) },
+    { asset: nativeAsset, amount: 3n, createdAt: minute(13) },
   ]);
   expect(recorded).toEqual([received, alreadyHeld]);
 });

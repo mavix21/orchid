@@ -1,17 +1,10 @@
 import { useHydrated } from "@tanstack/react-router";
-import {
-  Suspense,
-  lazy,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
 import { Button } from "@workspace/ui/components/button";
 import type { Holding } from "@workspace/wallet";
 
+import { usePageShown } from "@/browser/page-shown";
 import { m } from "@/paraglide/messages";
 import { WillowFace } from "./willow-face";
 
@@ -38,14 +31,6 @@ function WillowAboutResting() {
   );
 }
 
-const watchPage = (onChange: () => void) => {
-  document.addEventListener("visibilitychange", onChange);
-
-  return () => document.removeEventListener("visibilitychange", onChange);
-};
-
-const pageShown = () => document.visibilityState === "visible";
-
 const petals = ["first", "second", "third", "fourth", "fifth"];
 
 const lastPetalHome = petals[0];
@@ -67,7 +52,7 @@ export function WillowLauncher({ holding }: { holding: Holding }) {
 
   const hydrated = useHydrated();
 
-  const shown = useSyncExternalStore(watchPage, pageShown, () => false);
+  const shown = usePageShown();
 
   useEffect(() => {
     if (open) panel.current?.focus({ preventScroll: true });

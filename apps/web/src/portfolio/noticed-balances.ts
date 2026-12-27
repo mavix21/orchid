@@ -18,6 +18,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { ListedEntry } from "@/activity/entry";
+import type { ReadTimes } from "@/wallet/device-ports";
 
 export class NoticedDeposit extends Schema.TaggedClass<NoticedDeposit>()(
   "NoticedDeposit",
@@ -82,7 +83,7 @@ const noticedCurrency = (
 const noticedDeposits = (
   previous: NoticedBalances,
   balances: ReadonlyArray<Balance>,
-  readAt: DateTime.Utc,
+  { answeredAt }: ReadTimes,
 ) =>
   balances.flatMap(({ asset, amount }) => {
     const increase = amount - knownCurrency(previous, asset).held;
@@ -90,21 +91,24 @@ const noticedDeposits = (
     return isPositiveAmount(increase)
       ? [
           new NoticedDeposit({
-            id: `${asset.id}:${DateTime.formatIso(readAt)}`,
+            id: `${asset.id}:${DateTime.formatIso(answeredAt)}`,
             asset,
             amount: increase,
             lastCheckedAt: previous.checkedAt,
-            createdAt: readAt,
+            createdAt: answeredAt,
           }),
         ]
       : [];
   });
 
+const isOutdated = ({ startedAt }: ReadTimes, { checkedAt }: NoticedBalances) =>
+  DateTime.isLessThan(startedAt, checkedAt);
+
 export const noticeHolding = (
   previous: Option.Option<NoticedBalances>,
   holding: Pick<Holding, "balances" | "profile">,
   entries: ReadonlyArray<ActivityEntry>,
-  readAt: DateTime.Utc,
+  readTimes: ReadTimes,
 ): NoticedBalances => {
   const { address } = holding.profile;
   const balances = otherCurrencies(holding);
@@ -114,7 +118,7 @@ export const noticeHolding = (
     {
       onNone: () => ({
         address,
-        checkedAt: readAt,
+        checkedAt: readTimes.startedAt,
         currencies: balances.map(({ asset, amount }) => ({
           asset,
           held: amount,
@@ -126,16 +130,16 @@ export const noticeHolding = (
           .map(({ id }) => id),
       }),
       onSome: (noticed) =>
-        DateTime.isLessThan(readAt, noticed.checkedAt)
+        isOutdated(readTimes, noticed)
           ? noticed
           : {
               ...noticed,
-              checkedAt: readAt,
+              checkedAt: readTimes.startedAt,
               currencies: balances.map((balance) =>
                 noticedCurrency(noticed, balance),
               ),
               deposits: [
-                ...noticedDeposits(noticed, balances, readAt),
+                ...noticedDeposits(noticed, balances, readTimes),
                 ...noticed.deposits,
               ].slice(0, keptDeposits),
             },
@@ -145,9 +149,9 @@ export const noticeHolding = (
 
 export const viewBalances = (
   noticed: NoticedBalances,
-  readAt: DateTime.Utc,
+  readTimes: ReadTimes,
 ): NoticedBalances =>
-  DateTime.isLessThan(readAt, noticed.checkedAt)
+  isOutdated(readTimes, noticed)
     ? noticed
     : {
         ...noticed,

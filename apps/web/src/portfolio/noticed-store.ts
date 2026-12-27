@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ActivityOutcome, Holding } from "@workspace/wallet";
-import type * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { usePageShown } from "@/browser/page-shown";
+import type { ReadTimes } from "@/wallet/device-ports";
 import {
   NoticedBalances,
   type NoticedDeposits,
@@ -77,14 +78,16 @@ export function useBalanceNotice(
   {
     holding,
     activity,
-    readAt,
+    readTimes,
   }: {
     holding: Holding;
     activity: ActivityOutcome;
-    readAt: DateTime.Utc;
+    readTimes: ReadTimes;
   },
   portfolioShown: boolean,
 ) {
+  const pageShown = usePageShown();
+
   useEffect(() => {
     store(
       noticeHolding(
@@ -93,15 +96,15 @@ export function useBalanceNotice(
         Predicate.isTagged(activity, "RequestActivityPage")
           ? activity.page.entries
           : [],
-        readAt,
+        readTimes,
       ),
     );
-  }, [holding, activity, readAt]);
+  }, [holding, activity, readTimes]);
 
   useEffect(() => {
-    if (portfolioShown)
+    if (portfolioShown && pageShown)
       Option.map(readStored(storedText()), (noticed) =>
-        store(viewBalances(noticed, readAt)),
+        store(viewBalances(noticed, readTimes)),
       );
-  }, [readAt, portfolioShown]);
+  }, [readTimes, portfolioShown, pageShown]);
 }

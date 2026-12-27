@@ -1,16 +1,27 @@
 import { type WalletPort, freshReads } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { paymentRequestPort } from "@/requests/payment-requests.functions";
 
 import { port } from "./port.functions";
 
-export const pageOpenedAt = DateTime.makeUnsafe(performance.timeOrigin);
+export const ReadTimes = Schema.Struct({
+  startedAt: Schema.DateTimeUtcFromString,
+  answeredAt: Schema.DateTimeUtcFromString,
+});
 
-let overviewReadAt = pageOpenedAt;
+export type ReadTimes = typeof ReadTimes.Type;
 
-export const latestOverviewReadAt = () => overviewReadAt;
+export const pageReadTimes: ReadTimes = {
+  startedAt: DateTime.makeUnsafe(performance.timeOrigin),
+  answeredAt: DateTime.nowUnsafe(),
+};
+
+let overviewReadTimes = pageReadTimes;
+
+export const latestOverviewReadTimes = () => overviewReadTimes;
 
 const timedPort: WalletPort = {
   ...port,
@@ -21,7 +32,10 @@ const timedPort: WalletPort = {
       return port.overview(address).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
-            overviewReadAt = startedAt;
+            overviewReadTimes = {
+              startedAt,
+              answeredAt: DateTime.nowUnsafe(),
+            };
           }),
         ),
       );
