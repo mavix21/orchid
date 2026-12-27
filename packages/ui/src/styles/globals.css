@@ -458,7 +458,7 @@
   --cutout: var(--canvas);
   --secondary: var(--canvas-secondary);
   --muted: var(--canvas-secondary);
-  --neutral: var(--canvas-secondary);
+  --neutral: var(--card);
   --pressed: var(--canvas-pressed);
   background-color: var(--canvas);
 }
