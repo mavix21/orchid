@@ -85,6 +85,8 @@ export * from "./payouts";
 
 export * from "./ports";
 
+export * from "./prices";
+
 export * from "./standing";
 
 export * from "./savings";

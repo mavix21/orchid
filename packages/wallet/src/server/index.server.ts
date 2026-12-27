@@ -11,6 +11,8 @@ export {
 
 export { Wallet } from "./Wallet.server";
 
+export { Prices } from "./Prices.server";
+
 export { YieldRoute } from "./YieldRoute.server";
 
 export {

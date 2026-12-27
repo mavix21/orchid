@@ -1,0 +1,72 @@
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as HttpClient from "effect/http/HttpClient";
+import { type DisplayCurrency, DollarPrices } from "../contract";
+import { networkProfile } from "../contract/network-profile";
+import {
+  type PriceOracles,
+  lastOraclePrice,
+  priceOraclesFor,
+} from "../stellar/reflector.server";
+
+const lumenPriceMaxAge = Duration.hours(1);
+
+export class Prices extends Context.Service<
+  Prices,
+  { readonly current: Effect.Effect<DollarPrices> }
+>()("@workspace/wallet/server/Prices") {
+  static readonly layerFor = (oracles: PriceOracles) =>
+    Layer.effect(
+      Prices,
+      Effect.gen(function* () {
+        const client = yield* HttpClient.HttpClient;
+
+        const lumen = Effect.gen(function* () {
+          const last = yield* lastOraclePrice(client, oracles.lumen, "XLM");
+
+          const oldest = DateTime.subtractDuration(
+            yield* DateTime.now,
+            lumenPriceMaxAge,
+          );
+
+          return last.pipe(
+            Option.filter(({ quotedAt }) =>
+              DateTime.isGreaterThanOrEqualTo(quotedAt, oldest),
+            ),
+            Option.map(({ price }) => price),
+          );
+        });
+
+        const priceOf = (currency: DisplayCurrency) =>
+          lastOraclePrice(client, oracles.currencies, currency).pipe(
+            Effect.map(Option.map(({ price }) => price)),
+          );
+
+        return Prices.of({
+          current: Effect.all(
+            {
+              lumen,
+              currencies: Effect.all(
+                {
+                  PEN: priceOf("PEN"),
+                  BRL: priceOf("BRL"),
+                  COP: priceOf("COP"),
+                  MXN: priceOf("MXN"),
+                  CLP: priceOf("CLP"),
+                  ARS: priceOf("ARS"),
+                },
+                { concurrency: "unbounded" },
+              ),
+            },
+            { concurrency: "unbounded" },
+          ).pipe(Effect.map((prices) => new DollarPrices(prices))),
+        });
+      }),
+    );
+
+  static readonly layer = Prices.layerFor(priceOraclesFor(networkProfile));
+}

@@ -1,4 +1,9 @@
-import { type Balance, baseAsset, sameAsset } from "@workspace/wallet";
+import {
+  type Balance,
+  type DollarPrices,
+  baseAsset,
+  sameAsset,
+} from "@workspace/wallet";
 import * as Option from "effect/Option";
 
 import { DollarFigure } from "@/components/dollar-figure";
@@ -6,19 +11,17 @@ import { TokenIcon } from "@/components/token-icon";
 import { HomeCard } from "@/home/home-card";
 import { amountLabel } from "@/send/money";
 import { m } from "@/paraglide/messages";
-import {
-  dollarsLabel,
-  dollarsOf,
-  estimatedTotal,
-  solesLabel,
-} from "./exchange-rates";
+import { dollarsLabel, dollarsOf, estimatedTotal } from "./exchange-rates";
+import { SolesEstimate } from "./soles-estimate";
 
 export function PortfolioView({
   balances,
+  prices,
 }: {
   balances: ReadonlyArray<Balance>;
+  prices: DollarPrices;
 }) {
-  const total = estimatedTotal(balances);
+  const total = estimatedTotal(balances, prices);
   const held = balances.filter(({ amount }) => amount > 0n);
 
   return (
@@ -30,9 +33,7 @@ export function PortfolioView({
             className="text-display"
             data-testid="portfolio-total"
           />
-          <p className="text-body text-muted-foreground">
-            ≈ {solesLabel(total)}
-          </p>
+          <SolesEstimate dollars={total} prices={prices} />
         </div>
       </HomeCard>
       {held.length === 0 ? null : (
@@ -45,7 +46,11 @@ export function PortfolioView({
           </h2>
           <ul className="flex flex-col gap-3">
             {held.map((balance) => (
-              <CurrencyCard key={balance.asset.id} balance={balance} />
+              <CurrencyCard
+                key={balance.asset.id}
+                balance={balance}
+                prices={prices}
+              />
             ))}
           </ul>
         </section>
@@ -54,7 +59,13 @@ export function PortfolioView({
   );
 }
 
-function CurrencyCard({ balance }: { balance: Balance }) {
+function CurrencyCard({
+  balance,
+  prices,
+}: {
+  balance: Balance;
+  prices: DollarPrices;
+}) {
   const { asset, amount } = balance;
   const isDollars = sameAsset(asset, baseAsset);
 
@@ -79,7 +90,7 @@ function CurrencyCard({ balance }: { balance: Balance }) {
         </p>
         {isDollars
           ? null
-          : Option.match(dollarsOf(balance), {
+          : Option.match(dollarsOf(balance, prices), {
               onNone: () => null,
               onSome: (dollars) => (
                 <p className="text-caption text-muted-foreground tabular-nums">

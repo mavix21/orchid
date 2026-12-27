@@ -1,12 +1,4 @@
-import {
-  Account,
-  Address,
-  Asset,
-  Contract,
-  StrKey,
-  TransactionBuilder,
-  xdr,
-} from "@stellar/stellar-sdk";
+import { Address, Asset, Contract, StrKey, xdr } from "@stellar/stellar-sdk";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -21,19 +13,12 @@ import {
 import type { NetworkProfile } from "../contract/network-profile";
 import { ChainUnreachable } from "../server/chain-errors.server";
 import { rpcReadConcurrency } from "../server/settings.server";
+import { simulateView } from "./contract-view.server";
 import type { StellarRpc } from "./ledger.server";
-import { baseFee } from "./network";
 
 const assetContractDecimals = 7;
 
 const RpcNetwork = Schema.Struct({ passphrase: Schema.String });
-
-const Simulation = Schema.Union([
-  Schema.Struct({ error: Schema.String }),
-  Schema.Struct({
-    results: Schema.NonEmptyArray(Schema.Struct({ xdr: Schema.String })),
-  }),
-]);
 
 const usdcAssetOf = ({ stellar }: NetworkProfile) =>
   new Asset(baseAsset.code, stellar.usdcIssuer);
@@ -74,7 +59,6 @@ export const verifyStellarRoute = (
 ): Effect.Effect<void, YieldRouteFault> => {
   const { stellar, base } = profile.yieldRoute;
   const usdc = usdcContractOf(profile);
-  const source = profile.stellar.usdcIssuer;
 
   const expectNetwork = reached(rpc.call("getNetwork", {}, RpcNetwork)).pipe(
     Effect.filterOrFail(
@@ -107,17 +91,8 @@ export const verifyStellarRoute = (
     ...args: ReadonlyArray<xdr.ScVal>
   ) =>
     Effect.gen(function* () {
-      const transaction = new TransactionBuilder(new Account(source, "0"), {
-        fee: baseFee,
-        networkPassphrase: profile.stellar.passphrase,
-      })
-        .addOperation(new Contract(contract).call(method, ...args))
-        .setTimeout(0)
-        .build()
-        .toXDR();
-
       const simulation = yield* reached(
-        rpc.call("simulateTransaction", { transaction }, Simulation),
+        simulateView(rpc, profile.stellar, contract, method, ...args),
       );
 
       if ("error" in simulation)

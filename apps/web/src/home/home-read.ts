@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
   AccountAddress,
+  DollarPrices,
   UnclaimedFunds,
   WalletUnavailable,
   watchAccount,
@@ -14,6 +15,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { deferred } from "@/components/deferred";
+import {
+  PrefetchedPrices,
+  isDollarPrices,
+  pricesOnDevice,
+} from "@/portfolio/prices.functions";
 import { homeReads } from "@/requests/payment-requests.functions";
 import {
   formattingTimeZone,
@@ -53,6 +59,7 @@ const HomePrefetch = Schema.Struct({
   address: AccountAddress,
   overview: PrefetchedOverview,
   activity: PrefetchedActivity,
+  prices: PrefetchedPrices,
 });
 
 type HomePrefetch = typeof HomePrefetch.Type;
@@ -62,6 +69,7 @@ const DeviceHome = Schema.TaggedStruct("DeviceHome", {
   overview: ShownOverview,
   arrival: Schema.OptionFromNullOr(UnclaimedFunds),
   activity: ShownActivity,
+  prices: DollarPrices,
 });
 
 export type DeviceHome = typeof DeviceHome.Type;
@@ -90,9 +98,11 @@ const staleOnReturnMillis = 15_000;
 const shownPrefetch = ({
   overview,
   activity,
+  prices,
 }: HomePrefetch): Option.Option<DeviceHome> =>
   Predicate.isTagged(overview, "Holding") &&
   isActivity(activity) &&
+  isDollarPrices(prices) &&
   Option.isNone(arrivalOf(overview))
     ? Option.some(
         DeviceHome.make({
@@ -100,6 +110,7 @@ const shownPrefetch = ({
           overview,
           arrival: Option.none(),
           activity,
+          prices,
         }),
       )
     : Option.none();
@@ -123,12 +134,13 @@ const readOnDevice = async (reloading: boolean) => {
     ? Option.none()
     : prefetchedHome.take();
 
-  const [{ overview, readAt }, activity] = await Promise.all([
+  const [{ overview, readAt }, activity, prices] = await Promise.all([
     timedOverview(prefetched),
     activityOnDevice(
       prefetched,
       Option.getOrUndefined(foreground)?.movedLedger,
     ),
+    pricesOnDevice(prefetched),
   ]);
 
   if (Option.isSome(previous) && isUnavailable(overview))
@@ -155,6 +167,7 @@ const readOnDevice = async (reloading: boolean) => {
         isUnavailable(activity) && Option.isSome(sameWallet)
           ? sameWallet.value.activity
           : activity,
+      prices,
     }),
   );
 };
@@ -163,7 +176,11 @@ const prefetchForSession = sessionWallet.pipe(
   Effect.flatMap(({ address }) =>
     homeReads(address).pipe(
       Effect.catch((failure) =>
-        Effect.succeed({ overview: failure, activity: failure }),
+        Effect.succeed({
+          overview: failure,
+          activity: failure,
+          prices: failure,
+        }),
       ),
       Effect.map((reads) => ({ address, ...reads })),
     ),

@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui/components/button";
 import {
   type ActivityOutcome,
   Amount,
+  type DollarPrices,
   type Holding,
   type UnclaimedFunds,
   type WalletUnavailable,
@@ -56,7 +57,7 @@ function HomeScreen() {
 }
 
 function HomeView({ home }: { home: DeviceHome }) {
-  const { overview, arrival, activity, readAt } = home;
+  const { overview, arrival, activity, prices, readAt } = home;
 
   return Match.valueTags(overview, {
     Holding: (holding) => (
@@ -65,6 +66,7 @@ function HomeView({ home }: { home: DeviceHome }) {
         readAt={readAt}
         arrival={arrival}
         activity={activity}
+        prices={prices}
       />
     ),
     NeedsReopening: ({ profile }) => <Reopening username={profile.username} />,
@@ -79,11 +81,13 @@ function Home({
   readAt,
   arrival,
   activity,
+  prices,
 }: {
   holding: Holding;
   readAt: DeviceHome["readAt"];
   arrival: Option.Option<UnclaimedFunds>;
   activity: ActivityOutcome;
+  prices: DollarPrices;
 }) {
   const router = useRouter();
   const view = homeViewOf(Route.useSearch());
@@ -99,10 +103,10 @@ function Home({
       <main className="flex flex-1 flex-col gap-5 px-5 pt-2 pb-40 md:pb-24">
         <Holder username={holding.profile.username} />
         {view === "portfolio" ? (
-          <PortfolioView balances={holding.balances} />
+          <PortfolioView balances={holding.balances} prices={prices} />
         ) : (
           <>
-            <DollarBalance dollars={dollars} />
+            <DollarBalance dollars={dollars} prices={prices} />
             {Option.isSome(arrival) ? (
               <WaitingPayment
                 key={arrival.value.id}

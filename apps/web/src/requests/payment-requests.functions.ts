@@ -5,6 +5,7 @@ import {
   Approval,
   CancelPaymentRequestStep,
   CreatePaymentRequestStep,
+  DollarPrices,
   NewPaymentRequest,
   OpenPaymentRequestsStep,
   Overview,
@@ -19,12 +20,14 @@ import {
 } from "@workspace/wallet";
 import {
   PaymentRequests,
+  Prices,
   RequestPayments,
   Wallet,
 } from "@workspace/wallet/server";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
+  answerHome,
   answerPaymentRequests,
   answerRequestPayments,
   publicly,
@@ -145,12 +148,13 @@ const requestActivityFn = createServerFn({ method: "POST" })
 const HomeReads = Schema.Struct({
   overview: Schema.Union([Overview, ServerFailure]),
   activity: Schema.Union([RequestActivityStep, ServerFailure]),
+  prices: DollarPrices,
 });
 
 const homeReadsFn = createServerFn({ method: "POST" })
   .validator(accepted<typeof OpenCall.Encoded>())
   .handler(({ data }) =>
-    answerRequestPayments(OpenCall, data, HomeReads, (decoded) =>
+    answerHome(OpenCall, data, HomeReads, (decoded) =>
       speakingFor(
         decoded.address,
         Effect.all(
@@ -163,6 +167,7 @@ const homeReadsFn = createServerFn({ method: "POST" })
                 payments.activity(decoded.address),
               ),
             ),
+            prices: Prices.use((prices) => prices.current),
           },
           { concurrency: "unbounded" },
         ),
