@@ -144,7 +144,7 @@ export class Deposits extends Context.Service<
               ),
             )
             .orderBy(
-              sql`${wallets.depositCheckLedger} asc nulls last`,
+              sql`${wallets.depositCheckLedger} asc nulls first`,
               asc(wallets.address),
             )
             .limit(limit)
