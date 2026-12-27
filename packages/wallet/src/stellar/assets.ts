@@ -66,6 +66,11 @@ export function trustlineColumns(asset: Asset) {
   };
 }
 
+export const assetColumns = (asset: Asset) => ({
+  code: asset.code,
+  issuer: Option.getOrNull(issuerOf(asset)),
+});
+
 const issuerKeypair = (asset: Asset) =>
   Keypair.fromPublicKey(Option.getOrThrow(issuerOf(asset)));
 

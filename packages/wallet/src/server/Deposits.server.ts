@@ -7,12 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import {
-  AccountAddress,
-  PositiveAmount,
-  baseAsset,
-  precisionOf,
-} from "../contract";
+import { AccountAddress, PositiveAmount, precisionOf } from "../contract";
 import { assetColumns, network } from "../record-network";
 import { AssetEvent } from "./chain-deposits.server";
 import { closeUnclaimedFunds } from "./asset-order-links.server";
@@ -179,7 +174,7 @@ export class Deposits extends Context.Service<
                   payment.amount.toString(),
                 ).pipe(
                   Option.filter(
-                    (units) => units <= precisionOf(baseAsset).maximum,
+                    (units) => units <= precisionOf(payment.asset).maximum,
                   ),
                 );
 
@@ -191,7 +186,7 @@ export class Deposits extends Context.Service<
                         network,
                         eventId: payment.eventId,
                         wallet: payment.to,
-                        ...assetColumns(baseAsset),
+                        ...assetColumns(payment.asset),
                         amount: amount.value,
                         sender: sender.value,
                         hash: payment.hash,

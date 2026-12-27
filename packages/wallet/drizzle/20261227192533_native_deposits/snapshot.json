@@ -1,0 +1,29 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "9cec98e7-23b5-474a-8145-2de5d1cd6c67",
+  "prevIds": ["b519b349-f3a4-453a-9f60-d48625b77a8b"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "deposits", "issuer"],
+      "writes": ["s|colprop|public.deposits.issuer.notNull"],
+      "reads": [
+        "n|tbl|public.deposits",
+        "n|sch|public",
+        "n|col|public.deposits.issuer"
+      ],
+      "sqlHash": "34ff07a0b616480a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"deposits\",\"issuer\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "deposits" ALTER COLUMN "issuer" DROP NOT NULL;

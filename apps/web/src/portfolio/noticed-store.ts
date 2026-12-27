@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import type { ActivityOutcome, Holding } from "@workspace/wallet";
+import type { Holding } from "@workspace/wallet";
+import type * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { usePageShown } from "@/browser/page-shown";
-import type { ReadTimes } from "@/wallet/device-ports";
 import {
   NoticedBalances,
-  type NoticedDeposits,
   hasUnviewedBalance,
   noticeHolding,
   viewBalances,
@@ -66,40 +64,21 @@ const useNoticedBalances = () => {
 export const useUnviewedBalance = () =>
   Option.exists(useNoticedBalances(), hasUnviewedBalance);
 
-const nothingNoticed: NoticedDeposits = {
-  deposits: [],
-  arrivalsBeforeFirstCheck: [],
-};
-
-export const useNoticedDeposits = (): NoticedDeposits =>
-  Option.getOrElse(useNoticedBalances(), () => nothingNoticed);
-
 export function useBalanceNotice(
   {
     holding,
-    activity,
-    readTimes,
+    readAt,
   }: {
     holding: Holding;
-    activity: ActivityOutcome;
-    readTimes: ReadTimes;
+    readAt: DateTime.Utc;
   },
   portfolioShown: boolean,
 ) {
   const pageShown = usePageShown();
 
   useEffect(() => {
-    store(
-      noticeHolding(
-        readStored(storedText()),
-        holding,
-        Predicate.isTagged(activity, "RequestActivityPage")
-          ? activity.page.entries
-          : [],
-        readTimes,
-      ),
-    );
-  }, [holding, activity, readTimes]);
+    store(noticeHolding(readStored(storedText()), holding, readAt));
+  }, [holding, readAt]);
 
   useEffect(() => {
     if (portfolioShown && pageShown)

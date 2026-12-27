@@ -56,13 +56,13 @@ function HomeScreen() {
 }
 
 function HomeView({ home }: { home: DeviceHome }) {
-  const { overview, arrival, activity, readTimes } = home;
+  const { overview, arrival, activity, readAt } = home;
 
   return Match.valueTags(overview, {
     Holding: (holding) => (
       <Home
         holding={holding}
-        readTimes={readTimes}
+        readAt={readAt}
         arrival={arrival}
         activity={activity}
       />
@@ -76,19 +76,19 @@ function HomeView({ home }: { home: DeviceHome }) {
 
 function Home({
   holding,
-  readTimes,
+  readAt,
   arrival,
   activity,
 }: {
   holding: Holding;
-  readTimes: DeviceHome["readTimes"];
+  readAt: DeviceHome["readAt"];
   arrival: Option.Option<UnclaimedFunds>;
   activity: ActivityOutcome;
 }) {
   const router = useRouter();
   const view = homeViewOf(Route.useSearch());
 
-  useBalanceNotice({ holding, activity, readTimes }, view === "portfolio");
+  useBalanceNotice({ holding, readAt }, view === "portfolio");
 
   const dollars =
     holding.balances.find((balance) => balance.asset.id === baseAsset.id)

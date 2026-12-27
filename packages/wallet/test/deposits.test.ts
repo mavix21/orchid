@@ -12,10 +12,11 @@ import {
   ExternalRecipient,
   UsernameRecipient,
   baseAsset,
+  nativeAsset,
 } from "../src/contract";
 import { Wallet } from "../src/server/Wallet.server";
 import { depositCursors, deposits } from "../src/server/tables.server";
-import { depositContract, network, usdc } from "../src/stellar/network";
+import { network, usdc, usdcContract } from "../src/stellar/network";
 import { signingKey } from "./device-fixtures";
 import {
   claimEvent,
@@ -85,7 +86,7 @@ const placeCursor = (ledger: number, ageSeconds: number) => {
       .insert(depositCursors)
       .values({
         network,
-        contractId: depositContract,
+        contractId: usdcContract,
         cursor,
         ledger,
         closedAt,
@@ -118,14 +119,17 @@ const lastSubmittedHash = () =>
 
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
-    it.effect(
-      "lists a payment from outside once however often it is read and keeps it after RPC forgets its ledger",
-      () =>
+    it.effect.each([
+      { name: "USDC", asset: baseAsset },
+      { name: "XLM", asset: nativeAsset },
+    ])(
+      "lists a $name payment from outside once however often it is read and keeps it after RPC forgets its ledger",
+      ({ asset }) =>
         Effect.gen(function* () {
           const alice = addressOf(yield* fundedWallet("alice"));
           const sender = outsider();
 
-          paymentEvent(sender, alice, 25_000_000n, { ledger: 150 });
+          paymentEvent(sender, alice, 25_000_000n, { ledger: 150, asset });
           yield* ingest;
           yield* ingest;
 
@@ -135,7 +139,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             new ExternalRecipient({ address: sender }),
           );
           expect(listed?.amount).toBe(25_000_000n);
-          expect(listed?.asset).toEqual(baseAsset);
+          expect(listed?.asset).toEqual(asset);
 
           yield* placeCursor(100, 3600);
           expect(yield* listedDeposits(alice)).toHaveLength(1);
@@ -411,11 +415,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const alice = addressOf(yield* fundedWallet("alice"));
 
           unreadableEvent(alice);
-          paymentEvent(
-            new Address(depositContract).toString(),
-            alice,
-            9_000_000n,
-          );
+          paymentEvent(new Address(usdcContract).toString(), alice, 9_000_000n);
           muxedPaymentEvent(outsider(), alice, 3_000_000n);
           yield* ingest;
 

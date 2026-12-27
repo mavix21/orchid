@@ -150,7 +150,7 @@ export const deposits = pgTable(
       .notNull()
       .references(() => wallets.address),
     code: text().notNull(),
-    issuer: text().notNull(),
+    issuer: text(),
     amount: bigint({ mode: "bigint" }).notNull(),
     sender: text().notNull(),
     hash: text().notNull(),
