@@ -1,4 +1,4 @@
-import { type Asset, baseAsset, nativeAsset } from "../contract";
+import { type Asset, baseAsset } from "../contract";
 import { networkProfile } from "../contract/network-profile";
 import { toStellarAsset } from "./assets";
 
@@ -8,15 +8,10 @@ export const network = networkProfile.setting;
 
 export const usdc = toStellarAsset(baseAsset);
 
-export const usdcContract = usdc.contractId(networkPassphrase);
+export const assetContract = (asset: Asset) =>
+  toStellarAsset(asset).contractId(networkPassphrase);
 
-const nativeContract =
-  toStellarAsset(nativeAsset).contractId(networkPassphrase);
-
-export const depositAssets: ReadonlyMap<string, Asset> = new Map([
-  [usdcContract, baseAsset],
-  [nativeContract, nativeAsset],
-]);
+export const usdcContract = assetContract(baseAsset);
 
 export const baseReserve = 5_000_000n;
 

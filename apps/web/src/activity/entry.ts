@@ -10,6 +10,8 @@ import {
   Profile,
   type Receipt,
   type SentActivity,
+  baseAsset,
+  sameAsset,
 } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Match from "effect/Match";
@@ -386,7 +388,9 @@ export const shownEntry = (
         direction: "in",
         detail: m.activity_deposit_detail(),
       }),
-      title: m.activity_deposit(),
+      title: sameAsset(deposit.asset, baseAsset)
+        ? m.activity_deposit()
+        : m.activity_received_asset({ asset: deposit.asset.code }),
     }),
   });
 

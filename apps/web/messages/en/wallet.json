@@ -59,6 +59,7 @@
   "activity_deposit": "Deposit",
   "activity_deposit_subtitle": "From another wallet",
   "activity_deposit_detail": "It came from another wallet or exchange.",
+  "activity_received_asset": "You received {asset}",
   "portfolio_currencies": "Your currencies",
   "portfolio_dollars": "Dollars",
   "activity_now": "Now",

@@ -98,12 +98,6 @@ const placeCursor = (ledger: number, ageSeconds: number) => {
   );
 };
 
-const makeStale = Database.use((db) =>
-  db.execute(
-    sql`update deposit_cursors set "closedAt" = now() - interval '1 hour'`,
-  ),
-);
-
 const makeWalletCheckStale = Database.use((db) =>
   db.execute(
     sql`update wallets set "depositCheckClosedAt" = now() - interval '1 hour'`,
@@ -147,6 +141,35 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           ledgers.oldestLedger = 190;
           yield* ingest;
           expect(yield* listedDeposits(alice)).toHaveLength(1);
+        }),
+    );
+
+    it.effect(
+      "records XLM for more wallets than one read covers and resumes with the wallets a failed run left out",
+      () =>
+        Effect.gen(function* () {
+          const holders = yield* Effect.forEach(
+            Array.from({ length: 26 }, (_, index) => `holder${index}`),
+            (name) => Effect.map(fundedWallet(name), addressOf),
+          );
+
+          for (const holder of holders)
+            paymentEvent(outsider(), holder, 1_000_000n, {
+              asset: nativeAsset,
+            });
+
+          const recorded = Effect.map(
+            Effect.forEach(holders, storedAmounts),
+            (amounts) => amounts.flat().length,
+          );
+
+          ledgers.failingRequest = 3;
+          expect(Exit.isFailure(yield* Effect.exit(ingest))).toBe(true);
+          expect(yield* recorded).toBe(25);
+
+          ledgers.failingRequest = 0;
+          yield* ingest;
+          expect(yield* recorded).toBe(26);
         }),
     );
 
@@ -356,7 +379,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "stores a deposit found for this wallet when the cursor and the wallet's last check are stale and leaves the cursor alone, but not while either is fresh",
+      "stores a deposit found for this wallet when its last check is stale and leaves the cursor alone, but not while the check is fresh",
       () =>
         Effect.gen(function* () {
           const alice = addressOf(yield* fundedWallet("alice"));
@@ -368,7 +391,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           paymentEvent(outsider(), alice, 4_000_000n);
           expect(yield* listedDeposits(alice)).toEqual([]);
 
-          yield* makeStale;
+          yield* makeWalletCheckStale;
 
           const stale = yield* cursorRows;
 
