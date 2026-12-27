@@ -86,7 +86,9 @@ export const depositFlow = Effect.gen(function* () {
         limit: depositPageLimit,
       });
 
-      const reached = page.position.ledger >= check.ledger;
+      const reached = page.drained
+        ? page.position.ledger >= check.ledger
+        : page.position.ledger > check.ledger;
 
       yield* deposits.store(
         page.events,
@@ -197,9 +199,12 @@ export const depositFlow = Effect.gen(function* () {
       ),
     );
 
+    const skipsLedgers =
+      Option.isSome(walletCheck) && Option.isNone(recentCheck);
+
     yield* deposits.store(
       pages.flatMap(({ events }) => events),
-      failures.length > 0
+      failures.length > 0 || skipsLedgers
         ? Option.none()
         : Option.map(checks, (reached) =>
             DepositAdvance.Wallets({

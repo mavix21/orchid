@@ -145,13 +145,13 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "records XLM for more wallets than one read covers and resumes with the wallets a failed run left out",
+      "records XLM for more wallets than one read covers and starts the next run with the wallets a failed run left out",
       () =>
         Effect.gen(function* () {
-          const holders = yield* Effect.forEach(
+          const holders = (yield* Effect.forEach(
             Array.from({ length: 26 }, (_, index) => `holder${index}`),
             (name) => Effect.map(fundedWallet(name), addressOf),
-          );
+          )).sort();
 
           for (const holder of holders)
             paymentEvent(outsider(), holder, 1_000_000n, {
@@ -160,16 +160,19 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const recorded = Effect.map(
             Effect.forEach(holders, storedAmounts),
-            (amounts) => amounts.flat().length,
+            (amounts) => amounts.flat(),
           );
 
-          ledgers.failingRequest = 3;
-          expect(Exit.isFailure(yield* Effect.exit(ingest))).toBe(true);
-          expect(yield* recorded).toBe(25);
+          const [failsSecond = "", failsFirst = ""] = holders.slice(-2);
 
-          ledgers.failingRequest = 0;
-          yield* ingest;
-          expect(yield* recorded).toBe(26);
+          ledgers.failingRecipient = failsFirst;
+          assertTagged(yield* Effect.flip(ingest), "LedgerUnreachable");
+          expect(yield* recorded).toHaveLength(25);
+
+          ledgers.latestLedger = 210;
+          ledgers.failingRecipient = failsSecond;
+          assertTagged(yield* Effect.flip(ingest), "LedgerUnreachable");
+          expect(yield* recorded).toHaveLength(26);
         }),
     );
 
@@ -388,14 +391,16 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const before = yield* cursorRows;
 
-          paymentEvent(outsider(), alice, 4_000_000n);
+          paymentEvent(outsider(), alice, 4_000_000n, { asset: nativeAsset });
           expect(yield* listedDeposits(alice)).toEqual([]);
 
           yield* makeWalletCheckStale;
 
           const stale = yield* cursorRows;
 
-          expect(yield* listedDeposits(alice)).toHaveLength(1);
+          expect(
+            (yield* listedDeposits(alice)).map(({ asset }) => asset),
+          ).toEqual([nativeAsset]);
           expect(yield* cursorRows).toEqual(stale);
           expect(stale.map((row) => row.cursor)).toEqual(
             before.map((row) => row.cursor),
@@ -491,16 +496,28 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "catches up from near the latest ledger when the cursor is too old to resume from",
+      "catches up from near the latest ledger after a long outage and leaves the older deposits for the next ingest",
       () =>
         Effect.gen(function* () {
           const alice = addressOf(yield* fundedWallet("alice"));
 
-          ledgers.latestLedger = 20_500;
-          yield* placeCursor(100, 14 * 3600);
-          paymentEvent(outsider(), alice, 4_000_000n, { ledger: 20_450 });
+          yield* ingest;
+          yield* Database.use((db) =>
+            db.execute(
+              sql`update wallets set "depositCheckClosedAt" = now() - interval '14 hours'`,
+            ),
+          );
 
+          ledgers.latestLedger = 20_500;
+          paymentEvent(outsider(), alice, 3_000_000n, {
+            ledger: 5_000,
+            asset: nativeAsset,
+          });
+          paymentEvent(outsider(), alice, 4_000_000n, { ledger: 20_450 });
           expect(yield* listedDeposits(alice)).toHaveLength(1);
+
+          yield* ingest;
+          expect(yield* storedAmounts(alice)).toEqual([3_000_000n, 4_000_000n]);
         }),
     );
   },

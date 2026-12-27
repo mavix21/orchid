@@ -32,6 +32,7 @@ const pristine = () => ({
   events: new Array<EmulatedEvent>(),
   maxEventsPerResponse: Number.POSITIVE_INFINITY,
   failingRequest: 0,
+  failingRecipient: "",
   eventRequests: 0,
   down: false,
   signersRevoked: false,
@@ -255,6 +256,14 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
 
   const params = request.params ?? {};
   const cursor = params.pagination?.cursor;
+
+  if (
+    ledgers.failingRecipient !== "" &&
+    (params.filters ?? []).some(({ topics }) =>
+      topics.flat().includes(addressTopic(ledgers.failingRecipient)),
+    )
+  )
+    return rpcError;
 
   const startLedger =
     cursor === undefined ? params.startLedger : ledgerOfCursor(cursor);
