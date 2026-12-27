@@ -396,6 +396,27 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
         }),
     );
 
+    it.effect(
+      "a payment the fee payer cannot cover leaves the request open to pay once it is funded",
+      () =>
+        Effect.gen(function* () {
+          const { rosa, id } = yield* parties;
+          const order = orderFor(rosa, toMaria);
+          const draft = yield* draftPay(id, order);
+          const { feesUnlocked } = world.sponsor;
+
+          world.sponsor.feesUnlocked = 0n;
+          assertTagged(
+            yield* pay(id, order, approve(draft.request, rosa)),
+            "SponsorshipUnavailable",
+          );
+          assertTagged(yield* publicRead(id), "PaymentRequestOpen");
+
+          world.sponsor.feesUnlocked = feesUnlocked;
+          yield* payUntilPending(rosa, id, order);
+        }),
+    );
+
     it.effect("refuses a payment the requester cannot receive directly", () =>
       Effect.gen(function* () {
         const { maria, rosa, id } = yield* parties;

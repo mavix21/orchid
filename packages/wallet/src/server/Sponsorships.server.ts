@@ -282,10 +282,14 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
 
   const projected = projectedUse(commitment.reserves, use, capacity);
 
-  if (!held || held.reserves < commitment.reserves)
+  const locksReserves = commitment.reserves > 0;
+
+  if (locksReserves && (!held || held.reserves < commitment.reserves))
     yield* checkReserves(exposure, projected, budget);
 
   yield* checkFee(commitment.fee, use, capacity);
+
+  if (!locksReserves) return;
 
   if (held)
     yield* tx

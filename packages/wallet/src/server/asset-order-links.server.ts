@@ -82,29 +82,40 @@ export const authorizeLinkCleanup = Effect.fn(
   id: AssetOrderId,
   expired: Option.Option<LinkCleanup>,
   cleanup: LinkCleanup,
+  admit: Admission,
 ) {
   const db = yield* Database;
 
-  const written = yield* db
-    .update(assetOrders)
-    .set({
-      linkCleanupEnvelope: cleanup.envelope,
-      linkCleanupExpiresAt: DateTime.toDateUtc(cleanup.expiresAt),
-    })
-    .where(
-      and(
-        inNetwork,
-        eq(assetOrders.id, id),
-        Option.match(expired, {
-          onNone: () => isNull(assetOrders.linkCleanupEnvelope),
-          onSome: ({ envelope }) =>
-            eq(assetOrders.linkCleanupEnvelope, envelope),
-        }),
-      ),
-    )
-    .returning({ id: assetOrders.id });
+  const authorized = yield* db.transaction((tx) =>
+    Effect.gen(function* () {
+      const written = yield* tx
+        .update(assetOrders)
+        .set({
+          linkCleanupEnvelope: cleanup.envelope,
+          linkCleanupExpiresAt: DateTime.toDateUtc(cleanup.expiresAt),
+        })
+        .where(
+          and(
+            inNetwork,
+            eq(assetOrders.id, id),
+            Option.match(expired, {
+              onNone: () => isNull(assetOrders.linkCleanupEnvelope),
+              onSome: ({ envelope }) =>
+                eq(assetOrders.linkCleanupEnvelope, envelope),
+            }),
+          ),
+        )
+        .returning({ id: assetOrders.id });
 
-  if (written[0]) return cleanup;
+      if (!written[0]) return false;
+
+      yield* admit(tx, "protected");
+
+      return true;
+    }),
+  );
+
+  if (authorized) return cleanup;
 
   const winner = yield* linkCleanup(id);
 

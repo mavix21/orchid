@@ -191,6 +191,11 @@ export const currentLedger = () => ({
   closedAt: DateTime.nowUnsafe(),
 });
 
+const cleanupEnvelope = /^(G[A-Z2-7]{55})\./;
+
+export const isWorldCleanup = (envelope: string) =>
+  cleanupEnvelope.test(envelope);
+
 export const worldChain: Pick<
   Chain["Service"],
   | "issuer"

@@ -159,7 +159,8 @@ export class AssetOrders extends Context.Service<
       id: AssetOrderId,
       expired: Option.Option<LinkCleanup>,
       cleanup: LinkCleanup,
-    ): Effect.Effect<LinkCleanup, StoreFailure>;
+      admit: Admission,
+    ): Effect.Effect<LinkCleanup | SponsorshipUnavailable, StoreFailure>;
 
     linkCleaned(id: AssetOrderId): Effect.Effect<void, StoreFailure>;
   }
@@ -544,9 +545,10 @@ export class AssetOrders extends Context.Service<
           ),
         linkCleanup: (id) =>
           stored(linkCleanup(id).pipe(Effect.provideService(Database, db))),
-        authorizeLinkCleanup: (id, expired, cleanup) =>
+        authorizeLinkCleanup: (id, expired, cleanup, admit) =>
           stored(
-            authorizeLinkCleanup(id, expired, cleanup).pipe(
+            authorizeLinkCleanup(id, expired, cleanup, admit).pipe(
+              orSponsorshipUnavailable,
               Effect.provideService(Database, db),
             ),
           ),

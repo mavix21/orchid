@@ -76,6 +76,7 @@ import {
   amount,
   dbLayer,
   holdingsReader,
+  isWorldCleanup,
   ledgerDown,
   worldChain,
   payoutCompletesAfter,
@@ -186,7 +187,7 @@ const fakeChain = Layer.effect(
       holdings,
       ...worldChain,
       sponsorshipCommitment: (envelope) =>
-        world.submittedCleanups.some((cleanup) => cleanup.envelope === envelope)
+        isWorldCleanup(envelope)
           ? { reserves: 0, fee: 1_000n, source: feePayer, sequence: 1n }
           : real.sponsorshipCommitment(envelope),
       draftAsset: (addr, plan) =>
