@@ -1,6 +1,6 @@
 import { LinkIcon, ShareIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
   Field,
@@ -55,11 +55,8 @@ import {
 import { type Delivery, LinkStep, delivered, entering } from "./link-step";
 import { pageHidden, usePageDeparture } from "./page-departure";
 import { RecoveryAnswer, useRecovery } from "./recovery";
-import {
-  LinkEvent,
-  holdsUnsharedLink,
-  reduceLinkFlow,
-} from "./link-flow-state";
+import { LinkEvent, linkAtRisk, reduceLinkFlow } from "./link-flow-state";
+import { LinkDepartureAlert, useLinkDeparture } from "./link-departure";
 import { DeliveryActions, DeliveryNote, useLinkReveal } from "./link-reveal";
 import { LinkShareModal } from "./link-share-modal";
 import { type ShareResult, copyLink, shareLink } from "./share-link";
@@ -463,7 +460,7 @@ export function LinkFlow({
   asset: Asset;
   available: Amount;
   initialAmount: Option.Option<PositiveAmount>;
-  nav: (locked: boolean, edit?: () => void) => React.ReactNode;
+  nav: (edit?: () => void) => React.ReactNode;
   onChangeDestination: () => void;
 }) {
   const task = useWalletTask();
@@ -481,9 +478,9 @@ export function LinkFlow({
     () => send(LinkEvent.Concealed({ unloading: true })),
   );
 
-  const locked = holdsUnsharedLink(state.step);
-
-  useBlocker({ shouldBlockFn: () => locked, enableBeforeUnload: locked });
+  const departure = useLinkDeparture(linkAtRisk(state.step), () =>
+    send(LinkEvent.Left()),
+  );
 
   const review = (intent: PaymentLinkIntent) =>
     task.run(walletEffects.reviewPaymentLink(intent), (answer) =>
@@ -569,14 +566,13 @@ export function LinkFlow({
       sharing={Predicate.isTagged(state.step, "Sharing")}
       onShare={() => deliver(link, shareLink)}
       onCopy={() => deliver(link, copyLink)}
-      onLeave={() => send(LinkEvent.Left())}
+      onLeave={departure.ask}
     />
   );
 
   return (
     <>
       {nav(
-        locked,
         Predicate.isTagged(state.step, "Reviewed") ||
           Predicate.isTagged(state.step, "Renewing")
           ? edit
@@ -667,6 +663,7 @@ export function LinkFlow({
           );
         },
       })}
+      <LinkDepartureAlert departure={departure} />
     </>
   );
 }

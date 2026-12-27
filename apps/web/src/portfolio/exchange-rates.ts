@@ -1,5 +1,6 @@
 import {
   Amount,
+  type Asset,
   type Balance,
   baseAsset,
   nativeAsset,
@@ -9,7 +10,7 @@ import {
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 
-import { centDigits, moneyDigits } from "@/send/money";
+import { amountLabel, centDigits, moneyDigits } from "@/send/money";
 
 const hundredthsPerUnit = 100n;
 
@@ -49,6 +50,11 @@ const moneyLabel = (amount: Amount) => {
 };
 
 export const dollarsLabel = (dollars: Amount) => `$${moneyLabel(dollars)}`;
+
+export const exactAmountLabel = (amount: Amount, asset: Asset) =>
+  sameAsset(asset, baseAsset) && amount % unitsPerCent === 0n
+    ? dollarsLabel(amount)
+    : amountLabel(amount, asset);
 
 export const solesLabel = (dollars: Amount) =>
   `S/ ${moneyLabel(convertedToCents(dollars, solesHundredthsPerDollar))}`;

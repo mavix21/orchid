@@ -401,7 +401,7 @@ export function SendFlow({
   available: Amount;
   transfer: Option.Option<TransferId>;
   prefill: Option.Option<PrefilledSend>;
-  nav: (locked: boolean, edit?: () => void) => React.ReactNode;
+  nav: (edit?: () => void) => React.ReactNode;
   onTransfer: (id: Option.Option<TransferId>) => void;
 }) {
   const task = useWalletTask();
@@ -458,7 +458,7 @@ export function SendFlow({
 
   const withNav = (screen: React.ReactNode) => (
     <>
-      {nav(false)}
+      {nav()}
       {screen}
     </>
   );

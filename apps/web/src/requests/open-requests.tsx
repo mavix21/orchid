@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowDownLeftIcon, ShareIcon } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -18,10 +19,11 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 import { dayAndTime } from "@/locale/format";
-import { amountLabel } from "@/send/money";
+import { exactAmountLabel } from "@/portfolio/exchange-rates";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import { whenUnavailable } from "@/wallet/unavailable";
+import { TokenMark } from "@/components/token-mark";
 import { ScreenProblem } from "@/components/screen";
 import { m } from "@/paraglide/messages";
 
@@ -93,7 +95,7 @@ function RequestList({
   return (
     <section
       aria-labelledby="open-requests-title"
-      className="flex flex-col gap-3 px-5 pt-2 pb-4"
+      className="flex flex-col gap-3"
     >
       <h2 id="open-requests-title" className="text-label-lg">
         {m.payment_requests_open_title()}
@@ -102,7 +104,7 @@ function RequestList({
       <div role="list" className="flex flex-col gap-3">
         {requests.map((request) => {
           const labelled = {
-            amount: amountLabel(request.amount, request.asset),
+            amount: exactAmountLabel(request.amount, request.asset),
             created: createdOn(request),
           };
 
@@ -114,6 +116,9 @@ function RequestList({
               data-testid="open-request-row"
               data-request={request.id}
             >
+              <TokenMark asset={request.asset}>
+                <ArrowDownLeftIcon />
+              </TokenMark>
               <ItemContent>
                 <ItemTitle className="whitespace-nowrap">
                   {labelled.amount}
@@ -123,19 +128,23 @@ function RequestList({
                 )}
                 <ItemDescription>{labelled.created}</ItemDescription>
               </ItemContent>
-              <ItemFooter className="justify-end">
+              <ItemFooter>
                 <Button
                   size="sm"
+                  variant="secondary"
+                  className="flex-1"
                   disabled={cancelling}
                   onClick={() => sharing.open(request)}
                   aria-label={m.payment_request_share_again_label(labelled)}
                   data-testid="reshare-request"
                 >
+                  <ShareIcon />
                   {m.payment_request_share_again()}
                 </Button>
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="ghost"
+                  className="flex-1"
                   disabled={cancelling}
                   onClick={() => cancel(request.id)}
                   aria-label={m.payment_request_cancel_label(labelled)}
@@ -157,7 +166,7 @@ function RequestsUnavailable({ message }: { message: string }) {
   const router = useRouter();
 
   return (
-    <section className="flex flex-col gap-3 px-5 pt-2 pb-4">
+    <section className="flex flex-col gap-3">
       <h2 className="text-label-lg">
         {m.payment_requests_unavailable_title()}
       </h2>
