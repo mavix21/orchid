@@ -1,13 +1,8 @@
 import { Address, xdr } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  type Asset,
-  type UnclaimedFundsId,
-  baseAsset,
-  sameAsset,
-} from "../src/contract";
-import { depositAssets } from "../src/stellar/network";
+import { type Asset, type UnclaimedFundsId, baseAsset } from "../src/contract";
+import { assetContract } from "../src/stellar/network";
 import {
   bodyText,
   httpClientAnswering,
@@ -18,6 +13,8 @@ import {
 } from "./rpc-answering";
 
 const scanLimit = 10_000;
+const filtersPerRequest = 5;
+const topicsPerFilter = 5;
 const secondsPerLedger = 5;
 
 interface EmulatedEvent {
@@ -53,16 +50,6 @@ const addressTopic = (address: string) =>
 
 const assetTopic = ({ asset = baseAsset }: EventOptions) =>
   encoded(xdr.ScVal.scvString(asset.id));
-
-const contractOf = ({ asset = baseAsset }: EventOptions) => {
-  const contract = [...depositAssets].find(([, issued]) =>
-    sameAsset(issued, asset),
-  );
-
-  if (contract === undefined) throw new Error(`${asset.id} has no contract`);
-
-  return contract[0];
-};
 
 const amountValue = (amount: bigint) =>
   xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: 0n, lo: amount }));
@@ -108,7 +95,7 @@ const recorded = (
 
   const event = {
     id: eventId(ledger, transaction, nextIndex(ledger, transaction)),
-    contractId: contractOf(options),
+    contractId: assetContract(options.asset ?? baseAsset),
     ledger,
     txHash: options.hash ?? crypto.randomUUID().replaceAll("-", "").repeat(2),
     topic,
@@ -279,9 +266,14 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
   )
     return rangeError;
 
-  const filter = params.filters?.[0];
+  const filters = params.filters ?? [];
 
-  if (filter === undefined) return rpcError;
+  if (
+    filters.length === 0 ||
+    filters.length > filtersPerRequest ||
+    filters.some(({ topics }) => topics.length > topicsPerFilter)
+  )
+    return rpcError;
 
   const endLedger = Math.min(ledgers.latestLedger + 1, startLedger + scanLimit);
 
@@ -297,8 +289,10 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
         event.ledger >= startLedger &&
         event.ledger < endLedger &&
         (cursor === undefined || event.id > cursor) &&
-        filter.contractIds.includes(event.contractId) &&
-        matches(event, filter.topics),
+        filters.some(
+          ({ contractIds, topics }) =>
+            contractIds.includes(event.contractId) && matches(event, topics),
+        ),
     );
 
   const page = found.slice(0, limit);

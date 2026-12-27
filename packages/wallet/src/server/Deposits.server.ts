@@ -1,5 +1,5 @@
 import { Database } from "@workspace/db";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
@@ -32,9 +32,17 @@ export interface DepositCheck {
   readonly closedAt: DateTime.Utc;
 }
 
+export interface WalletCheck {
+  readonly address: AccountAddress;
+  readonly ledger: Option.Option<number>;
+}
+
 export type DepositAdvance = Data.TaggedEnum<{
   Feed: { readonly cursor: DepositCursor };
-  Wallet: { readonly address: AccountAddress; readonly check: DepositCheck };
+  Wallets: {
+    readonly addresses: ReadonlyArray<AccountAddress>;
+    readonly check: DepositCheck;
+  };
 }>;
 
 export const DepositAdvance = Data.taggedEnum<DepositAdvance>();
@@ -48,6 +56,10 @@ export class Deposits extends Context.Service<
     checked(
       address: AccountAddress,
     ): Effect.Effect<Option.Option<DepositCheck>, StoreFailure>;
+    checkedBefore(
+      ledger: number,
+      limit: number,
+    ): Effect.Effect<ReadonlyArray<WalletCheck>, StoreFailure>;
     store(
       events: ReadonlyArray<AssetEvent>,
       advance: Option.Option<DepositAdvance>,
@@ -109,6 +121,39 @@ export class Deposits extends Context.Service<
                         }),
                   ),
                 ),
+              ),
+            ),
+        );
+
+      const checkedBefore = (ledger: number, limit: number) =>
+        stored(
+          db
+            .select({
+              address: wallets.address,
+              ledger: wallets.depositCheckLedger,
+            })
+            .from(wallets)
+            .where(
+              and(
+                eq(wallets.network, network),
+                eq(wallets.status, "active"),
+                or(
+                  isNull(wallets.depositCheckLedger),
+                  lt(wallets.depositCheckLedger, ledger),
+                ),
+              ),
+            )
+            .orderBy(
+              sql`${wallets.depositCheckLedger} asc nulls last`,
+              asc(wallets.address),
+            )
+            .limit(limit)
+            .pipe(
+              Effect.map((rows) =>
+                rows.map((row): WalletCheck => ({
+                  address: Schema.decodeSync(AccountAddress)(row.address),
+                  ledger: Option.fromNullishOr(row.ledger),
+                })),
               ),
             ),
         );
@@ -235,8 +280,8 @@ export class Deposits extends Context.Service<
 
               if (Option.isNone(advance)) return;
 
-              if (DepositAdvance.$is("Wallet")(advance.value)) {
-                const { address, check } = advance.value;
+              if (DepositAdvance.$is("Wallets")(advance.value)) {
+                const { addresses, check } = advance.value;
 
                 yield* tx
                   .update(wallets)
@@ -246,7 +291,7 @@ export class Deposits extends Context.Service<
                   })
                   .where(
                     and(
-                      eq(wallets.address, address),
+                      inArray(wallets.address, addresses),
                       eq(wallets.network, network),
                     ),
                   );
@@ -281,7 +326,7 @@ export class Deposits extends Context.Service<
           ),
         );
 
-      return Deposits.of({ cursor, checked, store });
+      return Deposits.of({ cursor, checked, checkedBefore, store });
     }),
   );
 }

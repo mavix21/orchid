@@ -1,14 +1,20 @@
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { type AccountAddress, type Asset, UnclaimedFundsId } from "../contract";
+import {
+  type AccountAddress,
+  type Asset,
+  UnclaimedFundsId,
+  needsTrustline,
+} from "../contract";
 import { depositLedgerScan } from "../policy";
-import { depositAssets, usdcContract } from "../stellar/network";
+import { assetContract, usdcContract } from "../stellar/network";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { StellarRpc } from "../stellar/ledger.server";
 
@@ -40,7 +46,8 @@ export const EventsStart = Data.taggedEnum<EventsStart>();
 
 export interface EventsQuery {
   readonly start: EventsStart;
-  readonly wallet: Option.Option<AccountAddress>;
+  readonly asset: Asset;
+  readonly recipients: Option.Option<ReadonlyArray<AccountAddress>>;
   readonly limit: number;
 }
 
@@ -56,14 +63,18 @@ export interface EventsPage {
   readonly cursorClosedAt: Option.Option<DateTime.Utc>;
 }
 
+export interface DepositWindow {
+  readonly oldestLedger: number;
+  readonly recentLedger: number;
+}
+
 export interface DepositChain {
   readonly depositFeed: string;
+  readonly recipientsPerRead: number;
+  readonly depositWindow: Effect.Effect<DepositWindow, ChainUnreachable>;
   resumeDeposits<E>(
     cursor: Effect.Effect<Option.Option<DepositPosition>, E>,
   ): Effect.Effect<EventsStart, ChainUnreachable | E>;
-  catchUpDeposits(
-    scannedLedger: Option.Option<number>,
-  ): Effect.Effect<EventsStart, ChainUnreachable>;
   assetEvents(query: EventsQuery): Effect.Effect<EventsPage, ChainUnreachable>;
 }
 
@@ -71,7 +82,6 @@ const EventCursor = Schema.String.check(Schema.isPattern(/^\d{19}-\d{10}$/u));
 
 const RawAssetEvent = Schema.Struct({
   id: EventCursor,
-  contractId: Schema.String,
   ledgerClosedAt: Schema.DateTimeUtcFromString,
   txHash: Schema.String,
   topic: Schema.Array(Schema.String),
@@ -97,17 +107,20 @@ const ledgerOfCursor = (cursor: string) =>
 
 const symbolTopic = (name: string) => xdr.ScVal.scvSymbol(name).toXDR("base64");
 
-const topicsFor = (wallet: Option.Option<AccountAddress>) => {
-  const to = Option.match(wallet, {
-    onNone: () => "*",
-    onSome: (address) => new Address(address).toScVal().toXDR("base64"),
-  });
+const filtersPerRead = 5;
+const topicsPerFilter = 5;
 
-  return [
+const topicsFor = ({ asset, recipients }: EventsQuery) =>
+  Option.match(recipients, {
+    onNone: () => ["*"],
+    onSome: (addresses) =>
+      addresses.map((address) =>
+        new Address(address).toScVal().toXDR("base64"),
+      ),
+  }).flatMap((to) => [
     [symbolTopic("transfer"), "*", to, "*"],
-    [symbolTopic("mint"), to, "*"],
-  ];
-};
+    ...(needsTrustline(asset) ? [[symbolTopic("mint"), to, "*"]] : []),
+  ]);
 
 const textOf = (value: xdr.ScVal) =>
   Match.value(value).pipe(
@@ -139,7 +152,10 @@ const unclaimedFundsOf = (address: Address) =>
     `000000${bytesToHex(address.toBuffer())}`,
   );
 
-const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
+const assetEventOf = (
+  raw: RawAssetEvent,
+  asset: Asset,
+): Option.Option<AssetEvent> => {
   const topics = raw.topic.map((topic) => xdr.ScVal.fromXDR(topic, "base64"));
   const [kind, ...rest] = topics;
 
@@ -182,11 +198,8 @@ const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
           }),
         )
       : Option.map(
-          Option.all({
-            asset: Option.fromUndefinedOr(depositAssets.get(raw.contractId)),
-            amount: amountOf(xdr.ScVal.fromXDR(raw.value, "base64")),
-          }),
-          ({ asset, amount }): AssetEvent =>
+          amountOf(xdr.ScVal.fromXDR(raw.value, "base64")),
+          (amount): AssetEvent =>
             AssetEvent.Payment({
               eventId: raw.id,
               from: from.toString(),
@@ -202,9 +215,10 @@ const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
 
 const readable = (
   raw: RawAssetEvent,
+  asset: Asset,
 ): Effect.Effect<Option.Option<AssetEvent>> =>
   Effect.try({
-    try: () => assetEventOf(raw),
+    try: () => assetEventOf(raw, asset),
     catch: (cause) => cause,
   }).pipe(
     Effect.catch((cause) =>
@@ -245,35 +259,30 @@ const resumeDeposits = (rpc: StellarRpc) =>
     return EventsStart.FromLedger({ ledger: window.oldestLedger });
   });
 
-const catchUpDeposits = (rpc: StellarRpc) =>
-  Effect.fn("Chain.catchUpDeposits")(function* (
-    scannedLedger: Option.Option<number>,
-  ) {
-    if (Option.isSome(scannedLedger))
-      return EventsStart.FromLedger({ ledger: scannedLedger.value });
-
-    const window = yield* rpc.call("getHealth", {}, RawHealth);
-
-    return EventsStart.FromLedger({
-      ledger: Math.max(
-        window.oldestLedger,
-        window.latestLedger - (depositLedgerScan - 1),
+const depositWindow = (rpc: StellarRpc) =>
+  rpc.call("getHealth", {}, RawHealth).pipe(
+    Effect.map(({ oldestLedger, latestLedger }) => ({
+      oldestLedger,
+      recentLedger: Math.max(
+        oldestLedger,
+        latestLedger - (depositLedgerScan - 1),
       ),
-    });
-  });
+    })),
+  );
 
 export const depositChain = (rpc: StellarRpc): DepositChain => ({
   depositFeed: usdcContract,
   resumeDeposits: resumeDeposits(rpc),
-  catchUpDeposits: catchUpDeposits(rpc),
+  recipientsPerRead: filtersPerRead * topicsPerFilter,
+  depositWindow: depositWindow(rpc),
   assetEvents: Effect.fn("Chain.assetEvents")(function* (query: EventsQuery) {
-    const filters = [
-      {
+    const filters = Arr.chunksOf(topicsFor(query), topicsPerFilter).map(
+      (topics) => ({
         type: "contract",
-        contractIds: [...depositAssets.keys()],
-        topics: topicsFor(query.wallet),
-      },
-    ];
+        contractIds: [assetContract(query.asset)],
+        topics,
+      }),
+    );
 
     const reply = yield* rpc.call(
       "getEvents",
@@ -296,7 +305,9 @@ export const depositChain = (rpc: StellarRpc): DepositChain => ({
     const truncated = last !== undefined && last.id === reply.cursor;
     const drained = !truncated && cursorLedger >= reply.latestLedger;
 
-    const events = yield* Effect.forEach(reply.events, readable);
+    const events = yield* Effect.forEach(reply.events, (raw) =>
+      readable(raw, query.asset),
+    );
 
     return {
       events: events.flatMap((event) =>

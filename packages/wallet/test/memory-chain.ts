@@ -362,8 +362,8 @@ export const memoryChain = Layer.succeed(
     depositFeed: "memory-ledger",
     resumeDeposits: (cursor) =>
       Effect.as(cursor, EventsStart.FromLedger({ ledger: 0 })),
-    catchUpDeposits: () =>
-      Effect.succeed(EventsStart.FromLedger({ ledger: 0 })),
+    recipientsPerRead: 1,
+    depositWindow: Effect.succeed({ oldestLedger: 0, recentLedger: 0 }),
     assetEvents: () =>
       Effect.suspend(() =>
         world.ledgerDown
