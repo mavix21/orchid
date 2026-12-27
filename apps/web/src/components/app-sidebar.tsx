@@ -1,4 +1,5 @@
 import {
+  ChartPieIcon,
   ClockIcon,
   HouseIcon,
   MoonIcon,
@@ -24,6 +25,8 @@ import * as Option from "effect/Option";
 import { BrandLogo } from "@/components/brand-logo";
 import { useTheme } from "@/components/theme-provider";
 import { FlowerAvatar } from "@/components/flower-avatar";
+import { matchesHomeView, portfolioSearch } from "@/home/home-view";
+import { NewBalanceBadge } from "@/portfolio/new-balance-badge";
 import { m } from "@/paraglide/messages";
 import { useSavedUsername } from "@/wallet/use-saved-username";
 
@@ -96,9 +99,25 @@ export function AppSidebar() {
           <nav aria-label={m.nav_main()}>
             <SidebarMenu>
               <SidebarMenuItem>
-                <Link to="/home" className={sidebarMenuButtonVariants()}>
+                <Link
+                  to="/home"
+                  activeOptions={matchesHomeView}
+                  className={sidebarMenuButtonVariants()}
+                >
                   <HouseIcon />
-                  <span>{m.nav_home()}</span>
+                  <span>{m.nav_wallet()}</span>
+                </Link>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <Link
+                  to="/home"
+                  search={portfolioSearch}
+                  activeOptions={matchesHomeView}
+                  className={sidebarMenuButtonVariants()}
+                >
+                  <ChartPieIcon />
+                  <span>{m.nav_portfolio()}</span>
+                  <NewBalanceBadge />
                 </Link>
               </SidebarMenuItem>
               <SidebarMenuItem>

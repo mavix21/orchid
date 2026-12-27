@@ -10,12 +10,17 @@ import {
 } from "@workspace/wallet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { RecentActivity } from "@/activity/recent-activity";
 import { WillowLauncher } from "@/agent/willow-launcher";
-import { BalanceHeader } from "@/components/balance-header";
+import { FlowerAvatar } from "@/components/flower-avatar";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
+import { DollarBalance } from "@/home/dollar-balance";
+import { HomeSearch, homeViewOf } from "@/home/home-view";
+import { useBalanceNotice } from "@/portfolio/noticed-store";
+import { PortfolioView } from "@/portfolio/portfolio-view";
 import { SavingsEntry } from "@/savings/savings-entry";
 import {
   type DeviceHome,
@@ -31,16 +36,21 @@ import { m } from "@/paraglide/messages";
 export const Route = createFileRoute("/_wallet/_app/home")({
   ssr: rendersForSession,
   pendingMs: 0,
-  pendingComponent: HomeSkeleton,
+  pendingComponent: HomeLoading,
+  validateSearch: Schema.toStandardSchemaV1(HomeSearch),
   loader: ({ cause }) => readHome(cause === "stay"),
   component: HomeScreen,
 });
+
+function HomeLoading() {
+  return <HomeSkeleton view={homeViewOf(Route.useSearch())} />;
+}
 
 function HomeScreen() {
   const shown = useHomeRead(Route.id, Route.useLoaderData());
 
   return Option.match(shown, {
-    onNone: () => <HomeSkeleton />,
+    onNone: () => <HomeLoading />,
     onSome: (home) => <HomeView home={home} />,
   });
 }
@@ -69,6 +79,9 @@ function Home({
   activity: ActivityOutcome;
 }) {
   const router = useRouter();
+  const view = homeViewOf(Route.useSearch());
+
+  useBalanceNotice(holding, view === "portfolio");
 
   const dollars =
     holding.balances.find((balance) => balance.asset.id === baseAsset.id)
@@ -76,20 +89,42 @@ function Home({
 
   return (
     <Screen>
-      <main className="flex flex-1 flex-col gap-10 px-5 pt-2 pb-40 md:pb-24">
-        <BalanceHeader username={holding.profile.username} dollars={dollars} />
-        {Option.isSome(arrival) ? (
-          <WaitingPayment
-            key={arrival.value.id}
-            payment={arrival.value}
-            onReceived={() => router.invalidate()}
-          />
-        ) : null}
-        <SavingsEntry />
-        <RecentActivity activity={activity} />
+      <main className="flex flex-1 flex-col gap-5 px-5 pt-2 pb-40 md:pb-24">
+        <Holder username={holding.profile.username} />
+        {view === "portfolio" ? (
+          <PortfolioView balances={holding.balances} />
+        ) : (
+          <>
+            <DollarBalance dollars={dollars} />
+            {Option.isSome(arrival) ? (
+              <WaitingPayment
+                key={arrival.value.id}
+                payment={arrival.value}
+                onReceived={() => router.invalidate()}
+              />
+            ) : null}
+            <SavingsEntry />
+            <RecentActivity activity={activity} />
+          </>
+        )}
       </main>
       <WillowLauncher holding={holding} />
     </Screen>
+  );
+}
+
+function Holder({ username }: { username: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <FlowerAvatar username={username} />
+      <p
+        className="flex-1 truncate text-label-lg"
+        data-testid="home-username"
+        data-username={username}
+      >
+        @{username}
+      </p>
+    </div>
   );
 }
 

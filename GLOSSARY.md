@@ -108,6 +108,12 @@ _Avoid_: Webview when talking to users.
 **Deposit**: USDC that reached a wallet from outside Orchid, such as an exchange or another wallet app, read from the network's asset events and listed in activity.
 _Avoid_: Payment or transfer when the money did not go through Orchid.
 
+**Noticed deposit**: A rise in a wallet's balance of an asset other than USDC that the holder's device saw between two reads and no recorded activity explains. It is dated when the device noticed it, names no sender and stays on that device.
+_Avoid_: Deposit, which is recorded from the network's asset events.
+
+**Portfolio**: Every asset a wallet holds, each in its own units, with an estimated total in dollars. The dollar balance on its own is what the holder sends as dollars.
+_Avoid_: Total balance.
+
 **Yield route**: The fixed path by which a holder's USDC can earn in a vault and return to their wallet. The wallet's network setting decides which one applies, and savings is offered only while it verifies.
 _Avoid_: Bridge or chain when talking to users.
 
@@ -129,6 +135,8 @@ Product names in English:
 
 | Spanish         | English         |
 | --------------- | --------------- |
+| Billetera       | Wallet          |
+| Portafolio      | Portfolio       |
 | Ahorro          | Savings         |
 | No disponible   | Unavailable     |
 | Sin activar     | Not activated   |

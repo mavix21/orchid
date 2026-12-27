@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { ActivityEntry, PaidRequest } from "@workspace/wallet";
+import type { PaidRequest } from "@workspace/wallet";
 
 import { ActivityRow } from "@/components/activity-row";
 import { deferred } from "@/components/deferred";
-import { entryKey, paidRequestOf } from "./entry";
+import { type ListedEntry, entryKey, paidRequestOf } from "./entry";
 
 const ActivityDetail = deferred(() =>
   import("./activity-detail").then(({ ActivityDetail }) => ActivityDetail),
@@ -13,11 +13,11 @@ export function ActivityList({
   entries,
   paidRequests,
 }: {
-  entries: ReadonlyArray<ActivityEntry>;
+  entries: ReadonlyArray<ListedEntry>;
   paidRequests: ReadonlyArray<PaidRequest>;
 }) {
   const [detail, setDetail] = useState<{
-    entry: ActivityEntry;
+    entry: ListedEntry;
     open: boolean;
   }>();
 

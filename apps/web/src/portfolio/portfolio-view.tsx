@@ -1,0 +1,96 @@
+import { type Balance, baseAsset, sameAsset } from "@workspace/wallet";
+import * as Option from "effect/Option";
+
+import { DollarFigure } from "@/components/dollar-figure";
+import { TokenIcon } from "@/components/token-icon";
+import { HomeCard } from "@/home/home-card";
+import { amountLabel } from "@/send/money";
+import { m } from "@/paraglide/messages";
+import {
+  dollarsLabel,
+  dollarsOf,
+  estimatedTotal,
+  solesLabel,
+} from "./exchange-rates";
+
+export function PortfolioView({
+  balances,
+}: {
+  balances: ReadonlyArray<Balance>;
+}) {
+  const total = estimatedTotal(balances);
+  const held = balances.filter(({ amount }) => amount > 0n);
+
+  return (
+    <>
+      <HomeCard view="portfolio">
+        <div className="flex flex-col gap-1 pb-2">
+          <p className="text-body text-muted-foreground">
+            {m.portfolio_total()}
+          </p>
+          <DollarFigure
+            dollars={total}
+            className="text-display"
+            data-testid="portfolio-total"
+          />
+          <p className="text-body text-muted-foreground">
+            ≈ {solesLabel(total)}
+          </p>
+        </div>
+      </HomeCard>
+      {held.length === 0 ? null : (
+        <section
+          aria-labelledby="currencies-title"
+          className="flex flex-col gap-4 pt-2"
+        >
+          <h2 id="currencies-title" className="text-label-lg">
+            {m.portfolio_currencies()}
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {held.map((balance) => (
+              <CurrencyCard key={balance.asset.id} balance={balance} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function CurrencyCard({ balance }: { balance: Balance }) {
+  const { asset, amount } = balance;
+  const isDollars = sameAsset(asset, baseAsset);
+
+  return (
+    <li
+      data-testid="held-currency"
+      data-asset={asset.id}
+      className="flex items-center gap-3 rounded-lg border bg-card p-4 dark:border-card"
+    >
+      <TokenIcon asset={asset} size="lg" />
+      <div className="flex flex-1 flex-col gap-1">
+        <p className="text-label font-semibold">
+          {isDollars ? m.portfolio_dollars() : asset.code}
+        </p>
+        {isDollars ? (
+          <p className="text-caption text-muted-foreground">{asset.code}</p>
+        ) : null}
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <p className="text-label-lg tabular-nums">
+          {isDollars ? dollarsLabel(amount) : amountLabel(amount, asset)}
+        </p>
+        {isDollars
+          ? null
+          : Option.match(dollarsOf(balance), {
+              onNone: () => null,
+              onSome: (dollars) => (
+                <p className="text-caption text-muted-foreground tabular-nums">
+                  ≈ {dollarsLabel(dollars)}
+                </p>
+              ),
+            })}
+      </div>
+    </li>
+  );
+}

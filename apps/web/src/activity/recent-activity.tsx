@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import type { ActivityOutcome } from "@workspace/wallet";
+import type { ActivityOutcome, RequestActivityPage } from "@workspace/wallet";
 import * as Predicate from "effect/Predicate";
 
 import { ActivityList } from "./activity-list";
 
+import { useNoticedDeposits } from "@/portfolio/noticed-store";
+import { withNoticedDeposits } from "@/portfolio/noticed-balances";
 import { m } from "@/paraglide/messages";
 
 const recentCount = 5;
@@ -34,18 +36,32 @@ export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
         </Link>
       </div>
       {Predicate.isTagged(activity, "RequestActivityPage") ? (
-        activity.page.entries.length === 0 ? (
-          <NoEntries />
-        ) : (
-          <ActivityList
-            entries={activity.page.entries.slice(0, recentCount)}
-            paidRequests={activity.paidRequests}
-          />
-        )
+        <RecentEntries activity={activity} />
       ) : (
         <ActivityProblem />
       )}
     </section>
+  );
+}
+
+function RecentEntries({
+  activity: { page, paidRequests },
+}: {
+  activity: RequestActivityPage;
+}) {
+  const entries = withNoticedDeposits(
+    page.entries,
+    useNoticedDeposits(),
+    page.next !== undefined,
+  );
+
+  return entries.length === 0 ? (
+    <NoEntries />
+  ) : (
+    <ActivityList
+      entries={entries.slice(0, recentCount)}
+      paidRequests={paidRequests}
+    />
   );
 }
 

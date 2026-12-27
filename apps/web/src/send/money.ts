@@ -4,9 +4,26 @@ import {
   type Amount,
   type Asset,
   type RecipientCannotReceive,
+  baseAsset,
   formatAmount,
   precisionOf,
 } from "@workspace/wallet";
+
+import { formattingLocale } from "@/locale/format";
+
+export const centDigits = 2;
+
+export const moneyDigits = (amount: Amount) => {
+  const [units = "0", fraction = ""] = formatAmount(
+    amount,
+    precisionOf(baseAsset),
+  ).split(".");
+
+  return {
+    whole: BigInt(units).toLocaleString(formattingLocale()),
+    cents: fraction.slice(0, centDigits).padEnd(centDigits, "0"),
+  };
+};
 
 export const amountLabel = (amount: Amount, asset: Asset) =>
   `${formatAmount(amount, precisionOf(asset))} ${asset.code}`;

@@ -6,25 +6,19 @@ import {
 } from "@workspace/wallet";
 import { cn } from "@workspace/ui/lib/utils";
 
-import { formattingLocale } from "@/locale/format";
-
-const centDigits = 2;
+import { moneyDigits } from "@/send/money";
 
 export function DollarFigure({
   dollars,
   className,
   ...props
 }: { dollars: Amount } & Omit<React.ComponentProps<"p">, "children">) {
-  const amount = formatAmount(dollars, precisionOf(baseAsset));
-  const [units = "0", fraction = ""] = amount.split(".");
-
-  const whole = BigInt(units).toLocaleString(formattingLocale());
-  const cents = fraction.slice(0, centDigits).padEnd(centDigits, "0");
+  const { whole, cents } = moneyDigits(dollars);
 
   return (
     <p
       className={cn("flex items-baseline font-display", className)}
-      data-amount={amount}
+      data-amount={formatAmount(dollars, precisionOf(baseAsset))}
       {...props}
     >
       <span>${whole}</span>
