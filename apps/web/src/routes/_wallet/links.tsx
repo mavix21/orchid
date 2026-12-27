@@ -50,7 +50,7 @@ import { ResultButton } from "@/links/link-result";
 import { useLinkReveal } from "@/links/link-reveal";
 import { RecoveryAnswer, useRecovery } from "@/links/recovery";
 import { OpenRequests } from "@/requests/open-requests";
-import { estimatedTotal, exactAmountLabel } from "@/portfolio/exchange-rates";
+import { exactAmountLabel, exactDollarTotal } from "@/portfolio/exchange-rates";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import {
   UnavailableNotice,
@@ -316,6 +316,31 @@ function ReceivedLinks({
   );
 }
 
+function UnclaimedFigure({
+  links,
+}: {
+  links: ReadonlyArray<ListedPaymentLink>;
+}) {
+  return Option.match(exactDollarTotal(links), {
+    onNone: () => (
+      <>
+        <h1 className="text-label text-muted-foreground">
+          {m.links_unclaimed_count()}
+        </h1>
+        <p className="font-display text-display">{links.length}</p>
+      </>
+    ),
+    onSome: (dollars) => (
+      <>
+        <h1 className="text-label text-muted-foreground">
+          {m.links_unclaimed_total()}
+        </h1>
+        <DollarFigure dollars={dollars} className="text-display" />
+      </>
+    ),
+  });
+}
+
 function UnclaimedTotal({
   links,
 }: {
@@ -323,7 +348,7 @@ function UnclaimedTotal({
 }) {
   return (
     <section className="flex flex-col gap-4 rounded-4xl bg-card p-4.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap-reverse items-center gap-2">
         <div className="flex flex-1 flex-col gap-1">
           {links.length === 0 ? (
             <>
@@ -336,20 +361,14 @@ function UnclaimedTotal({
             </>
           ) : (
             <>
-              <h1 className="text-label text-muted-foreground">
-                {m.links_unclaimed_total()}
-              </h1>
-              <DollarFigure
-                dollars={estimatedTotal(links)}
-                className="text-display"
-              />
+              <UnclaimedFigure links={links} />
               <p className="text-body text-pretty text-muted-foreground">
                 {m.links_open_note()}
               </p>
             </>
           )}
         </div>
-        <BloomEnvelope className="size-32 shrink-0 md:size-40" />
+        <BloomEnvelope className="mx-auto size-32 shrink-0 md:size-40" />
       </div>
       <Button
         className="w-full"
@@ -453,7 +472,7 @@ function OpenLinkRow({
         <ItemTitle className="whitespace-nowrap">{amount}</ItemTitle>
         <ItemDescription>{created}</ItemDescription>
       </ItemContent>
-      <ItemFooter>
+      <ItemFooter className="flex-wrap">
         {link.savedOnDevice ? (
           <Button
             size="sm"

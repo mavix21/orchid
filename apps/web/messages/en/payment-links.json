@@ -130,6 +130,7 @@
   "links_open_title": "Your open links",
   "links_open_note": "While nobody has used a link, you can take its money back.",
   "links_unclaimed_total": "In unclaimed links",
+  "links_unclaimed_count": "Unclaimed links",
   "links_empty_title": "Send dollars with a link",
   "links_empty_note": "Share it in any chat. Whoever opens it gets the money, even if they don't have Orchid yet.",
   "links_none": "You don't have any open links.",

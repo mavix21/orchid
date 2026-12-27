@@ -130,6 +130,7 @@
   "links_open_title": "Tus links abiertos",
   "links_open_note": "Mientras nadie use un link, puedes recuperar su dinero.",
   "links_unclaimed_total": "En links sin cobrar",
+  "links_unclaimed_count": "Links sin cobrar",
   "links_empty_title": "Envía dólares con un link",
   "links_empty_note": "Compártelo en cualquier chat. Quien lo abra recibe el dinero, aunque todavía no tenga Orchid.",
   "links_none": "No tienes links abiertos.",
