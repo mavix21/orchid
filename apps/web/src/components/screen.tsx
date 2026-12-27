@@ -26,8 +26,9 @@ export function Screen({
   if (placement === "shell")
     return (
       <div
+        data-slot="screen"
         className={cn(
-          "mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background pt-safe text-foreground md:min-h-0 md:max-w-xl md:flex-1 md:bg-transparent md:pt-14",
+          "mx-auto flex min-h-dvh w-full max-w-md flex-col pt-safe text-foreground md:min-h-0 md:max-w-xl md:flex-1 md:pt-14",
           className,
         )}
       >
@@ -36,7 +37,10 @@ export function Screen({
     );
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground md:bg-canvas md:px-6 md:pb-20">
+    <div
+      data-slot="screen"
+      className="flex min-h-dvh w-full flex-col text-foreground max-md:canvas-panel md:bg-canvas md:px-6 md:pb-20"
+    >
       <div className="hidden h-20 shrink-0 items-center md:flex">
         <BrandLogo />
       </div>

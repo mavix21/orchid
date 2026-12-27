@@ -73,7 +73,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           {`Promise.allSettled([document.fonts.load('1em "Geist Variable"'),document.fonts.load('1em "Bricolage Grotesque Variable"')])`}
         </ScriptOnce>
       </head>
-      <body>
+      <body className="max-md:has-data-[slot=screen]:bg-canvas">
         <ThemeProvider>{children}</ThemeProvider>
         <Scripts />
       </body>
