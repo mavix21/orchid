@@ -1,4 +1,4 @@
-import { ArrowDownLeftIcon, LinkIcon, WalletIcon } from "lucide-react";
+import { LinkIcon, WalletIcon } from "lucide-react";
 import { Badge } from "@workspace/ui/components/badge";
 import {
   Item,
@@ -9,7 +9,11 @@ import {
   ItemTitle,
 } from "@workspace/ui/components/item";
 import { cn } from "@workspace/ui/lib/utils";
-import { type PaymentRequestPaid, Profile } from "@workspace/wallet";
+import {
+  type ActivityEntry,
+  type PaymentRequestPaid,
+  Profile,
+} from "@workspace/wallet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -19,7 +23,6 @@ import { OrchidBloom } from "@/components/orchid-bloom";
 import {
   type Direction,
   type EntryMedia,
-  type ListedEntry,
   type Party,
   createdWhen,
   isLinkClaimer,
@@ -43,15 +46,6 @@ export function EntryAvatar({ media }: { media: EntryMedia }) {
     return (
       <ItemMedia variant="icon">
         <LinkIcon absoluteStrokeWidth />
-      </ItemMedia>
-    );
-
-  if (media === "incoming")
-    return (
-      <ItemMedia>
-        <span className="flex size-10 items-center justify-center rounded-full bg-accent text-icon-accent">
-          <ArrowDownLeftIcon absoluteStrokeWidth className="size-5" />
-        </span>
       </ItemMedia>
     );
 
@@ -98,7 +92,7 @@ export function ActivityRow({
   paidRequest,
   onOpen,
 }: {
-  entry: ListedEntry;
+  entry: ActivityEntry;
   paidRequest: Option.Option<PaymentRequestPaid>;
   onOpen: () => void;
 }) {

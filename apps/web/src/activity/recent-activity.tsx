@@ -6,8 +6,6 @@ import * as Predicate from "effect/Predicate";
 
 import { ActivityList } from "./activity-list";
 
-import { useNoticedDeposits } from "@/portfolio/noticed-store";
-import { withNoticedDeposits } from "@/portfolio/noticed-balances";
 import { m } from "@/paraglide/messages";
 
 const recentCount = 5;
@@ -49,17 +47,11 @@ function RecentEntries({
 }: {
   activity: RequestActivityPage;
 }) {
-  const entries = withNoticedDeposits(
-    page.entries,
-    useNoticedDeposits(),
-    page.next !== undefined,
-  );
-
-  return entries.length === 0 ? (
+  return page.entries.length === 0 ? (
     <NoEntries />
   ) : (
     <ActivityList
-      entries={entries.slice(0, recentCount)}
+      entries={page.entries.slice(0, recentCount)}
       paidRequests={paidRequests}
     />
   );

@@ -18,7 +18,7 @@ import {
   type SponsorshipUnavailable,
 } from "../contract";
 import { maxSponsoredTrustlines } from "../policy";
-import { assetColumns, assetFromColumns, network } from "../record-network";
+import { assetFromColumns, network, trustlineColumns } from "../record-network";
 import {
   Applied,
   Expired,
@@ -361,7 +361,7 @@ export class AssetOrders extends Context.Service<
       const line = (wallet: AccountAddress, asset: Asset) => ({
         address: wallet,
         network,
-        ...assetColumns(asset),
+        ...trustlineColumns(asset),
       });
 
       const track = (tx: Transaction, wallet: AccountAddress, asset: Asset) =>
@@ -372,7 +372,7 @@ export class AssetOrders extends Context.Service<
         wallet: AccountAddress,
         asset: Asset,
       ) => {
-        const { code, issuer } = assetColumns(asset);
+        const { code, issuer } = trustlineColumns(asset);
 
         return executor
           .delete(trustlines)

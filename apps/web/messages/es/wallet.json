@@ -61,7 +61,6 @@
   "activity_deposit_detail": "Llegó desde otra billetera o exchange.",
   "portfolio_currencies": "Tus monedas",
   "portfolio_dollars": "Dólares",
-  "activity_received_asset": "Recibiste {asset}",
   "activity_now": "Ahora",
   "activity_today": "Hoy, {time}",
   "activity_yesterday": "Ayer, {time}",

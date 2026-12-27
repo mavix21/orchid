@@ -105,11 +105,8 @@ _Avoid_: Integration, OAuth client, grant when talking to users.
 **Embedded browser**: The in-app browser of an app such as Instagram, Facebook, TikTok or WhatsApp. It cannot evaluate a passkey's PRF, so Orchid hands the user off to their own browser before any passkey ceremony.
 _Avoid_: Webview when talking to users.
 
-**Deposit**: USDC that reached a wallet from outside Orchid, such as an exchange or another wallet app, read from the network's asset events and listed in activity.
+**Deposit**: USDC or XLM that reached a wallet from outside Orchid, such as an exchange or another wallet app, read from the network's asset events and listed in activity.
 _Avoid_: Payment or transfer when the money did not go through Orchid.
-
-**Noticed deposit**: A rise in a wallet's balance of an asset other than USDC that the holder's device saw between two reads and no recorded activity explains. It is dated when the device noticed it, names no sender and stays on that device.
-_Avoid_: Deposit, which is recorded from the network's asset events.
 
 **Portfolio**: Every asset a wallet holds, each in its own units, with an estimated total in dollars. The dollar balance on its own is what the holder sends as dollars.
 _Avoid_: Total balance.

@@ -22,10 +22,9 @@ import {
   releaseRenderedView,
 } from "@/locale/format";
 import {
-  ReadTimes,
   devicePorts,
-  latestOverviewReadTimes,
-  pageReadTimes,
+  latestOverviewReadAt,
+  pageReadAt,
 } from "@/wallet/device-ports";
 import { arrivalOf } from "@/wallet/arrival";
 import {
@@ -59,7 +58,7 @@ const HomePrefetch = Schema.Struct({
 type HomePrefetch = typeof HomePrefetch.Type;
 
 const DeviceHome = Schema.TaggedStruct("DeviceHome", {
-  readTimes: ReadTimes,
+  readAt: Schema.DateTimeUtcFromString,
   overview: ShownOverview,
   arrival: Schema.OptionFromNullOr(UnclaimedFunds),
   activity: ShownActivity,
@@ -97,7 +96,7 @@ const shownPrefetch = ({
   Option.isNone(arrivalOf(overview))
     ? Option.some(
         DeviceHome.make({
-          readTimes: pageReadTimes,
+          readAt: pageReadAt,
           overview,
           arrival: Option.none(),
           activity,
@@ -110,9 +109,7 @@ const timedOverview = async (prefetched: Option.Option<HomePrefetch>) => {
 
   return {
     overview,
-    readTimes: Option.isSome(prefetched)
-      ? pageReadTimes
-      : latestOverviewReadTimes(),
+    readAt: Option.isSome(prefetched) ? pageReadAt : latestOverviewReadAt(),
   };
 };
 
@@ -126,7 +123,7 @@ const readOnDevice = async (reloading: boolean) => {
     ? Option.none()
     : prefetchedHome.take();
 
-  const [{ overview, readTimes }, activity] = await Promise.all([
+  const [{ overview, readAt }, activity] = await Promise.all([
     timedOverview(prefetched),
     activityOnDevice(
       prefetched,
@@ -151,7 +148,7 @@ const readOnDevice = async (reloading: boolean) => {
 
   return encodeHomeRead(
     DeviceHome.make({
-      readTimes,
+      readAt,
       overview: shown,
       arrival: arrivalOf(overview),
       activity:

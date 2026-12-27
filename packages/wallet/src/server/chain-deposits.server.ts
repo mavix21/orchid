@@ -6,9 +6,9 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { type AccountAddress, UnclaimedFundsId } from "../contract";
+import { type AccountAddress, type Asset, UnclaimedFundsId } from "../contract";
 import { depositLedgerScan } from "../policy";
-import { depositContract } from "../stellar/network";
+import { depositAssets, usdcContract } from "../stellar/network";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { StellarRpc } from "../stellar/ledger.server";
 
@@ -17,6 +17,7 @@ export type AssetEvent = Data.TaggedEnum<{
     readonly eventId: string;
     readonly from: string;
     readonly to: string;
+    readonly asset: Asset;
     readonly amount: bigint;
     readonly hash: string;
     readonly closedAt: DateTime.Utc;
@@ -70,6 +71,7 @@ const EventCursor = Schema.String.check(Schema.isPattern(/^\d{19}-\d{10}$/u));
 
 const RawAssetEvent = Schema.Struct({
   id: EventCursor,
+  contractId: Schema.String,
   ledgerClosedAt: Schema.DateTimeUtcFromString,
   txHash: Schema.String,
   topic: Schema.Array(Schema.String),
@@ -180,12 +182,16 @@ const assetEventOf = (raw: RawAssetEvent): Option.Option<AssetEvent> => {
           }),
         )
       : Option.map(
-          amountOf(xdr.ScVal.fromXDR(raw.value, "base64")),
-          (amount): AssetEvent =>
+          Option.all({
+            asset: Option.fromUndefinedOr(depositAssets.get(raw.contractId)),
+            amount: amountOf(xdr.ScVal.fromXDR(raw.value, "base64")),
+          }),
+          ({ asset, amount }): AssetEvent =>
             AssetEvent.Payment({
               eventId: raw.id,
               from: from.toString(),
               to: to.toString(),
+              asset,
               amount,
               hash: raw.txHash,
               closedAt: raw.ledgerClosedAt,
@@ -257,14 +263,14 @@ const catchUpDeposits = (rpc: StellarRpc) =>
   });
 
 export const depositChain = (rpc: StellarRpc): DepositChain => ({
-  depositFeed: depositContract,
+  depositFeed: usdcContract,
   resumeDeposits: resumeDeposits(rpc),
   catchUpDeposits: catchUpDeposits(rpc),
   assetEvents: Effect.fn("Chain.assetEvents")(function* (query: EventsQuery) {
     const filters = [
       {
         type: "contract",
-        contractIds: [depositContract],
+        contractIds: [...depositAssets.keys()],
         topics: topicsFor(query.wallet),
       },
     ];

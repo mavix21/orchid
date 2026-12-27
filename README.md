@@ -123,12 +123,13 @@ sequenceDiagram
 
 ## On-chain
 
-Orchid deploys no custom Soroban smart contract for payments or payment links: payment links are native Stellar claimable balances, drafted in [asset-envelopes.ts](packages/wallet/src/stellar/asset-envelopes.ts) and [link-receive.ts](packages/wallet/src/stellar/link-receive.ts), and external deposits are read from the USDC Stellar Asset Contract's transfer events. Everything below can be checked on Stellar testnet.
+Orchid deploys no custom Soroban smart contract for payments or payment links: payment links are native Stellar claimable balances, drafted in [asset-envelopes.ts](packages/wallet/src/stellar/asset-envelopes.ts) and [link-receive.ts](packages/wallet/src/stellar/link-receive.ts), and external deposits are read from the transfer events of the USDC and XLM Stellar Asset Contracts. Everything below can be checked on Stellar testnet.
 
 | Item                                   | Testnet address                                                                                                                                                                |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | USDC asset Orchid trusts               | [`USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`](https://stellar.expert/explorer/testnet/asset/USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5) |
 | USDC Stellar Asset Contract (deposits) | [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA)        |
+| XLM Stellar Asset Contract (deposits)  | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC)        |
 
 | Transaction | What it does                                                                                                                                                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -198,7 +199,7 @@ Playwright runs against Chromium with a virtual passkey authenticator, Stellar t
 - **The link code never reaches the server.** The link code lives only in the URL fragment and on the devices. Browser tests assert that no request and no stored value ever contains it.
 - **Passkeys inside chat apps.** The in-app browsers of WhatsApp, Instagram, Facebook and TikTok cannot use passkeys, which is exactly where links get opened. Orchid detects them and hands the user off to their own browser before any passkey prompt.
 - **Honest settlement on Stellar.** Deciding that a transaction expired is unsafe when an RPC node lags or no longer holds the history. Settlement only reports expiry when the sender's account, read no earlier than the node's latest ledger, has not used the transaction's sequence number, the node still holds the history from when the transaction was drafted, and a ledger has closed after its time bounds.
-- **Deposits from anywhere.** USDC sent from an exchange or another wallet is read from the USDC contract's transfer events on Stellar RPC, with a stored cursor that survives restarts.
+- **Deposits from anywhere.** USDC or XLM sent from an exchange or another wallet is read from the transfer events of each asset's contract on Stellar RPC, with a stored cursor that survives restarts.
 - **An assistant that never holds keys.** Willow runs as a floating chat on Home with access to wallet reads and risk checks, but every payment, link or reclaim it proposes opens the standard passkey confirmation on the device.
 - **Real end-to-end coverage.** The whole app runs in Playwright tests against Stellar testnet, including passkey enrollment, sending, payment requests, Willow proposals and claiming a link.
 

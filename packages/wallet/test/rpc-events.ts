@@ -1,8 +1,13 @@
 import { Address, xdr } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { UnclaimedFundsId } from "../src/contract";
-import { depositContract, usdc } from "../src/stellar/network";
+import {
+  type Asset,
+  type UnclaimedFundsId,
+  baseAsset,
+  sameAsset,
+} from "../src/contract";
+import { depositAssets } from "../src/stellar/network";
 import {
   bodyText,
   httpClientAnswering,
@@ -17,6 +22,7 @@ const secondsPerLedger = 5;
 
 interface EmulatedEvent {
   readonly id: string;
+  readonly contractId: string;
   readonly ledger: number;
   readonly txHash: string;
   readonly topic: ReadonlyArray<string>;
@@ -45,7 +51,18 @@ const encoded = (value: xdr.ScVal) => value.toXDR("base64");
 const addressTopic = (address: string) =>
   encoded(new Address(address).toScVal());
 
-const assetTopic = encoded(xdr.ScVal.scvString(`${usdc.code}:${usdc.issuer}`));
+const assetTopic = ({ asset = baseAsset }: EventOptions) =>
+  encoded(xdr.ScVal.scvString(asset.id));
+
+const contractOf = ({ asset = baseAsset }: EventOptions) => {
+  const contract = [...depositAssets].find(([, issued]) =>
+    sameAsset(issued, asset),
+  );
+
+  if (contract === undefined) throw new Error(`${asset.id} has no contract`);
+
+  return contract[0];
+};
 
 const amountValue = (amount: bigint) =>
   xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: 0n, lo: amount }));
@@ -78,6 +95,7 @@ export interface EventOptions {
   readonly ledger?: number;
   readonly transaction?: number;
   readonly hash?: string;
+  readonly asset?: Asset;
 }
 
 const recorded = (
@@ -90,6 +108,7 @@ const recorded = (
 
   const event = {
     id: eventId(ledger, transaction, nextIndex(ledger, transaction)),
+    contractId: contractOf(options),
     ledger,
     txHash: options.hash ?? crypto.randomUUID().replaceAll("-", "").repeat(2),
     topic,
@@ -113,7 +132,7 @@ export const paymentEvent = (
       encoded(xdr.ScVal.scvSymbol("transfer")),
       addressTopic(from),
       addressTopic(to),
-      assetTopic,
+      assetTopic(options),
     ],
     amountValue(amount),
   );
@@ -125,7 +144,11 @@ export const mintEvent = (
 ) =>
   recorded(
     options,
-    [encoded(xdr.ScVal.scvSymbol("mint")), addressTopic(to), assetTopic],
+    [
+      encoded(xdr.ScVal.scvSymbol("mint")),
+      addressTopic(to),
+      assetTopic(options),
+    ],
     amountValue(amount),
   );
 
@@ -141,7 +164,7 @@ export const muxedPaymentEvent = (
       encoded(xdr.ScVal.scvSymbol("transfer")),
       addressTopic(from),
       addressTopic(to),
-      assetTopic,
+      assetTopic(options),
     ],
     xdr.ScVal.scvMap([
       new xdr.ScMapEntry({
@@ -171,7 +194,7 @@ export const claimEvent = (
         ).toScVal(),
       ),
       addressTopic(to),
-      assetTopic,
+      assetTopic(options),
     ],
     amountValue(amount),
   );
@@ -183,7 +206,7 @@ export const unreadableEvent = (to: string, options: EventOptions = {}) =>
       encoded(xdr.ScVal.scvSymbol("transfer")),
       "not-xdr",
       addressTopic(to),
-      assetTopic,
+      assetTopic(options),
     ],
     amountValue(1n),
   );
@@ -258,8 +281,7 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
 
   const filter = params.filters?.[0];
 
-  if (filter === undefined || !filter.contractIds.includes(depositContract))
-    return rpcError;
+  if (filter === undefined) return rpcError;
 
   const endLedger = Math.min(ledgers.latestLedger + 1, startLedger + scanLimit);
 
@@ -275,6 +297,7 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
         event.ledger >= startLedger &&
         event.ledger < endLedger &&
         (cursor === undefined || event.id > cursor) &&
+        filter.contractIds.includes(event.contractId) &&
         matches(event, filter.topics),
     );
 
@@ -287,7 +310,7 @@ const eventsReply = (request: typeof EventsRequest.Type) => {
       type: "contract",
       ledger: event.ledger,
       ledgerClosedAt: instant(closeSecondsAt(event.ledger)),
-      contractId: depositContract,
+      contractId: event.contractId,
       id: event.id,
       txHash: event.txHash,
       topic: event.topic,

@@ -4,7 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { type PaymentRequestPaid, Profile } from "@workspace/wallet";
+import {
+  type ActivityEntry,
+  type PaymentRequestPaid,
+  Profile,
+} from "@workspace/wallet";
 import * as Option from "effect/Option";
 
 import {
@@ -18,7 +22,6 @@ import {
 import { EntryAvatar, amountTone } from "@/components/activity-row";
 
 import {
-  type ListedEntry,
   type Party,
   createdAtLabel,
   isLinkClaimer,
@@ -41,7 +44,7 @@ export function ActivityDetail({
   open,
   onClose,
 }: {
-  entry: ListedEntry;
+  entry: ActivityEntry;
   paidRequest: Option.Option<PaymentRequestPaid>;
   open: boolean;
   onClose: () => void;
@@ -69,7 +72,7 @@ function EntryDetail({
   paidRequest,
   onClose,
 }: {
-  entry: ListedEntry;
+  entry: ActivityEntry;
   paidRequest: Option.Option<PaymentRequestPaid>;
   onClose: () => void;
 }) {
