@@ -75,7 +75,6 @@ const isReceipt = (step: TransferStep): step is Pending | Settled | Failed =>
 
 const needsUnclaimedFunds = (step: TransferStep) =>
   Predicate.isTagged(step, "UnclaimedFundsLimitReached") ||
-  Predicate.isTagged(step, "SponsorshipUnavailable") ||
   (Predicate.isTagged(step, "TransferDraft") &&
     step.unclaimedFunds !== undefined);
 
@@ -214,7 +213,11 @@ export class RequestPayments extends Context.Service<
       ) {
         const step = yield* wallet.transfer(order, Option.none());
 
-        if (needsUnclaimedFunds(step)) return yield* refuseRequester(id, order);
+        if (
+          needsUnclaimedFunds(step) ||
+          Predicate.isTagged(step, "SponsorshipUnavailable")
+        )
+          return yield* refuseRequester(id, order);
 
         return isReceipt(step) ? yield* heldAnswer(id, step) : step;
       });

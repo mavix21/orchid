@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import {
+  CloseTrustline,
   OpenTrustline,
   PaymentLinkRecipient,
   ReceiveLink,
@@ -465,6 +466,51 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
+      "holders share the last of the fee payer even when no reserves are left, and the one refused can pay after it is funded",
+      () =>
+        Effect.gen(function* () {
+          const maria = yield* fundedWallet("maria");
+          const pedro = yield* fundedWallet("pedro");
+          const order = selfOrder(maria);
+          const payment = yield* draftTransfer(order);
+
+          const closing = assetOrder(
+            pedro,
+            CloseTrustline.make({ asset: euro }),
+          );
+
+          world.holdings.set(
+            addressOf(pedro),
+            holdingsFor(addressOf(pedro), { lines: [euroLine("0")] }),
+          );
+
+          const closure = yield* manage(closing);
+
+          assertTagged(closure, "AssetDraft");
+
+          const pay = send(order, approve(payment.request, maria));
+          const close = manage(closing, approve(closure.request, pedro));
+
+          world.sponsor.unlocked = 0n;
+          world.sponsor.feesUnlocked = 1_000n;
+
+          const answers = yield* Effect.all([pay, close], {
+            concurrency: "unbounded",
+          });
+
+          const refused = answers.filter(
+            ({ _tag }) => _tag === "SponsorshipUnavailable",
+          );
+
+          expect(refused).toHaveLength(1);
+
+          world.sponsor.feesUnlocked = 2_000n;
+          assertTagged(yield* pay, "Pending");
+          assertTagged(yield* close, "AssetPending");
+        }),
+    );
+
+    it.effect(
       "a payment link holds its place once while it is sent and until the ledger frees its reserves",
       () =>
         Effect.gen(function* () {
@@ -497,34 +543,66 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a link receive may use the redemption floor but never more than the sponsor has",
+      "claims competing for the reserves under the redemption floor admit one, and the other fits only once the ledger frees them",
       () =>
         Effect.gen(function* () {
           const maria = yield* fundedWallet("maria");
           const pedro = yield* fundedWallet("pedro");
-          const link = yield* fundLinkFrom(yield* Wallet, maria);
+          const wallet = yield* Wallet;
 
-          const order = assetOrder(
-            pedro,
-            ReceiveLink.make({
-              link: addressOf(link.link),
-              unclaimedFunds: link.unclaimedFunds,
+          const claims = yield* Effect.forEach([maria, pedro], (claimer) =>
+            Effect.gen(function* () {
+              const link = yield* fundLinkFrom(wallet, maria);
+
+              const order = assetOrder(
+                claimer,
+                ReceiveLink.make({
+                  link: addressOf(link.link),
+                  unclaimedFunds: link.unclaimedFunds,
+                }),
+              );
+
+              const draft = yield* manage(order);
+
+              assertTagged(draft, "AssetDraft");
+
+              return manage(order, approve(draft.request, link.link));
             }),
           );
 
-          const draft = yield* manage(order);
-
-          assertTagged(draft, "AssetDraft");
-
-          const receive = manage(order, approve(draft.request, link.link));
-
           yield* Effect.gen(function* () {
-            world.sponsor.unlocked = reserves(4);
+            world.sponsor.unlocked = reserves(7);
             assertTagged(yield* send(newLink(maria)), "SponsorshipUnavailable");
+
+            const answers = yield* Effect.all(claims, {
+              concurrency: "unbounded",
+            });
+
+            expect(answers.map(({ _tag }) => _tag).sort()).toEqual([
+              "AssetPending",
+              "SponsorshipUnavailable",
+            ]);
+
+            const refused = yield* Effect.fromOption(
+              Option.fromNullishOr(
+                claims[
+                  answers.findIndex(
+                    ({ _tag }) => _tag === "SponsorshipUnavailable",
+                  )
+                ],
+              ),
+            );
+
+            const beforeSettlement = currentLedger();
+
+            yield* settleSubmitted();
+            world.laggingLedger = Option.some(beforeSettlement);
+            assertTagged(yield* refused, "SponsorshipUnavailable");
+            world.laggingLedger = Option.none();
             world.sponsor.unlocked = reserves(3);
-            assertTagged(yield* receive, "SponsorshipUnavailable");
-            world.sponsor.unlocked = reserves(4);
-            assertTagged(yield* receive, "AssetPending");
+            assertTagged(yield* refused, "SponsorshipUnavailable");
+            world.sponsor.unlocked = reserves(7);
+            assertTagged(yield* refused, "AssetPending");
           }).pipe(within({ redemptionFloor: reserves(100) }));
         }),
     );

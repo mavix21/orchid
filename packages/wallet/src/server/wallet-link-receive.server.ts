@@ -28,6 +28,7 @@ import {
   type ReceiveLink,
   RecipientCannotReceive,
   type SigningRequest,
+  SponsorshipUnavailable,
   sameAsset,
   baseAsset,
   needsTrustline,
@@ -43,6 +44,7 @@ import {
   type ChainUnreachable,
   DraftPurpose,
   type LinkReceive,
+  Sealed,
   ifApproved,
 } from "./Chain.server";
 import type { ReconciledStep } from "./asset-order-records.server";
@@ -147,10 +149,22 @@ export const linkReceiveFlow = (reconcile: Reconcile) =>
 
       const sealed = yield* chain.sealLinkCleanup(action.link);
 
-      if (Option.isSome(sealed))
-        yield* chain.submitLinkCleanup(
-          yield* orders.authorizeLinkCleanup(id, authorized, sealed.value),
-        );
+      if (Option.isNone(sealed)) return false;
+
+      const { envelope, expiresAt } = sealed.value;
+
+      const cleanup = yield* orders.authorizeLinkCleanup(
+        id,
+        authorized,
+        sealed.value,
+        yield* sponsorship.admission(
+          `cleanup:${id}`,
+          new Sealed({ envelope, hash: envelope, expiresAt }),
+        ),
+      );
+
+      if (!(cleanup instanceof SponsorshipUnavailable))
+        yield* chain.submitLinkCleanup(cleanup);
 
       return false;
     });

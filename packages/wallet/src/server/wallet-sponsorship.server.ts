@@ -47,8 +47,6 @@ export const sponsorshipFlow = Effect.gen(function* () {
   ): Effect.fn.Return<Admission, StoreFailure | ChainUnreachable> {
     const commitment = chain.sponsorshipCommitment(sealed.envelope);
 
-    if (commitment.reserves === 0) return () => Effect.void;
-
     const capacity = yield* reconciledCapacity;
 
     yield* sponsorships.release(capacity.released, capacity.closedAt);

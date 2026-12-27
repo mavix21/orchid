@@ -74,6 +74,7 @@ export {
   amount,
   holdingsFor,
   holdingsReader,
+  isWorldCleanup,
   ledgerDown,
   resetWorld,
   world,

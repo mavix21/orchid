@@ -115,8 +115,8 @@ export const sendResult = (
       ),
     SponsorshipUnavailable: () =>
       new SendScreen(
-        m.send_unclaimed_unavailable_title(),
-        `${m.send_unclaimed_unavailable()} ${m.send_untouched()}`,
+        m.send_unavailable_title(),
+        `${m.send_unavailable()} ${m.send_untouched()}`,
         "home",
       ),
     AssetUnsupported: () =>
