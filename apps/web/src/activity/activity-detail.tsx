@@ -82,7 +82,7 @@ function EntryDetail({
         {Option.match(newcomer, {
           onNone: () =>
             isLinkClaimer(shown.media) ? (
-              <div className="self-center md:self-start">
+              <div className="self-start">
                 <EntryAvatar media={shown.media} />
               </div>
             ) : null,
@@ -105,7 +105,7 @@ function EntryDetail({
         </p>
         <ModalDescription>{shown.detail}</ModalDescription>
       </ModalHeader>
-      <dl className="flex flex-col gap-4 p-4 pt-6">
+      <dl className="flex flex-col gap-3 px-5 pt-4">
         {Option.match(shown.counterparty, {
           onNone: () => null,
           onSome: ({ label, party }) => (
@@ -150,7 +150,7 @@ function EntryDetail({
 
 function Welcome({ claimer }: { claimer: Profile }) {
   return (
-    <div className="flex flex-col items-center gap-3 pt-4 md:items-start">
+    <div className="flex flex-col items-start gap-3 pt-4">
       <span className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-48 rounded-t-xl bg-linear-to-b from-accent to-transparent" />
       <span className="relative grid place-items-center">
         {burstAngles.map((angle, index) => {

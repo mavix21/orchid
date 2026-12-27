@@ -70,7 +70,7 @@ export function DeliveryNote({
   return (
     <p
       role="status"
-      className="flex min-h-6 items-center justify-center gap-2 text-label text-accent-foreground"
+      className="flex items-center justify-center gap-2 text-label text-accent-foreground"
     >
       {delivered(delivery) ? <CheckIcon className="size-5 shrink-0" /> : null}
       {Option.getOrUndefined(deliveryNote(delivery, copied))}

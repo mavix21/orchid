@@ -40,7 +40,9 @@ const itemVariants = cva(
     variants: {
       variant: {
         default: "",
-        outline: "border border-border bg-background",
+        outline: "border border-surface-border bg-surface",
+        choice:
+          "border border-pressed [button:enabled]:aria-pressed:border-primary [button:enabled]:aria-pressed:bg-accent",
         muted: "bg-muted",
       },
       size: {

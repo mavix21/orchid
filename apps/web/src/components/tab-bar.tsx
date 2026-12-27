@@ -12,7 +12,7 @@ export function TabBar() {
   return (
     <nav
       aria-label={m.nav_main()}
-      className="fixed bottom-safe left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-card p-1 md:hidden dark:border-card"
+      className="fixed bottom-safe left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-card p-1 shadow-surface md:hidden"
     >
       <Link
         to="/home"

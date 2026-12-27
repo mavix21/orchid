@@ -205,7 +205,7 @@ function LinkReview({
           amount={amountLabel(review.amount, review.asset)}
           network={review.network}
         />
-        <dl className="flex flex-col rounded-lg border border-border px-4">
+        <dl className="flex flex-col rounded-lg border border-surface-border bg-surface px-4">
           <ReviewRow label={m.common_fee()}>{m.common_free()}</ReviewRow>
         </dl>
         <p className="text-body text-muted-foreground">

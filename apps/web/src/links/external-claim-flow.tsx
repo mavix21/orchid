@@ -364,7 +364,7 @@ export function ExternalClaimFlow({
           <dl
             aria-label={m.external_summary()}
             data-testid="external-claim-review"
-            className="flex flex-col divide-y divide-border rounded-lg border border-border px-4"
+            className="flex flex-col divide-y divide-border rounded-lg border border-surface-border bg-surface px-4"
           >
             <ReviewRow label={m.common_to()}>
               <span className="flex flex-col items-end">

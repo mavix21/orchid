@@ -49,6 +49,9 @@
   --color-token-usdc-foreground: var(--token-usdc-foreground);
   --color-canvas: var(--canvas);
   --color-cutout: var(--cutout);
+  --color-surface: var(--surface);
+  --color-surface-border: var(--surface-border);
+  --color-tab-resting: var(--tab-resting);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -66,6 +69,9 @@
   --shadow-surface:
     0 1px 2px var(--shadow-color-raised),
     0 12px 32px -8px var(--shadow-color-surface);
+  --shadow-dialog:
+    0 2px 6px var(--shadow-color-overlay),
+    0 24px 56px -12px var(--shadow-color-floating);
 }
 
 @theme {
@@ -456,15 +462,14 @@
 
 @utility canvas-panel {
   --cutout: var(--canvas);
+  --surface: var(--card);
+  --surface-border: var(--card);
   --secondary: var(--canvas-secondary);
   --muted: var(--canvas-secondary);
   --neutral: var(--card);
   --pressed: var(--canvas-pressed);
+  --accent: var(--canvas-accent);
   background-color: var(--canvas);
-
-  @media (width < 48rem) {
-    --accent: var(--canvas-accent);
-  }
 }
 
 @utility joined-ring {
@@ -511,6 +516,8 @@
 }
 
 @utility willow-surface {
+  --surface: var(--background);
+  --surface-border: var(--border);
   position: absolute;
   inset: 0;
   display: flex;

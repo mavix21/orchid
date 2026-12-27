@@ -21,13 +21,7 @@ function RestingTab({ view }: { view: HomeView }) {
     >
       <path
         d="M154 0Q180 0 180 26Q180 52 206 52H328Q360 52 360 80V0Z"
-        className="fill-canvas"
-      />
-      <path
-        d="M154 0Q180 0 180 26Q180 52 206 52H328Q360 52 360 80"
-        fill="none"
-        vectorEffect="non-scaling-stroke"
-        className="stroke-border dark:stroke-card"
+        className="fill-tab-resting"
       />
     </svg>
   );
@@ -41,7 +35,7 @@ export function HomeCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-4xl border bg-card dark:border-card">
+    <section className="relative overflow-hidden rounded-4xl bg-card">
       <RestingTab view={view} />
       <nav aria-label={m.nav_home_views()} className="relative flex h-13">
         <Link

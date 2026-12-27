@@ -11,6 +11,7 @@ import {
 import { deferred } from "@/components/deferred";
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalDescription,
   ModalHeader,
@@ -59,9 +60,9 @@ export function ConnectedApps() {
               {m.connected_apps_description()}
             </ModalDescription>
           </ModalHeader>
-          <div className="p-4">
+          <ModalBody>
             <ConnectedAppsList />
-          </div>
+          </ModalBody>
         </ModalContent>
       </Modal>
     </>
