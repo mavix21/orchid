@@ -61,9 +61,9 @@ export function EntryAvatar({ media }: { media: EntryMedia }) {
     return (
       <ItemMedia className="relative w-fit">
         <FlowerAvatar username={newcomer.value.username} />
-        <span className="absolute inset-1 rounded-full ring-2 ring-background" />
+        <span className="absolute inset-1 rounded-full ring-2 ring-cutout" />
         <span className="absolute inset-0 rounded-full joined-ring" />
-        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-background">
+        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-cutout">
           <OrchidBloom motion="rest" className="size-5" />
         </span>
       </ItemMedia>
@@ -73,7 +73,7 @@ export function EntryAvatar({ media }: { media: EntryMedia }) {
     return (
       <ItemMedia className="relative w-fit">
         <FlowerAvatar username={media.linkClaimer.username} />
-        <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-accent text-icon-accent ring-2 ring-background">
+        <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-accent text-icon-accent ring-2 ring-cutout">
           <LinkIcon aria-hidden="true" className="size-2.5" />
         </span>
       </ItemMedia>

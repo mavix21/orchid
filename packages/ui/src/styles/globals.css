@@ -48,6 +48,7 @@
   --color-token-usdc: var(--token-usdc);
   --color-token-usdc-foreground: var(--token-usdc-foreground);
   --color-canvas: var(--canvas);
+  --color-cutout: var(--cutout);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -451,6 +452,15 @@
     animation: none;
     opacity: 0;
   }
+}
+
+@utility canvas-panel {
+  --cutout: var(--canvas);
+  --secondary: var(--canvas-secondary);
+  --muted: var(--canvas-secondary);
+  --neutral: var(--card);
+  --pressed: var(--canvas-pressed);
+  background-color: var(--canvas);
 }
 
 @utility joined-ring {
