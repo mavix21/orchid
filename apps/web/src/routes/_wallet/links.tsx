@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from "react";
-import { ChevronLeftIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  LinkIcon,
+  PlusIcon,
+  ShareIcon,
+  Undo2Icon,
+} from "lucide-react";
 import {
   Link,
   createFileRoute,
@@ -12,6 +18,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemFooter,
+  ItemMedia,
   ItemTitle,
 } from "@workspace/ui/components/item";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -29,17 +36,21 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { takeBackOf } from "@/links/take-back-handoff";
-import { Screen, ScreenActions } from "@/components/screen";
+import { DollarFigure } from "@/components/dollar-figure";
+import { OrchidBloom } from "@/components/orchid-bloom";
+import { TokenMark } from "@/components/token-mark";
+import { Screen } from "@/components/screen";
 import { LoadFailure } from "@/components/load-failure";
 import { dayAndTime } from "@/locale/format";
 import { TopNav } from "@/components/top-nav";
 import { deferred } from "@/components/deferred";
 import type { RecoverableLink } from "@/links/outcomes";
+import { BloomEnvelope } from "@/links/bloom-envelope";
 import { ResultButton } from "@/links/link-result";
 import { useLinkReveal } from "@/links/link-reveal";
 import { RecoveryAnswer, useRecovery } from "@/links/recovery";
 import { OpenRequests } from "@/requests/open-requests";
-import { amountLabel } from "@/send/money";
+import { estimatedTotal, exactAmountLabel } from "@/portfolio/exchange-rates";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import {
   UnavailableNotice,
@@ -138,7 +149,7 @@ const createdOn = (link: ListedPaymentLink, withSeconds: boolean) =>
   dayAndTime(DateTime.toDate(link.createdAt), withSeconds);
 
 const linkLabel = (link: ListedPaymentLink) =>
-  `${amountLabel(link.amount, link.asset)} ${createdOn(link, false)}`;
+  `${exactAmountLabel(link.amount, link.asset)} ${createdOn(link, false)}`;
 
 const listedLinks = (links: ReadonlyArray<ListedPaymentLink>) =>
   links.map((link) => ({
@@ -171,11 +182,13 @@ function LinksFrame({
       {loading ? (
         <div
           aria-label={m.links_loading()}
-          className="flex flex-col gap-3 px-5 pt-2"
+          className="flex flex-col gap-6 px-5 pt-2"
         >
-          <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
+          <Skeleton variant="tile" className="h-56 w-full" />
+          <div className="flex flex-col gap-3">
+            <Skeleton variant="tile" className="h-32 w-full" />
+            <Skeleton variant="tile" className="h-32 w-full" />
+          </div>
         </div>
       ) : (
         children
@@ -232,9 +245,9 @@ function PaymentLinks() {
 
   return (
     <LinksFrame>
-      <OpenRequests outcome={requests} />
       {Predicate.isTagged(links, "ListedPaymentLinks") ? (
         <LinkList
+          requests={<OpenRequests outcome={requests} />}
           links={links.links}
           received={links.received}
           notice={latestNotice(latest)}
@@ -243,10 +256,15 @@ function PaymentLinks() {
           onShare={sharing.open}
         />
       ) : (
-        <LoadFailure
-          title={m.links_load_failed()}
-          notice={new UnavailableNotice(walletProblem(links), true)}
-        />
+        <>
+          <div className="px-5 pt-2">
+            <OpenRequests outcome={requests} />
+          </div>
+          <LoadFailure
+            title={m.links_load_failed()}
+            notice={new UnavailableNotice(walletProblem(links), true)}
+          />
+        </>
       )}
       <LinkShareModal sharing={sharing} onRecover={(target) => begin(target)} />
     </LinksFrame>
@@ -278,9 +296,14 @@ function ReceivedLinks({
             data-testid="received-link"
             data-address={link.address}
           >
+            <ItemMedia>
+              <span className="grid size-10 place-items-center rounded-full bg-accent">
+                <OrchidBloom motion="rest" className="size-8" />
+              </span>
+            </ItemMedia>
             <ItemContent>
               <ItemTitle className="whitespace-nowrap">
-                {amountLabel(link.amount, link.asset)}
+                {exactAmountLabel(link.amount, link.asset)}
               </ItemTitle>
               <ItemDescription>
                 {m.links_received_on({ date: receivedOn(link) })}
@@ -293,7 +316,175 @@ function ReceivedLinks({
   );
 }
 
+function UnclaimedTotal({
+  links,
+}: {
+  links: ReadonlyArray<ListedPaymentLink>;
+}) {
+  return (
+    <section className="flex flex-col gap-4 rounded-4xl bg-card p-4.5">
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 flex-col gap-1">
+          {links.length === 0 ? (
+            <>
+              <h1 className="font-display text-h1 text-balance">
+                {m.links_empty_title()}
+              </h1>
+              <p className="text-body text-pretty text-muted-foreground">
+                {m.links_empty_note()}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-label text-muted-foreground">
+                {m.links_unclaimed_total()}
+              </h1>
+              <DollarFigure
+                dollars={estimatedTotal(links)}
+                className="text-display"
+              />
+              <p className="text-body text-pretty text-muted-foreground">
+                {m.links_open_note()}
+              </p>
+            </>
+          )}
+        </div>
+        <BloomEnvelope className="size-32 shrink-0 md:size-40" />
+      </div>
+      <Button
+        className="w-full"
+        nativeButton={false}
+        render={<Link to="/send" />}
+      >
+        <PlusIcon />
+        {m.links_create()}
+      </Button>
+    </section>
+  );
+}
+
+function LatestLink({
+  notice,
+  onChoose,
+  onShare,
+  onRecheck,
+}: {
+  notice: LatestNotice;
+  onChoose: (link: RecoverableLink) => void;
+  onShare: (link: SavedLinkTarget) => void;
+  onRecheck: () => void;
+}) {
+  return (
+    <section
+      aria-labelledby="latest-link-title"
+      data-testid="latest-link"
+      className="flex flex-col gap-4 rounded-lg bg-card p-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="latest-link-title" className="text-label-lg">
+          {notice.title}
+        </h2>
+        <p className="text-body text-muted-foreground">{notice.message}</p>
+      </div>
+      {Match.valueTags(notice.action, {
+        Recover: ({ link, savedOnDevice }) => (
+          <div className="flex flex-col gap-2">
+            {savedOnDevice ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                onClick={() => onShare(link)}
+                data-testid="reshare-latest-link"
+              >
+                <ShareIcon />
+                {m.link_share()}
+              </Button>
+            ) : null}
+            <Button
+              variant={savedOnDevice ? "ghost" : "secondary"}
+              size="sm"
+              className="w-full"
+              onClick={() => onChoose(link)}
+              data-testid="recover-latest-link"
+            >
+              <Undo2Icon />
+              {m.link_recover_amount({
+                amount: exactAmountLabel(link.amount, link.asset),
+              })}
+            </Button>
+          </div>
+        ),
+        Recheck: () => (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full"
+            onClick={onRecheck}
+          >
+            {m.receive_check_again()}
+          </Button>
+        ),
+        Browse: () => null,
+      })}
+    </section>
+  );
+}
+
+function OpenLinkRow({
+  link,
+  created,
+  onChoose,
+  onShare,
+}: {
+  link: ListedPaymentLink;
+  created: string;
+  onChoose: (link: RecoverableLink) => void;
+  onShare: (link: SavedLinkTarget) => void;
+}) {
+  const amount = exactAmountLabel(link.amount, link.asset);
+
+  return (
+    <Item variant="outline" role="listitem">
+      <TokenMark asset={link.asset}>
+        <LinkIcon />
+      </TokenMark>
+      <ItemContent>
+        <ItemTitle className="whitespace-nowrap">{amount}</ItemTitle>
+        <ItemDescription>{created}</ItemDescription>
+      </ItemContent>
+      <ItemFooter>
+        {link.savedOnDevice ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="flex-1"
+            onClick={() => onShare(link)}
+            aria-label={m.links_share_again_label({ amount, created })}
+            data-testid="reshare-link"
+          >
+            <ShareIcon />
+            {m.links_share_again()}
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          variant={link.savedOnDevice ? "ghost" : "secondary"}
+          className="flex-1"
+          onClick={() => onChoose(link)}
+          aria-label={m.links_recover_label({ amount, created })}
+          data-testid="recover-link"
+        >
+          <Undo2Icon />
+          {m.link_recover()}
+        </Button>
+      </ItemFooter>
+    </Item>
+  );
+}
+
 function LinkList({
+  requests,
   links,
   received,
   notice,
@@ -301,6 +492,7 @@ function LinkList({
   onShare,
   onRecheck,
 }: {
+  requests: React.ReactNode;
   links: ReadonlyArray<ListedPaymentLink>;
   received: ReadonlyArray<ReceivedPaymentLink>;
   notice: Option.Option<LatestNotice>;
@@ -322,127 +514,43 @@ function LinkList({
       ),
   );
 
-  const rows = listedLinks(listed);
-
   return (
-    <>
-      <main
-        data-testid="payment-links"
-        className="flex flex-1 flex-col gap-6 px-5 pt-2"
-      >
-        <div className="flex flex-col gap-2">
-          <h1 className="font-display text-h1">{m.links_open_title()}</h1>
-          <p className="text-body text-muted-foreground">
-            {m.links_open_note()}
-          </p>
-        </div>
-        {Option.isSome(notice) ? (
-          <section
-            aria-labelledby="latest-link-title"
-            data-testid="latest-link"
-            className="flex flex-col gap-3 rounded-lg bg-muted p-4"
-          >
-            <h2 id="latest-link-title" className="text-label-lg">
-              {notice.value.title}
-            </h2>
-            <p className="text-body text-muted-foreground">
-              {notice.value.message}
-            </p>
-            {Match.valueTags(notice.value.action, {
-              Recover: ({ link, savedOnDevice }) => (
-                <>
-                  {savedOnDevice ? (
-                    <Button
-                      className="w-full"
-                      onClick={() => onShare(link)}
-                      data-testid="reshare-latest-link"
-                    >
-                      {m.link_share()}
-                    </Button>
-                  ) : null}
-                  <Button
-                    className="w-full"
-                    variant={savedOnDevice ? "secondary" : "default"}
-                    onClick={() => onChoose(link)}
-                    data-testid="recover-latest-link"
-                  >
-                    {m.link_recover_amount({
-                      amount: amountLabel(link.amount, link.asset),
-                    })}
-                  </Button>
-                </>
-              ),
-              Recheck: () => (
-                <Button
-                  className="w-full"
-                  variant="secondary"
-                  onClick={onRecheck}
-                >
-                  {m.receive_check_again()}
-                </Button>
-              ),
-              Browse: () => null,
-            })}
-          </section>
-        ) : null}
-        {listed.length === 0 ? (
-          <p className="text-body text-muted-foreground">
-            {Option.isSome(latest) ? m.links_none_other() : m.links_none()}
-          </p>
-        ) : (
+    <main
+      data-testid="payment-links"
+      className="flex flex-1 flex-col gap-6 px-5 pt-2 pb-8"
+    >
+      <UnclaimedTotal links={links} />
+      {Option.isSome(notice) ? (
+        <LatestLink
+          notice={notice.value}
+          onChoose={onChoose}
+          onShare={onShare}
+          onRecheck={onRecheck}
+        />
+      ) : null}
+      {listed.length === 0 ? null : (
+        <section
+          aria-labelledby="open-links-title"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="open-links-title" className="text-label-lg">
+            {m.links_open_title()}
+          </h2>
           <div role="list" className="flex flex-col gap-3">
-            {rows.map(({ link, created }) => (
-              <Item key={link.unclaimedFunds} variant="outline" role="listitem">
-                <ItemContent>
-                  <ItemTitle className="whitespace-nowrap">
-                    {amountLabel(link.amount, link.asset)}
-                  </ItemTitle>
-                  <ItemDescription>{created}</ItemDescription>
-                </ItemContent>
-                <ItemFooter>
-                  {link.savedOnDevice ? (
-                    <Button
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => onShare(link)}
-                      aria-label={m.links_share_again_label({
-                        amount: amountLabel(link.amount, link.asset),
-                        created,
-                      })}
-                      data-testid="reshare-link"
-                    >
-                      {m.links_share_again()}
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="flex-1"
-                    onClick={() => onChoose(link)}
-                    aria-label={m.links_recover_label({
-                      amount: amountLabel(link.amount, link.asset),
-                      created,
-                    })}
-                    data-testid="recover-link"
-                  >
-                    {m.link_recover()}
-                  </Button>
-                </ItemFooter>
-              </Item>
+            {listedLinks(listed).map(({ link, created }) => (
+              <OpenLinkRow
+                key={link.unclaimedFunds}
+                link={link}
+                created={created}
+                onChoose={onChoose}
+                onShare={onShare}
+              />
             ))}
           </div>
-        )}
-        <ReceivedLinks received={received} />
-      </main>
-      <ScreenActions>
-        <Button
-          className="w-full"
-          nativeButton={false}
-          render={<Link to="/send" />}
-        >
-          {m.links_create()}
-        </Button>
-      </ScreenActions>
-    </>
+        </section>
+      )}
+      {requests}
+      <ReceivedLinks received={received} />
+    </main>
   );
 }

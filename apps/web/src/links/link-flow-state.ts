@@ -1,5 +1,6 @@
 import type {
   ConfirmPaymentLinkOutcome,
+  PaymentLinkCreated,
   PaymentLinkIntent,
   ResolvePaymentLinkOutcome,
   ReviewPaymentLinkOutcome,
@@ -12,6 +13,7 @@ import * as Predicate from "effect/Predicate";
 import type { Answer } from "@/send/use-wallet-task";
 
 import {
+  type Delivery,
   LinkStep,
   concealedStep,
   delivered,
@@ -180,21 +182,20 @@ export const reduceLinkFlow = (
   });
 };
 
-export const holdsUnsharedLink = (step: LinkStep) =>
-  Match.valueTags(step, {
-    Entering: () => false,
-    Reviewing: () => false,
-    Reviewed: () => false,
-    Renewing: () => false,
-    Creating: () => true,
-    Refused: () => false,
-    Created: ({ link, delivery }) =>
-      !link.savedOnDevice && !delivered(delivery),
-    Sharing: ({ link, delivery }) =>
-      !link.savedOnDevice && !delivered(delivery),
-    Sent: () => false,
-    Saved: () => false,
-    Lost: () => false,
-    Checking: () => false,
-    Checked: () => false,
-  });
+export type LinkAtRisk = "none" | "creating" | "unshared";
+
+const unsharedRisk = (
+  link: PaymentLinkCreated,
+  delivery: Delivery,
+): LinkAtRisk =>
+  link.savedOnDevice || delivered(delivery) ? "none" : "unshared";
+
+export const linkAtRisk = (step: LinkStep): LinkAtRisk =>
+  Match.value(step).pipe(
+    Match.withReturnType<LinkAtRisk>(),
+    Match.tag("Creating", () => "creating"),
+    Match.tag("Created", "Sharing", ({ link, delivery }) =>
+      unsharedRisk(link, delivery),
+    ),
+    Match.orElse(() => "none"),
+  );

@@ -50,7 +50,7 @@ function SendAsset() {
   const state = useLocation({ select: (location) => location.state });
   const navigate = useNavigate({ from: Route.fullPath });
 
-  const nav = (locked: boolean, edit?: () => void) => (
+  const nav = (edit?: () => void) => (
     <TopNav
       title={
         balance ? m.send_title({ asset: balance.asset.code }) : m.common_send()
@@ -68,7 +68,6 @@ function SendAsset() {
           }}
         />
       }
-      disabled={locked}
     />
   );
 
@@ -90,7 +89,7 @@ function SendAsset() {
         />
       ) : (
         <>
-          {nav(false)}
+          {nav()}
           <SendUnavailable overview={overview} />
         </>
       )}

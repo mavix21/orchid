@@ -363,6 +363,12 @@ test("discards an unsaved link's code when the page is hidden before sharing, wh
   await fundWithUsdc(address, "2");
 
   await createUnsavedLink(page);
+  await page.getByTestId("top-nav-action").click();
+  await expect(page.getByTestId("link-departure")).toBeVisible();
+  await page.getByTestId("stay-with-link").click();
+  await expect(page.getByTestId("link-departure")).toBeHidden();
+  await expect(page.getByTestId("share-link")).toBeVisible();
+
   await hidePage(page);
   await expect(page.getByTestId("link-lost")).toBeVisible();
   await expect(page.getByTestId("share-link")).toHaveCount(0);
