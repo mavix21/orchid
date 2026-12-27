@@ -38,9 +38,11 @@ _Avoid_: Fee payer when referring to reserves.
 **Sponsorship commitment**: The reserves that one signed operation can lock before the network shows its result. It is counted once however often the operation is retried, and only ledger evidence frees it.
 _Avoid_: Reservation, which describes a payment waiting to be accepted.
 
-**New sponsorship**: Sponsoring something Orchid has not promised yet: a sign-up, an added **Trustline**, a **Payment link** or a payment that becomes **Unclaimed funds**. Receiving, claiming and repairing a **Wallet** are not new sponsorship.
+**New sponsorship**: A sign-up or **Optional sponsorship**. An operator can pause both while Orchid continues to sponsor receiving, claiming and **Wallet** repairs.
 
-**Redemption floor**: The part of the **Reserve sponsor**'s capacity that **New sponsorship** cannot use, kept for receiving, claiming and repairs.
+**Optional sponsorship**: Sponsoring an extra **Trustline**, a new **Payment link** or a username payment that creates **Unclaimed funds**.
+
+**Redemption floor**: The amount of available XLM that **Optional sponsorship** must leave with the **Reserve sponsor**. Sign-ups, receiving, claiming and repairs can use it.
 
 **Channel**: An Orchid account that holds no funds and serves as the transaction source of an opening or a link receive, so openings and links drafted at the same time never compete for one sequence number. Each opening and each **Payment link** leases at most one channel, which its **Drafts** share, until one settles or all expire.
 _Avoid_: Fee payer or reserve sponsor when referring to the transaction source.

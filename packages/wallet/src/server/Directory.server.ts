@@ -242,7 +242,7 @@ export class Directory extends Context.Service<
               .where(unchanged)
               .returning();
 
-            yield* admit(tx, prepared === "verified" ? "new" : "protected");
+            yield* admit(tx, prepared === "verified" ? "signup" : "protected");
 
             return written[0];
           }),

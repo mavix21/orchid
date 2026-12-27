@@ -35,7 +35,9 @@ import { sponsorshipCommitments } from "./tables.server";
 import type { Transaction } from "./transaction.server";
 import { unrecordedAuthorizations } from "./unrecorded-authorizations.server";
 
-export type Exposure = "new" | "protected";
+type NewSponsorship = "signup" | "optional";
+
+export type Exposure = NewSponsorship | "protected";
 
 export class SponsorshipRefused extends Data.TaggedError(
   "SponsorshipRefused",
@@ -158,47 +160,72 @@ const sponsorshipUse = Effect.fn("Sponsorships.use")(function* (
   };
 });
 
+type BudgetLimit = "dailyLimit" | "outstandingCapacity" | "redemptionFloor";
+
 const refused = (
-  reason:
-    | "paused"
-    | "dailyLimit"
-    | "outstandingCapacity"
-    | "redemptionFloor"
-    | "feePayer",
+  reason: BudgetLimit | "paused" | "reserveSponsor" | "feePayer",
 ) =>
   Effect.logWarning("Sponsorship refused", { reason }).pipe(
     Effect.andThen(new SponsorshipRefused()),
   );
 
-const checkReserves = (
+const projectedUse = (
   reserves: number,
-  exposure: Exposure,
   use: SponsorshipUse,
   capacity: SponsorshipCapacity,
-  budget: SponsorshipBudget,
-): Effect.Effect<void, SponsorshipRefused> => {
+) => {
   const { baseReserve } = capacity;
   const needed = BigInt(reserves) * baseReserve;
   const pending = use.pendingReserves * baseReserve;
-  const underCap = budget.outstanding - capacity.outstanding - pending;
-  const inHand = capacity.unlocked - pending;
-  const remaining = (underCap < inHand ? underCap : inHand) - needed;
 
-  if (exposure === "new" && budget.newSponsorship === "paused")
+  return {
+    daily: use.admittedToday * baseReserve + needed,
+    outstanding: capacity.outstanding + pending + needed,
+    available: capacity.unlocked - pending - needed,
+  };
+};
+
+const checkReserves = (
+  exposure: Exposure,
+  { daily, outstanding, available }: ReturnType<typeof projectedUse>,
+  budget: SponsorshipBudget,
+): Effect.Effect<void, SponsorshipRefused> => {
+  if (exposure !== "protected" && budget.newSponsorship === "paused")
     return refused("paused");
 
-  if (
-    exposure === "new" &&
-    use.admittedToday * baseReserve + needed > budget.daily
-  )
-    return refused("dailyLimit");
+  if (available < 0n) return refused("reserveSponsor");
 
-  if (remaining < 0n) return refused("outstandingCapacity");
+  if (exposure !== "optional") return Effect.void;
 
-  if (exposure === "new" && remaining < budget.redemptionFloor)
-    return refused("redemptionFloor");
+  if (daily > budget.daily) return refused("dailyLimit");
+
+  if (outstanding > budget.outstanding) return refused("outstandingCapacity");
+
+  if (available < budget.redemptionFloor) return refused("redemptionFloor");
 
   return Effect.void;
+};
+
+const warnSignupLimits = (
+  { daily, outstanding, available }: ReturnType<typeof projectedUse>,
+  budget: SponsorshipBudget,
+) => {
+  const limits: BudgetLimit[] = [];
+
+  if (daily >= budget.daily) limits.push("dailyLimit");
+
+  if (outstanding >= budget.outstanding) limits.push("outstandingCapacity");
+
+  if (available <= budget.redemptionFloor) limits.push("redemptionFloor");
+
+  if (limits.length === 0) return Effect.void;
+
+  return Effect.logWarning("Sign-up reached sponsorship limits", {
+    limits,
+    dailyStroops: daily.toString(),
+    outstandingStroops: outstanding.toString(),
+    availableStroops: available.toString(),
+  });
 };
 
 const checkFee = (
@@ -212,14 +239,17 @@ const checkFee = (
 
 const checkNew = Effect.fn("Sponsorships.checkNew")(function* (
   reserves: number,
+  exposure: NewSponsorship,
   capacity: ReconciledCapacity,
   budget: SponsorshipBudget,
 ) {
   const db = yield* Database;
   const use = yield* sponsorshipUse(db, capacity, Option.none());
 
-  yield* checkReserves(reserves, "new", use, capacity, budget);
-  yield* checkFee(0n, use, capacity);
+  yield* checkReserves(exposure, projectedUse(reserves, use, capacity), budget);
+
+  if (capacity.feesUnlocked <= use.pendingFees)
+    return yield* refused("feePayer");
 });
 
 export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
@@ -250,8 +280,10 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
     Option.some({ purpose, sealed }),
   );
 
+  const projected = projectedUse(commitment.reserves, use, capacity);
+
   if (!held || held.reserves < commitment.reserves)
-    yield* checkReserves(commitment.reserves, exposure, use, capacity, budget);
+    yield* checkReserves(exposure, projected, budget);
 
   yield* checkFee(commitment.fee, use, capacity);
 
@@ -268,7 +300,7 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
       purpose,
       hash: sealed.hash,
       reserves: Math.max(held?.reserves ?? 0, commitment.reserves),
-      dailyReserves: exposure === "new" ? commitment.reserves : 0,
+      dailyReserves: exposure === "protected" ? 0 : commitment.reserves,
       fee: commitment.fee,
       source: commitment.source,
       sequence: commitment.sequence,
@@ -280,6 +312,8 @@ export const reserveSponsorship = Effect.fn("Sponsorships.reserve")(function* (
       target: [sponsorshipCommitments.network, sponsorshipCommitments.hash],
       set: { releasedAt: null },
     });
+
+  if (exposure === "signup") yield* warnSignupLimits(projected, budget);
 });
 
 export type Admission = (
@@ -338,6 +372,7 @@ export class Sponsorships extends Context.Service<
     ): Effect.Effect<ReadonlyArray<UnreleasedCommitment>, StoreFailure>;
     checkNew(
       reserves: number,
+      exposure: NewSponsorship,
       capacity: ReconciledCapacity,
       budget: SponsorshipBudget,
     ): Effect.Effect<Option.Option<SponsorshipUnavailable>, StoreFailure>;
@@ -388,9 +423,9 @@ export class Sponsorships extends Context.Service<
                   )
                   .pipe(Effect.asVoid),
               ),
-        checkNew: (reserves, capacity, budget) =>
+        checkNew: (reserves, exposure, capacity, budget) =>
           stored(
-            checkNew(reserves, capacity, budget).pipe(
+            checkNew(reserves, exposure, capacity, budget).pipe(
               Effect.as(Option.none<SponsorshipUnavailable>()),
               Effect.catchTag("SponsorshipRefused", () =>
                 Effect.succeed(Option.some(new SponsorshipUnavailable())),
