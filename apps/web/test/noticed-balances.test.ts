@@ -20,7 +20,7 @@ import {
   type NoticedBalances,
   hasUnviewedBalance,
   noticeHolding,
-  viewBalances,
+  viewHolding,
   withNoticedDeposits,
 } from "../src/portfolio/noticed-balances";
 
@@ -47,15 +47,27 @@ const noticing = (
   dollars: bigint,
   lumens: bigint,
   at: number,
-) => noticeHolding(Option.some(previous), holding(dollars, lumens), minute(at));
+) =>
+  noticeHolding(
+    Option.some(previous),
+    holding(dollars, lumens),
+    [],
+    minute(at),
+  );
 
-const firstNotice = noticeHolding(Option.none(), holding(9n, 7n), minute(0));
+const firstNotice = noticeHolding(
+  Option.none(),
+  holding(9n, 7n),
+  [],
+  minute(0),
+);
 
 it("a new balance of another currency stays unviewed until it is viewed", () => {
   const moreDollars = noticing(firstNotice, 20n, 7n, 10);
   const arrived = noticing(moreDollars, 20n, 12n, 20);
   const readAgain = noticing(arrived, 20n, 12n, 30);
-  const viewed = viewBalances(readAgain);
+  const viewedOutdated = viewHolding(readAgain, holding(20n, 7n));
+  const viewed = viewHolding(viewedOutdated, holding(20n, 12n));
   const spent = noticing(viewed, 20n, 2n, 40);
   const arrivedAfterSpending = noticing(spent, 20n, 5n, 50);
 
@@ -65,26 +77,46 @@ it("a new balance of another currency stays unviewed until it is viewed", () => 
       moreDollars,
       arrived,
       readAgain,
+      viewedOutdated,
       viewed,
       spent,
       arrivedAfterSpending,
     ].map(hasUnviewedBalance),
-  ).toEqual([false, false, true, true, false, false, true]);
+  ).toEqual([false, false, true, true, true, false, false, true]);
 });
 
 it("activity lists only the part of a rise that no recorded payment explains", () => {
-  const received = new ReceivedActivity({
-    id: Schema.decodeSync(TransferId)(crypto.randomUUID()),
-    createdAt: minute(9),
-    from: profileOf("lucho"),
-    asset: nativeAsset,
-    amount: PositiveAmount.make(5n),
-  });
+  const receivedAt = (minutes: number) =>
+    new ReceivedActivity({
+      id: Schema.decodeSync(TransferId)(crypto.randomUUID()),
+      createdAt: minute(minutes),
+      from: profileOf("lucho"),
+      asset: nativeAsset,
+      amount: PositiveAmount.make(5n),
+    });
 
-  const afterPayment = noticing(firstNotice, 9n, 12n, 10);
-  const afterBoth = noticing(afterPayment, 9n, 15n, 11);
+  const alreadyHeld = receivedAt(9);
+  const received = receivedAt(11);
 
-  const listed = withNoticedDeposits([received], afterBoth.deposits, false);
+  const first = noticeHolding(
+    Option.none(),
+    holding(9n, 5n),
+    [alreadyHeld],
+    minute(10),
+  );
 
-  expect(listed).toMatchObject([{ amount: 3n }, { amount: 5n }]);
+  const partlyRecorded = noticing(first, 9n, 13n, 12);
+  const unrecorded = noticing(partlyRecorded, 9n, 15n, 13);
+
+  const [latest, earlier, ...recorded] = withNoticedDeposits(
+    [received, alreadyHeld],
+    unrecorded,
+    false,
+  );
+
+  expect([latest, earlier]).toMatchObject([
+    { asset: nativeAsset, amount: 2n, createdAt: minute(13) },
+    { asset: nativeAsset, amount: 3n, createdAt: minute(12) },
+  ]);
+  expect(recorded).toEqual([received, alreadyHeld]);
 });

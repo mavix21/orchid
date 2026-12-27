@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import type { Holding } from "@workspace/wallet";
+import type { ActivityOutcome, Holding } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
   NoticedBalances,
+  type NoticedDeposits,
   hasUnviewedBalance,
   noticeHolding,
-  viewBalances,
+  viewHolding,
 } from "./noticed-balances";
 
 const storageKey = "orchid-noticed-balances";
@@ -63,23 +65,36 @@ const useNoticedBalances = () => {
 export const useUnviewedBalance = () =>
   Option.exists(useNoticedBalances(), hasUnviewedBalance);
 
-export const useNoticedDeposits = () =>
-  Option.match(useNoticedBalances(), {
-    onNone: () => [],
-    onSome: ({ deposits }) => deposits,
-  });
+const nothingNoticed: NoticedDeposits = {
+  deposits: [],
+  arrivalsBeforeFirstCheck: [],
+};
 
-export function useBalanceNotice(holding: Holding, portfolioShown: boolean) {
+export const useNoticedDeposits = (): NoticedDeposits =>
+  Option.getOrElse(useNoticedBalances(), () => nothingNoticed);
+
+export function useBalanceNotice(
+  holding: Holding,
+  activity: ActivityOutcome,
+  portfolioShown: boolean,
+) {
   useEffect(() => {
     store(
-      noticeHolding(readStored(storedText()), holding, DateTime.nowUnsafe()),
+      noticeHolding(
+        readStored(storedText()),
+        holding,
+        Predicate.isTagged(activity, "RequestActivityPage")
+          ? activity.page.entries
+          : [],
+        DateTime.nowUnsafe(),
+      ),
     );
-  }, [holding]);
+  }, [holding, activity]);
 
   useEffect(() => {
     if (portfolioShown)
       Option.map(readStored(storedText()), (noticed) =>
-        store(viewBalances(noticed)),
+        store(viewHolding(noticed, holding)),
       );
   }, [holding, portfolioShown]);
 }

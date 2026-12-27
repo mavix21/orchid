@@ -81,7 +81,7 @@ function Home({
   const router = useRouter();
   const view = homeViewOf(Route.useSearch());
 
-  useBalanceNotice(holding, view === "portfolio");
+  useBalanceNotice(holding, activity, view === "portfolio");
 
   const dollars =
     holding.balances.find((balance) => balance.asset.id === baseAsset.id)
