@@ -93,7 +93,7 @@ export function AmountPad({
         ) : null}
       </div>
       {available === undefined ? null : (
-        <div className="flex items-center gap-3 rounded-lg border border-border px-4 py-3">
+        <div className="flex items-center gap-3 rounded-lg border border-surface-border bg-surface px-4 py-3">
           <TokenIcon asset={asset} />
           <div className="flex flex-1 flex-col">
             <span className="text-label-lg">{asset.code}</span>

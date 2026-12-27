@@ -3,6 +3,9 @@ import {
   CheckIcon,
   ChevronRightIcon,
   LanguagesIcon,
+  MonitorSmartphoneIcon,
+  MoonIcon,
+  SunIcon,
   SunMoonIcon,
 } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -22,6 +25,7 @@ import { FlowerAvatar } from "@/components/flower-avatar";
 import { ConnectedApps } from "@/connect/connected-apps";
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalDescription,
   ModalHeader,
@@ -48,6 +52,7 @@ type Choice<Value extends string> = {
   readonly label: string;
   readonly lang?: string;
   readonly hint?: string;
+  readonly icon?: React.ReactNode;
 };
 
 type OpenChoice = "language" | "appearance" | "none";
@@ -62,6 +67,14 @@ const themeName = (theme: Theme) =>
     Match.exhaustive,
   );
 
+const themeIcon = (theme: Theme) =>
+  Match.value(theme).pipe(
+    Match.when("system", () => <MonitorSmartphoneIcon />),
+    Match.when("light", () => <SunIcon />),
+    Match.when("dark", () => <MoonIcon />),
+    Match.exhaustive,
+  );
+
 const languageChoices = () =>
   locales.map((locale): Choice<Locale> => ({
     value: locale,
@@ -73,6 +86,7 @@ const themeChoices = () =>
   themes.map((theme): Choice<Theme> => ({
     value: theme,
     label: themeName(theme),
+    icon: themeIcon(theme),
     hint: theme === "system" ? m.theme_system_explanation() : undefined,
   }));
 
@@ -218,10 +232,11 @@ function ChoiceModal<Value extends string>({
             <ModalDescription>{description}</ModalDescription>
           )}
         </ModalHeader>
-        <div className="flex flex-col gap-1 p-4">
+        <ModalBody>
           {choices.map((choice) => (
             <Item
               key={choice.value}
+              variant="choice"
               size="sm"
               className="text-left"
               render={
@@ -233,21 +248,32 @@ function ChoiceModal<Value extends string>({
                 />
               }
             >
+              {choice.icon === undefined ? null : (
+                <ItemMedia variant="icon">{choice.icon}</ItemMedia>
+              )}
               <ItemContent>
                 <ItemTitle>{choice.label}</ItemTitle>
                 {choice.hint === undefined ? null : (
                   <ItemDescription>{choice.hint}</ItemDescription>
                 )}
               </ItemContent>
-              {choice.value === selected ? (
-                <ItemActions>
-                  <CheckIcon />
-                </ItemActions>
-              ) : null}
+              <ItemActions>
+                <ChoiceMark chosen={choice.value === selected} />
+              </ItemActions>
             </Item>
           ))}
-        </div>
+        </ModalBody>
       </ModalContent>
     </Modal>
+  );
+}
+
+function ChoiceMark({ chosen }: { chosen: boolean }) {
+  return chosen ? (
+    <span className="grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+      <CheckIcon className="size-3.5" />
+    </span>
+  ) : (
+    <span className="size-5 rounded-full border-2 border-pressed" />
   );
 }

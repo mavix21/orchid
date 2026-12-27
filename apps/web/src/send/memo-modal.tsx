@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalDescription,
   ModalFooter,
@@ -49,7 +50,7 @@ export function MemoModal({
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent>
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -60,7 +61,7 @@ export function MemoModal({
             <ModalTitle>{m.common_memo()}</ModalTitle>
             <ModalDescription>{m.send_memo_description()}</ModalDescription>
           </ModalHeader>
-          <div className="px-4">
+          <ModalBody>
             <Field>
               <FieldLabel htmlFor="memo">{m.common_memo()}</FieldLabel>
               <InputGroup>
@@ -88,7 +89,7 @@ export function MemoModal({
                 <FieldError id="memo-error">{problem.value}</FieldError>
               ) : null}
             </Field>
-          </div>
+          </ModalBody>
           <ModalFooter>
             <Button className="w-full" type="submit" data-testid="save-memo">
               {m.send_save_memo()}

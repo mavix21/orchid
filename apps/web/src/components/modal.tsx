@@ -129,6 +129,10 @@ export function ModalDescription({
   );
 }
 
+export function ModalBody({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col gap-2 px-5 pt-4">{children}</div>;
+}
+
 export function ModalFooter({ children }: { children: React.ReactNode }) {
   const { sheet } = useContext(ModalPresentationContext);
 

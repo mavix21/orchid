@@ -73,7 +73,6 @@ function PortfolioSkeleton() {
     <>
       <HomeCard view="portfolio">
         <div className="flex flex-col gap-2 pb-2">
-          <Skeleton className="h-5 w-28" />
           <Skeleton className="h-14 w-44" />
           <Skeleton className="h-5 w-24" />
         </div>

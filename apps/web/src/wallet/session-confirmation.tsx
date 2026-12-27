@@ -6,6 +6,7 @@ import * as Predicate from "effect/Predicate";
 
 import {
   Modal,
+  ModalBody,
   ModalContent,
   ModalDescription,
   ModalFooter,
@@ -78,13 +79,13 @@ export function SessionConfirmation({
           <ModalTitle>{m.passkey_confirm_title()}</ModalTitle>
           <ModalDescription>{m.session_description()}</ModalDescription>
         </ModalHeader>
-        <div className="flex shrink-0 flex-col items-center px-4 pt-4 text-center md:items-start md:text-left">
-          {notice ? (
-            <p role="alert" className="pb-4 text-body text-destructive">
+        {notice ? (
+          <ModalBody>
+            <p role="alert" className="text-body text-destructive">
               {notice}
             </p>
-          ) : null}
-        </div>
+          </ModalBody>
+        ) : null}
         <ModalFooter>
           {unreachable ? (
             <Button

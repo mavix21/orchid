@@ -25,9 +25,6 @@ export function PortfolioView({
     <>
       <HomeCard view="portfolio">
         <div className="flex flex-col gap-1 pb-2">
-          <p className="text-body text-muted-foreground">
-            {m.portfolio_total()}
-          </p>
           <DollarFigure
             dollars={total}
             className="text-display"
@@ -65,7 +62,7 @@ function CurrencyCard({ balance }: { balance: Balance }) {
     <li
       data-testid="held-currency"
       data-asset={asset.id}
-      className="flex items-center gap-3 rounded-lg border bg-card p-4 dark:border-card"
+      className="flex items-center gap-3 rounded-lg bg-card p-4"
     >
       <TokenIcon asset={asset} size="lg" />
       <div className="flex flex-1 flex-col gap-1">

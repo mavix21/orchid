@@ -477,7 +477,7 @@ export function PayoutFlow({
             </div>
             <dl
               aria-label={m.payout_review_summary({ method: method.name })}
-              className="flex flex-col divide-y divide-border rounded-lg border border-border px-4"
+              className="flex flex-col divide-y divide-border rounded-lg border border-surface-border bg-surface px-4"
             >
               <ReviewRow label={m.common_to()}>
                 <span className="inline-flex max-w-full items-center gap-2">
