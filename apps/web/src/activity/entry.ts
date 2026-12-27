@@ -23,7 +23,10 @@ import {
   viewerNow,
 } from "@/locale/format";
 import { amountLabel, shortAddress } from "@/send/money";
+import type { NoticedDeposit } from "@/portfolio/noticed-balances";
 import { m } from "@/paraglide/messages";
+
+export type ListedEntry = ActivityEntry | NoticedDeposit;
 
 export type Party = Profile | ExternalRecipient;
 
@@ -41,11 +44,12 @@ type Counterparty = {
 
 export type EntryMedia =
   | "link"
+  | "incoming"
   | Party
   | { readonly linkClaimer: Profile; readonly openedWallet: boolean };
 
 export const isLinkClaimer = (media: EntryMedia) =>
-  media !== "link" && "linkClaimer" in media;
+  media !== "link" && media !== "incoming" && "linkClaimer" in media;
 
 export const walletOpenedBy = (media: EntryMedia): Option.Option<Profile> =>
   isLinkClaimer(media) && media.openedWallet
@@ -341,8 +345,26 @@ const receivedText = (
     }),
   });
 
+const noticedEntry = ({
+  asset,
+  amount,
+  createdAt,
+}: NoticedDeposit): ShownEntry => ({
+  title: m.activity_received_asset({ asset: asset.code }),
+  subtitle: m.activity_deposit_subtitle(),
+  badge: Option.none(),
+  direction: "in",
+  amount: signedAmount("in", amount, asset),
+  detail: m.activity_deposit_detail(),
+  media: "incoming",
+  counterparty: Option.none(),
+  memo: Option.none(),
+  createdAt,
+  openLink: false,
+});
+
 export const shownEntry = (
-  entry: ActivityEntry,
+  entry: ListedEntry,
   paidRequest: Option.Option<PaymentRequestPaid>,
 ): ShownEntry =>
   Match.valueTags(entry, {
@@ -388,11 +410,12 @@ export const shownEntry = (
       }),
       title: m.activity_deposit(),
     }),
+    NoticedDeposit: noticedEntry,
   });
 
 export const paidRequestOf = (
   paidRequests: ReadonlyArray<PaidRequest>,
-  entry: ActivityEntry,
+  entry: ListedEntry,
 ) =>
   Option.map(
     Option.fromNullishOr(
@@ -405,9 +428,16 @@ export const paidRequestOf = (
     (paid) => paid.request,
   );
 
-export const entryKey = (entry: ActivityEntry) => `${entry._tag}:${entry.id}`;
+export const entryKey = (entry: ListedEntry) => `${entry._tag}:${entry.id}`;
+
+const nowSpanMillis = 60_000;
 
 export const createdWhen = (createdAt: DateTime.Utc) => {
+  const age =
+    DateTime.toEpochMillis(viewerNow()) - DateTime.toEpochMillis(createdAt);
+
+  if (age < nowSpanMillis) return m.activity_now();
+
   const created = DateTime.formatIsoDate(inViewerTimeZone(createdAt));
   const today = inViewerTimeZone(viewerNow());
 

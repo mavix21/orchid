@@ -20,6 +20,8 @@ import {
 import { ActivityList } from "@/activity/activity-list";
 import { NoEntries } from "@/activity/recent-activity";
 import { Screen, ScreenNote, ScreenStatus } from "@/components/screen";
+import { withNoticedDeposits } from "@/portfolio/noticed-balances";
+import { useNoticedDeposits } from "@/portfolio/noticed-store";
 import { useWalletTask } from "@/send/use-wallet-task";
 import { paymentRequestEffects } from "@/wallet/payment-requests";
 import type { ShownActivity } from "@/wallet/session-reads";
@@ -92,11 +94,7 @@ function ShownActivityList({
 
   return (
     <ActivityFrame>
-      {activity.page.entries.length === 0 ? (
-        <NoEntries />
-      ) : (
-        <ActivityPages key={snapshot} first={activity} />
-      )}
+      <ActivityPages key={snapshot} first={activity} />
     </ActivityFrame>
   );
 }
@@ -117,6 +115,12 @@ function ActivityPages({ first }: { first: RequestActivityPage }) {
   });
 
   const [paging, setPaging] = useState<"idle" | "loading" | "failed">("idle");
+
+  const entries = withNoticedDeposits(
+    loaded.entries,
+    useNoticedDeposits(),
+    Option.isSome(loaded.next),
+  );
 
   const loadMore = (cursor: ActivityCursor) => {
     setPaging("loading");
@@ -139,10 +143,11 @@ function ActivityPages({ first }: { first: RequestActivityPage }) {
 
   return (
     <>
-      <ActivityList
-        entries={loaded.entries}
-        paidRequests={loaded.paidRequests}
-      />
+      {entries.length === 0 ? (
+        <NoEntries />
+      ) : (
+        <ActivityList entries={entries} paidRequests={loaded.paidRequests} />
+      )}
       {Option.match(loaded.next, {
         onNone: () => null,
         onSome: (cursor) => (
