@@ -94,10 +94,11 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           world.sponsor.feesUnlocked = 0n;
           assertTagged(yield* attend(message, 4), "WorkRetry");
+          assertTagged(yield* attend(message, 5), "WorkRetry");
           expect(submitted()).toEqual([first, first, first]);
 
           world.sponsor.feesUnlocked = feesUnlocked;
-          yield* attend(message, 5);
+          yield* attend(message, 6);
           expect(submitted().at(-1)).not.toBe(first);
         }),
     );
