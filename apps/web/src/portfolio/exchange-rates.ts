@@ -1,7 +1,7 @@
 import {
   Amount,
   type Asset,
-  type Balance,
+  Balance,
   baseAsset,
   nativeAsset,
   precisionOf,
@@ -51,10 +51,23 @@ const moneyLabel = (amount: Amount) => {
 
 export const dollarsLabel = (dollars: Amount) => `$${moneyLabel(dollars)}`;
 
-export const exactAmountLabel = (amount: Amount, asset: Asset) =>
+const exactDollarsOf = ({ asset, amount }: Balance): Option.Option<Amount> =>
   sameAsset(asset, baseAsset) && amount % unitsPerCent === 0n
-    ? dollarsLabel(amount)
-    : amountLabel(amount, asset);
+    ? Option.some(amount)
+    : Option.none();
+
+export const exactAmountLabel = (amount: Amount, asset: Asset) =>
+  Option.match(exactDollarsOf(Balance.make({ asset, amount })), {
+    onNone: () => amountLabel(amount, asset),
+    onSome: dollarsLabel,
+  });
+
+export const exactDollarTotal = (
+  balances: ReadonlyArray<Balance>,
+): Option.Option<Amount> =>
+  Option.map(Option.all(balances.map(exactDollarsOf)), (dollars) =>
+    Amount.make(dollars.reduce((total, amount) => total + amount, 0n)),
+  );
 
 export const solesLabel = (dollars: Amount) =>
   `S/ ${moneyLabel(convertedToCents(dollars, solesHundredthsPerDollar))}`;

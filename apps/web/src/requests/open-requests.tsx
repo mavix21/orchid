@@ -128,7 +128,7 @@ function RequestList({
                 )}
                 <ItemDescription>{labelled.created}</ItemDescription>
               </ItemContent>
-              <ItemFooter>
+              <ItemFooter className="flex-wrap">
                 <Button
                   size="sm"
                   variant="secondary"
