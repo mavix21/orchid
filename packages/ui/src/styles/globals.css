@@ -461,6 +461,10 @@
   --neutral: var(--card);
   --pressed: var(--canvas-pressed);
   background-color: var(--canvas);
+
+  @media (width < 48rem) {
+    --accent: var(--canvas-accent);
+  }
 }
 
 @utility joined-ring {
