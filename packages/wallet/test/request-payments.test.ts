@@ -413,7 +413,7 @@ layer(testLayer, { excludeTestServices: true, concurrent: false })(
           assertTagged(yield* publicRead(id), "PaymentRequestOpen");
 
           world.sponsor.feesUnlocked = feesUnlocked;
-          yield* payUntilPending(rosa, id, order);
+          yield* payUntilPending(rosa, id, orderFor(rosa, toMaria));
         }),
     );
 

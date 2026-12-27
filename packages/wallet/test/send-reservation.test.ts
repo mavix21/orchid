@@ -13,6 +13,7 @@ import {
   Pending,
   RateLimited,
   SessionRequired,
+  SponsorshipUnavailable,
   TransferId,
   TransferIntent,
   TransferOrder,
@@ -171,20 +172,31 @@ const confirmingTransfer = (client: WalletEffects) =>
   reviewed(client, toExchange).pipe(Effect.flatMap(client.confirm));
 
 it.live.each([
-  { name: "a session", refusal: () => new SessionRequired() },
-  { name: "a rate limit", refusal: () => new RateLimited() },
-])(
-  "$name refusal of the approval-bearing call withdraws the reservation because nothing was released",
-  ({ refusal }) =>
+  {
+    name: "a session",
+    outcome: "SessionRequired",
+    refusal: Effect.fail(new SessionRequired()),
+  },
+  {
+    name: "a rate limit",
+    outcome: "RateLimited",
+    refusal: Effect.fail(new RateLimited()),
+  },
+  {
+    name: "a sponsorship",
+    outcome: "SponsorshipUnavailable",
+    refusal: Effect.succeed(new SponsorshipUnavailable()),
+  },
+] as const)(
+  "$name refusal of the approval-bearing call withdraws the reservation because nothing was authorized",
+  ({ outcome, refusal }) =>
     Effect.gen(function* () {
       const client = yield* sessionCheckedClient(
         (drafted) => (order, approval) =>
-          Option.isSome(approval)
-            ? Effect.fail(refusal())
-            : drafted(order, approval),
+          Option.isSome(approval) ? refusal : drafted(order, approval),
       );
 
-      assertTagged(yield* confirmingTransfer(client), refusal()._tag);
+      assertTagged(yield* confirmingTransfer(client), outcome);
       expect(
         Option.getOrThrow(yield* sealedKeyStore.readPublic()).approvedUntil,
       ).toBeUndefined();

@@ -119,7 +119,7 @@ export function sendTransfer<R>(
     order: TransferOrder,
     onDraft: DraftHandler<D>,
     released: Option.Option<Approval> = Option.none(),
-    refusedBeforeRelease: Effect.Effect<void> = Effect.void,
+    withdrawApproval: Effect.Effect<void> = Effect.void,
   ): Effect.Effect<
     D | R | SendOutcome,
     WalletUnavailable | KeyStoreUnavailable
@@ -154,7 +154,7 @@ export function sendTransfer<R>(
           ? attempt.pipe(
               Effect.tapErrorTag(
                 ["SessionRequired", "RateLimited"],
-                () => refusedBeforeRelease,
+                () => withdrawApproval,
               ),
             )
           : attempt;
@@ -162,7 +162,7 @@ export function sendTransfer<R>(
         approval = Option.none();
 
         if (Result.isFailure(answered)) {
-          if (submitted) yield* refusedBeforeRelease;
+          if (submitted) yield* withdrawApproval;
 
           return { done: Option.some(answered.failure), pause: false };
         }
@@ -192,7 +192,10 @@ export function sendTransfer<R>(
           MemoNotAllowed: finished,
           RecipientCannotReceive: finished,
           UnclaimedFundsLimitReached: finished,
-          SponsorshipUnavailable: finished,
+          SponsorshipUnavailable: (unavailable) =>
+            (submitted ? withdrawApproval : Effect.void).pipe(
+              Effect.andThen(finished(unavailable)),
+            ),
           AssetUnsupported: finished,
           AssetBusy: finished,
         });
