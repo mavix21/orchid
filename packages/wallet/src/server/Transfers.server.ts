@@ -404,7 +404,7 @@ export class Transfers extends Context.Service<
               .returning();
 
             if (written[0]) {
-              yield* admit(tx, "new");
+              yield* admit(tx, "optional");
 
               return yield* decode(written[0]);
             }

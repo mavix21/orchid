@@ -168,7 +168,7 @@ export const commitAuthorization = (
     if (written[0]) {
       yield* admit(
         tx,
-        Predicate.isTagged(action, "OpenTrustline") ? "new" : "protected",
+        Predicate.isTagged(action, "OpenTrustline") ? "optional" : "protected",
       );
 
       return yield* decode(written[0]);

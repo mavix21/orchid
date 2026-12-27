@@ -34,6 +34,7 @@ export const sponsorshipFlow = Effect.gen(function* () {
   ) {
     return yield* sponsorships.checkNew(
       chain.sponsoredReserves[kind],
+      kind === "opening" ? "signup" : "optional",
       yield* reconciledCapacity,
       budget,
     );

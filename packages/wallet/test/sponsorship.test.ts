@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import {
   OpenTrustline,
@@ -77,11 +78,17 @@ const within = (budget: Partial<SponsorshipBudget>) =>
 const draftedOpening = Effect.fn(function* (name: string) {
   const key = randomKey();
   const claim = claimFor(key, name);
-  const draft = yield* opening(claim);
+  const wallet = yield* Wallet;
+
+  assertTagged(yield* wallet.enrollmentChallenge(claim), "ChallengeIssued");
+
+  const draft = yield* wallet.open(claim, Option.none());
 
   assertTagged(draft, "OpeningDraft");
 
-  return { claim, open: opening(claim, approveOpening(key, draft)) };
+  const approval = approveOpening(key, draft);
+
+  return { claim, open: Wallet.use((w) => w.open(claim, approval)) };
 });
 
 const bound = (claim: WalletClaim) =>
@@ -101,16 +108,16 @@ useDisposableDatabase();
 layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
   (it) => {
     it.effect.each([
-      { name: "daily limit", budget: { daily: reserves(3) } },
-      { name: "outstanding limit", budget: { outstanding: reserves(3) } },
-      {
-        name: "redemption floor",
-        budget: { outstanding: reserves(13), redemptionFloor: reserves(10) },
-      },
+      { name: "reserves", capacity: { unlocked: reserves(3) } },
+      { name: "fees", capacity: { feesUnlocked: 1_000n } },
     ])(
-      "two sign-ups racing for the last place under the $name bind one username, and the other can still sign up",
-      ({ budget }) =>
+      "two sign-ups beyond the budgets race for the last opening's $name and bind only one username",
+      ({ capacity }) =>
         Effect.gen(function* () {
+          const funded = world.sponsor;
+          world.sponsor = { ...funded, ...capacity };
+          world.failSubmit = true;
+
           const drafted = [
             yield* draftedOpening("maria"),
             yield* draftedOpening("pedro"),
@@ -119,7 +126,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const answers = yield* Effect.all(
             drafted.map(({ open }) => open),
             { concurrency: "unbounded" },
-          ).pipe(within(budget));
+          );
 
           expect(answers.map(({ _tag }) => _tag).sort()).toEqual([
             "OpeningPending",
@@ -134,13 +141,79 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             answers.map(({ _tag }) => _tag === "OpeningPending"),
           );
 
+          const newcomer = claimFor(randomKey(), "lucia");
+          assertTagged(
+            yield* Wallet.use((w) => w.enrollmentChallenge(newcomer)),
+            "SponsorshipUnavailable",
+          );
+
+          world.sponsor = funded;
+          world.failSubmit = false;
           const retried = yield* Effect.forEach(drafted, ({ open }) => open);
 
           expect(retried.map(({ _tag }) => _tag)).toEqual([
             "OpeningPending",
             "OpeningPending",
           ]);
-        }),
+        }).pipe(
+          within({
+            daily: 0n,
+            outstanding: 0n,
+            redemptionFloor: reserves(50_000),
+          }),
+        ),
+    );
+
+    it.effect(
+      "operators see the budgets reached by an admitted sign-up including pending openings, without duplicate warnings for drafts or retries",
+      () =>
+        Effect.gen(function* () {
+          const logs: Array<ReturnType<typeof Logger.formatStructured.log>> =
+            [];
+
+          const capture = Logger.map(Logger.formatStructured, (entry) =>
+            logs.push(entry),
+          );
+
+          world.sponsor.unlocked = reserves(7);
+          world.sponsor.outstanding = reserves(1);
+          world.failSubmit = true;
+
+          yield* Effect.gen(function* () {
+            const maria = yield* draftedOpening("maria");
+
+            assertTagged(yield* maria.open, "OpeningPending");
+
+            const pedro = yield* draftedOpening("pedro");
+
+            assertTagged(yield* pedro.open, "OpeningPending");
+            assertTagged(yield* pedro.open, "OpeningPending");
+          }).pipe(Effect.provide(Logger.layer([capture])));
+
+          expect(logs.filter(({ level }) => level === "WARN")).toMatchObject([
+            {
+              message: [
+                expect.any(String),
+                {
+                  limits: expect.arrayContaining([
+                    "dailyLimit",
+                    "outstandingCapacity",
+                    "redemptionFloor",
+                  ]),
+                  dailyStroops: "30000000",
+                  outstandingStroops: "35000000",
+                  availableStroops: "5000000",
+                },
+              ],
+            },
+          ]);
+        }).pipe(
+          within({
+            daily: reserves(6),
+            outstanding: reserves(6),
+            redemptionFloor: reserves(2),
+          }),
+        ),
     );
 
     it.effect(
@@ -164,6 +237,12 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           const rosa = yield* fundedWallet("rosa");
           const newcomer = claimFor(randomKey(), "lucia");
+          const verified = claimFor(randomKey(), "elena");
+
+          assertTagged(
+            yield* wallet.enrollmentChallenge(verified),
+            "ChallengeIssued",
+          );
 
           world.accounts.delete(addressOf(rosa));
           yield* opening(claimFor(rosa, "rosa"));
@@ -173,6 +252,7 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
             const refused = [
               yield* Wallet.use((w) => w.enrollmentChallenge(newcomer)),
+              yield* Wallet.use((w) => w.open(verified, Option.none())),
               yield* late.open,
               yield* manage(
                 assetOrder(pedro, OpenTrustline.make({ asset: euro })),
@@ -210,35 +290,38 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
     );
 
     it.effect(
-      "a new day admits more sponsorship without forgetting what is still promised",
+      "a sign-up blocks a new link for the day and still counts against the outstanding cap tomorrow",
       () =>
         Effect.gen(function* () {
-          const [maria, pedro, ana] = [
-            yield* draftedOpening("maria"),
-            yield* draftedOpening("pedro"),
-            yield* draftedOpening("ana"),
-          ];
+          const maria = yield* fundedWallet("maria");
+          const order = newLink(maria);
+          const draft = yield* draftTransfer(order);
+          const approved = send(order, approve(draft.request, maria));
+          const pedro = yield* draftedOpening("pedro");
 
           world.failSubmit = true;
 
-          yield* Effect.gen(function* () {
-            assertTagged(yield* maria.open, "OpeningPending");
-            assertTagged(yield* pedro.open, "SponsorshipUnavailable");
+          assertTagged(yield* pedro.open, "OpeningPending");
+          assertTagged(yield* approved, "SponsorshipUnavailable");
 
-            yield* Database.use((db) =>
-              db.execute(
-                sql`update sponsorship_commitments set "admittedAt" = "admittedAt" - interval '1 day'`,
-              ),
-            ).pipe(Effect.provide(dbLayer));
-
-            assertTagged(yield* pedro.open, "OpeningPending");
-          }).pipe(within({ daily: reserves(3), outstanding: reserves(6) }));
+          yield* Database.use((db) =>
+            db.execute(
+              sql`update sponsorship_commitments set "admittedAt" = "admittedAt" - interval '1 day'`,
+            ),
+          ).pipe(Effect.provide(dbLayer));
 
           assertTagged(
-            yield* ana.open.pipe(within({ outstanding: reserves(6) })),
+            yield* approved.pipe(within({ outstanding: reserves(4) })),
             "SponsorshipUnavailable",
           );
-        }),
+          assertTagged(yield* approved, "Pending");
+        }).pipe(
+          within({
+            daily: reserves(5),
+            outstanding: reserves(5),
+            redemptionFloor: reserves(10),
+          }),
+        ),
     );
 
     it.effect(
@@ -250,58 +333,58 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
           const maria = claimFor(key, "maria");
           const pedro = yield* draftedOpening("pedro");
 
-          yield* Effect.gen(function* () {
-            const first = yield* opening(maria);
+          world.sponsor.unlocked = reserves(3);
 
-            assertTagged(first, "OpeningDraft");
-            world.failSubmit = true;
+          const first = yield* opening(maria);
 
-            const approval = approveOpening(key, first);
+          assertTagged(first, "OpeningDraft");
+          world.failSubmit = true;
 
-            yield* Effect.all(
-              [opening(maria, approval), opening(maria, approval)],
-              { concurrency: "unbounded" },
-            );
-            yield* expireAttempt(maria.address);
-            assertTagged(yield* pedro.open, "SponsorshipUnavailable");
+          const approval = approveOpening(key, first);
 
-            const again = yield* opening(maria);
+          yield* Effect.all(
+            [opening(maria, approval), opening(maria, approval)],
+            { concurrency: "unbounded" },
+          );
+          yield* expireAttempt(maria.address);
+          assertTagged(yield* pedro.open, "SponsorshipUnavailable");
 
-            assertTagged(again, "OpeningDraft");
-            world.failSubmit = false;
+          const again = yield* opening(maria);
 
-            const reopening = opening(maria, approveOpening(key, again));
+          assertTagged(again, "OpeningDraft");
+          world.failSubmit = false;
 
-            world.sponsor.feesUnlocked = 0n;
-            assertTagged(yield* reopening, "SponsorshipUnavailable");
-            world.sponsor.feesUnlocked = 1_000n;
-            assertTagged(yield* reopening, "OpeningPending");
+          const reopening = opening(maria, approveOpening(key, again));
 
-            yield* settleSubmitted();
-            assertTagged(yield* opening(maria), "Opened");
+          world.sponsor.feesUnlocked = 0n;
+          assertTagged(yield* reopening, "SponsorshipUnavailable");
+          world.sponsor.feesUnlocked = 1_000n;
+          assertTagged(yield* reopening, "OpeningPending");
 
-            const late = pedro.open.pipe(within({}));
+          yield* settleSubmitted();
+          assertTagged(yield* opening(maria), "Opened");
 
-            world.laggingLedger = Option.some({
-              ...beforeOpening,
-              closedAt: DateTime.subtract(yield* DateTime.now, { hours: 2 }),
-              sponsor: { ...world.sponsor, feesUnlocked: 2_999n },
-            });
-            assertTagged(yield* late, "SponsorshipUnavailable");
-            world.laggingLedger = Option.none();
-            assertTagged(yield* late, "OpeningPending");
-          }).pipe(within({ outstanding: reserves(3) }));
+          world.sponsor.unlocked = reserves(6);
+
+          world.laggingLedger = Option.some({
+            ...beforeOpening,
+            closedAt: DateTime.subtract(yield* DateTime.now, { hours: 2 }),
+            sponsor: { ...world.sponsor, feesUnlocked: 2_999n },
+          });
+          assertTagged(yield* pedro.open, "SponsorshipUnavailable");
+          world.laggingLedger = Option.none();
+          assertTagged(yield* pedro.open, "OpeningPending");
         }),
     );
 
     it.effect(
-      "a repair adds to the sign-up it follows, both in the daily count and for an approval that read an older ledger",
+      "a repair can exceed the cap without replacing the sign-up in the daily count or a lagging ledger",
       () =>
         Effect.gen(function* () {
           const beforeSigningUp = currentLedger();
           const maria = yield* fundedWallet("maria");
 
-          yield* fundedWallet("pedro");
+          const pedro = yield* fundedWallet("pedro");
 
           const claim = claimFor(maria, "maria");
 
@@ -315,25 +398,29 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
 
           assertTagged(repair, "OpeningDraft");
           assertTagged(
-            yield* opening(claim, approveOpening(maria, repair)),
+            yield* opening(claim, approveOpening(maria, repair)).pipe(
+              within({ outstanding: 0n }),
+            ),
             "OpeningPending",
           );
 
-          const late = yield* draftedOpening("ana");
+          const order = newLink(pedro);
+          const draft = yield* draftTransfer(order);
+          const late = send(order, approve(draft.request, pedro));
 
           assertTagged(
-            yield* late.open.pipe(within({ daily: reserves(8) })),
+            yield* late.pipe(within({ daily: reserves(7) })),
             "SponsorshipUnavailable",
           );
           world.laggingLedger = Option.some(beforeSigningUp);
           assertTagged(
-            yield* late.open.pipe(within({ outstanding: reserves(9) })),
+            yield* late.pipe(within({ outstanding: reserves(8) })),
             "SponsorshipUnavailable",
           );
           world.laggingLedger = Option.none();
           assertTagged(
-            yield* late.open.pipe(within({ daily: reserves(9) })),
-            "OpeningPending",
+            yield* late.pipe(within({ daily: reserves(8) })),
+            "Pending",
           );
         }),
     );
