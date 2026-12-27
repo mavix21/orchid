@@ -514,7 +514,9 @@ layer(walletTestLayer, { excludeTestServices: true, concurrent: false })(
             asset: nativeAsset,
           });
           paymentEvent(outsider(), alice, 4_000_000n, { ledger: 20_450 });
-          expect(yield* listedDeposits(alice)).toHaveLength(1);
+          expect(
+            (yield* listedDeposits(alice)).map(({ amount }) => amount),
+          ).toEqual([4_000_000n]);
 
           yield* ingest;
           expect(yield* storedAmounts(alice)).toEqual([3_000_000n, 4_000_000n]);
