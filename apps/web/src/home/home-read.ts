@@ -144,7 +144,7 @@ const readOnDevice = async (reloading: boolean) => {
   ]);
 
   if (Option.isSome(previous) && isUnavailable(overview))
-    return encodeHomeRead(previous.value);
+    return encodeHomeRead(DeviceHome.make({ ...previous.value, prices }));
 
   const shown = shownOverview(overview);
 
@@ -220,6 +220,21 @@ function useHomeRefresh(routeId: string, read: typeof HomeRead.Type) {
     Effect.runSync(devicePorts.expire);
     void router.invalidate({ filter: (match) => match.routeId === routeId });
   });
+
+  useEffect(() => {
+    if (
+      !Predicate.isTagged(read, "DeviceHome") ||
+      Option.isNone(read.prices.lumen)
+    )
+      return;
+
+    const expiry = setTimeout(
+      () => refresh(),
+      read.prices.lumen.value.validForMillis,
+    );
+
+    return () => clearTimeout(expiry);
+  }, [read]);
 
   const refreshStale = useEffectEvent(() => {
     const shown = router.state.matches.find(

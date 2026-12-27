@@ -31,7 +31,7 @@ export const dollarsOf = (
   sameAsset(asset, baseAsset)
     ? Option.some(amount)
     : sameAsset(asset, nativeAsset)
-      ? Option.map(lumen, (price) =>
+      ? Option.map(lumen, ({ price }) =>
           convertedToCents(amount, price, dollarPriceScale),
         )
       : Option.none();

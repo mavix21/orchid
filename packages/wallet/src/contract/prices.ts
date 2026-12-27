@@ -11,10 +11,17 @@ export type DollarPrice = typeof DollarPrice.Type;
 
 const KnownDollarPrice = Schema.OptionFromNullOr(DollarPrice);
 
+export const LumenPrice = Schema.Struct({
+  price: DollarPrice,
+  validForMillis: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+
+export type LumenPrice = typeof LumenPrice.Type;
+
 export class DollarPrices extends Schema.TaggedClass<DollarPrices>()(
   "DollarPrices",
   {
-    lumen: KnownDollarPrice,
+    lumen: Schema.OptionFromNullOr(LumenPrice),
     currencies: Schema.Struct({
       PEN: KnownDollarPrice,
       BRL: KnownDollarPrice,
