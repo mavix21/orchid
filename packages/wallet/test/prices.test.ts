@@ -17,7 +17,6 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   qualifySwap,
   swapQualificationFor,
-  type SwapQuote,
 } from "../src/server/swap-qualification.server";
 import { quoteSwap, swapsWith } from "../src/server/swap.server";
 import { assertTagged } from "./tagged";
@@ -29,6 +28,7 @@ import {
   Amount,
   PositiveAmount,
   nativeAsset,
+  type SwapQuote,
   baseAsset,
   DollarPrice,
   DollarPrices,
@@ -696,6 +696,7 @@ it.effect("applies the independent floor to another provider", () =>
         Effect.succeed(
           Option.some({
             netOutput: amount(netOutput),
+            path: [],
             build: () => {
               throw new Error();
             },

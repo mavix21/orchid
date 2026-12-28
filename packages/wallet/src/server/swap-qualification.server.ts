@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as HttpClient from "effect/http/HttpClient";
 import {
+  type SwapQuote,
   baseAsset,
   type Asset,
   type PositiveAmount,
@@ -20,14 +21,6 @@ import {
 } from "../contract/network-profile";
 import { priceOraclesFor, readOraclePrice } from "../stellar/reflector.server";
 import type { Holdings } from "./holdings.server";
-
-export interface SwapQuote {
-  readonly network: NetworkSetting;
-  readonly source: Asset;
-  readonly destination: Asset;
-  readonly input: PositiveAmount;
-  readonly netOutput: PositiveAmount;
-}
 
 type Qualification = Data.TaggedEnum<{
   UnsupportedSwap: {};

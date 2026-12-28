@@ -84,3 +84,5 @@ export const { network, signingScheme, readDraft, baseAccountOf, isIssuedBy } =
   deviceNetwork;
 
 export { withStellarLinkKey as deriveLinkKey } from "./stellar/link-key";
+
+export { matchesSwap } from "./stellar/swap";
