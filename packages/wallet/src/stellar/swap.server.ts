@@ -1,24 +1,14 @@
-import {
-  Account,
-  Asset,
-  Operation,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Asset } from "@stellar/stellar-sdk";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import {
-  formatAmount,
-  parseAmount,
-  precisionOf,
-  UnsignedEnvelope,
-} from "../contract";
+import { formatAmount, parseAmount, precisionOf } from "../contract";
 import { networkProfile } from "../contract/network-profile";
 import type { SwapProvider } from "../server/swap.server";
-import { toStellarAsset } from "./assets";
-import { baseFee, networkPassphrase } from "./network";
+import { fromStellarAsset, toStellarAsset } from "./assets";
+import { draftSwap } from "./swap";
 
 const Paths = Schema.fromJsonString(
   Schema.Struct({
@@ -61,7 +51,7 @@ const intermediate = Option.liftThrowable(
     if (!matches(asset, hop.asset_type, hop.asset_code, hop.asset_issuer))
       throw new Error("Invalid path asset");
 
-    return asset;
+    return fromStellarAsset(asset);
   },
 );
 
@@ -145,28 +135,7 @@ export const stellarSwap: SwapProvider = (request) =>
 
     return Option.some({
       netOutput,
-      build: ({ wallet, minimum, maxTime }, currentSequence) =>
-        UnsignedEnvelope.make(
-          new TransactionBuilder(new Account(wallet, currentSequence), {
-            fee: baseFee,
-            networkPassphrase,
-          })
-            .addOperation(
-              Operation.pathPaymentStrictSend({
-                sendAsset,
-                sendAmount,
-                destination: wallet,
-                destAsset,
-                destMin: formatAmount(
-                  minimum,
-                  precisionOf(request.destination),
-                ),
-                path,
-              }),
-            )
-            .setTimebounds(0, maxTime)
-            .build()
-            .toXDR(),
-        ),
+      path,
+      build: draftSwap,
     });
   });

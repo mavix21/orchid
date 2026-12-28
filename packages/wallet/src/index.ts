@@ -49,3 +49,5 @@ export {
   browserRegistration,
   browserRelyingParty,
 } from "./device/browser-passkeys";
+
+export { approveSwap, type SwapReview } from "./device/swap";

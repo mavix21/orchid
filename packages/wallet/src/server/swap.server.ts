@@ -7,29 +7,32 @@ import type * as HttpClient from "effect/http/HttpClient";
 import {
   type AccountAddress,
   Amount,
-  sameAsset,
-  PositiveAmount,
+  type Asset,
+  type PositiveAmount,
   type UnsignedEnvelope,
 } from "../contract";
 import { stellarSwap } from "../stellar/swap.server";
 import type { Holdings } from "./holdings.server";
-import { checkRequest, type SwapQuote } from "./swap-qualification.server";
+import { checkRequest } from "./swap-qualification.server";
+import {
+  type SwapQuote,
+  type SwapTerms,
+  sameSwapTerms,
+  swapMinimum,
+  swapLifetime,
+} from "../contract/swap";
 
 interface SwapRequest extends Omit<SwapQuote, "netOutput"> {
   readonly wallet: AccountAddress;
 }
 
-interface Terms extends SwapRequest, SwapQuote {
-  readonly route: string;
-  readonly minimum: PositiveAmount;
-  readonly commission: Amount;
-  readonly networkFeePaidByHolder: Amount;
-  readonly maxTime: number;
-}
-
 interface Route {
+  readonly path: ReadonlyArray<Asset>;
   readonly netOutput: PositiveAmount;
-  readonly build: (terms: Terms, currentSequence: string) => UnsignedEnvelope;
+  readonly build: (
+    terms: SwapTerms,
+    currentSequence: string,
+  ) => UnsignedEnvelope;
 }
 
 export type SwapProvider = (
@@ -51,32 +54,20 @@ const seconds = Effect.map(Clock.currentTimeMillis, (now) =>
 );
 
 const bind = (request: SwapRequest, route: Route, maxTime: number) => {
-  const terms: Terms = Object.freeze({
+  const terms: SwapTerms = Object.freeze({
     ...request,
     route: crypto.randomUUID(),
+    path: Object.freeze(route.path.map((hop) => Object.freeze({ ...hop }))),
     netOutput: route.netOutput,
-    minimum: PositiveAmount.make((route.netOutput * 199n + 199n) / 200n),
+    minimum: swapMinimum(route.netOutput),
     commission: Amount.make(0n),
     networkFeePaidByHolder: Amount.make(0n),
     maxTime,
   });
 
-  const build = (reviewed: Terms, currentSequence: string) =>
+  const build = (reviewed: SwapTerms, currentSequence: string) =>
     Effect.gen(function* () {
-      if (
-        terms.route !== reviewed.route ||
-        terms.network !== reviewed.network ||
-        terms.wallet !== reviewed.wallet ||
-        !sameAsset(terms.source, reviewed.source) ||
-        !sameAsset(terms.destination, reviewed.destination) ||
-        terms.input !== reviewed.input ||
-        terms.netOutput !== reviewed.netOutput ||
-        terms.minimum !== reviewed.minimum ||
-        terms.commission !== reviewed.commission ||
-        terms.networkFeePaidByHolder !== reviewed.networkFeePaidByHolder ||
-        terms.maxTime !== reviewed.maxTime
-      )
-        return Result.SwapMismatch();
+      if (!sameSwapTerms(terms, reviewed)) return Result.SwapMismatch();
 
       if ((yield* seconds) >= maxTime) return Result.SwapExpired();
 
@@ -115,7 +106,12 @@ export const swapsWith =
 
       if (Option.isNone(found.value)) return Result.NoSwapPath();
 
-      const quote = bind(input, found.value.value, (yield* seconds) + 45);
+      const quote = bind(
+        input,
+        found.value.value,
+        (yield* seconds) + swapLifetime,
+      );
+
       const outcome = yield* eligible.qualify(quote.terms.netOutput);
 
       if (!Predicate.isTagged(outcome, "SwapQualified")) return outcome;

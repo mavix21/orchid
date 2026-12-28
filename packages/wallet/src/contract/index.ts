@@ -65,6 +65,8 @@ export * from "./asset-orders";
 
 export * from "./assets";
 
+export { SwapQuote, SwapTerms } from "./swap";
+
 export * from "./failures";
 
 export * from "./backup";
