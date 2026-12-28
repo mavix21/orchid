@@ -12,7 +12,23 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { DollarPrice, DollarPrices } from "../src/contract";
+import {
+  qualifySwap,
+  swapQualificationFor,
+  type SwapQuote,
+} from "../src/server/swap-qualification.server";
+import { assetFromColumns } from "../src/record-network";
+import { euro, euroLine } from "./euro-fixtures";
+import { holdingsFor } from "./ledger-world";
+import { randomAddress } from "./test-keys";
+import {
+  Amount,
+  PositiveAmount,
+  nativeAsset,
+  baseAsset,
+  DollarPrice,
+  DollarPrices,
+} from "../src/contract";
 import { networkProfiles } from "../src/contract/network-profile";
 import { Prices } from "../src/server/Prices.server";
 import { priceOraclesFor } from "../src/stellar/reflector.server";
@@ -87,8 +103,10 @@ const lastPriceXdr = (quote: Quote | undefined) =>
       )
   ).toXDR("base64");
 
-const reflector = (name: string) => {
-  const testnetUrl = `https://testnet.${name}.test`;
+const reflector = (
+  name: string,
+  testnetUrl = `https://testnet.${name}.test`,
+) => {
   const mainnetUrl = `https://mainnet.${name}.test`;
   let quotes = published;
   let reachable = true;
@@ -121,6 +139,7 @@ const reflector = (name: string) => {
   }).pipe(Layer.provide(http));
 
   return {
+    http,
     current: Prices.use((prices) => prices.current).pipe(Effect.provide(layer)),
     publish: (view: string, quote: Quote | undefined) => {
       const next = new Map(quotes);
@@ -231,4 +250,255 @@ it.effect("knows no prices when Reflector was never reached", () =>
       Array.from({ length: 7 }, () => Option.none()),
     );
   }),
+);
+
+const usdcView = `${testnetExchangeOracle} lastprice Other,USDC`;
+const amount = PositiveAmount.make;
+const dollars = { ...euroLine("100000000"), asset: baseAsset };
+
+const holdings = holdingsFor(randomAddress(), {
+  nativeTotal: Amount.make(100_000_000n),
+  lines: [dollars],
+  native: Amount.make(100_000_000n),
+});
+
+const swap: SwapQuote = {
+  network: "testnet",
+  source: baseAsset,
+  destination: nativeAsset,
+  input: amount(10_000_000n),
+  netOutput: amount(49_000_000n),
+};
+
+const market = () => {
+  const oracle = reflector("swaps", networkProfiles.testnet.stellar.rpcUrl);
+  oracle.publish(usdcView, quoted(99_000_000_000_000n));
+  oracle.publish(lumenView, quoted(19_800_000_000_000n));
+
+  return oracle;
+};
+
+it.effect.each([
+  { output: 48_999_999n, result: "PoorStartingPrice" },
+  { output: 49_000_000n, result: "SwapQualified" },
+  { output: 49_000_001n, result: "SwapQualified" },
+])(
+  "checks $output net units against 98% with no XLM balance",
+  ({ output, result }) =>
+    Effect.gen(function* () {
+      yield* atStart;
+
+      const outcome = yield* qualifySwap(
+        { ...holdings, nativeTotal: Amount.make(0n), native: Amount.make(0n) },
+        { ...swap, netOutput: amount(output) },
+      ).pipe(Effect.provide(market().http));
+
+      expect(outcome._tag).toBe(result);
+    }),
+);
+
+it.effect(
+  "does not truncate fractional fair proceeds when selling XLM into an empty line",
+  () =>
+    Effect.gen(function* () {
+      yield* atStart;
+
+      const wallet = {
+        ...holdings,
+        lines: [{ ...euroLine("0"), asset: baseAsset }],
+      };
+
+      const sell = (input: bigint) =>
+        qualifySwap(wallet, {
+          ...swap,
+          source: nativeAsset,
+          destination: baseAsset,
+          input: amount(input),
+          netOutput: amount(9_800_000n),
+        }).pipe(Effect.provide(market().http));
+
+      expect((yield* sell(50_000_000n))._tag).toBe("SwapQualified");
+      expect((yield* sell(50_000_001n))._tag).toBe("PoorStartingPrice");
+    }),
+);
+
+const otherUsdc = assetFromColumns({
+  code: "USDC",
+  issuer: networkProfiles.mainnet.stellar.usdcIssuer,
+});
+
+const reverse = { source: nativeAsset, destination: baseAsset };
+
+it.effect.each([
+  {
+    name: "same asset",
+    terms: { destination: baseAsset },
+    wallet: holdings,
+    result: "UnsupportedSwap",
+  },
+  {
+    name: "different network",
+    terms: { network: networkProfiles.mainnet.setting },
+    wallet: holdings,
+    result: "UnsupportedSwap",
+  },
+  {
+    name: "another issuer with the same code",
+    terms: { source: otherUsdc },
+    wallet: { ...holdings, lines: [{ ...dollars, asset: otherUsdc }] },
+    result: "UnsupportedSwap",
+  },
+  {
+    name: "over the asset maximum",
+    terms: { netOutput: amount(9223372036854775808n) },
+    wallet: holdings,
+    result: "UnsupportedSwap",
+  },
+  {
+    name: "selling liabilities",
+    terms: {},
+    wallet: {
+      ...holdings,
+      lines: [{ ...dollars, spendable: Amount.make(9_999_999n) }],
+    },
+    result: "InsufficientFunds",
+  },
+  {
+    name: "unauthorized source",
+    terms: {},
+    wallet: { ...holdings, lines: [{ ...dollars, authorized: false }] },
+    result: "InsufficientFunds",
+  },
+  {
+    name: "native buying liabilities",
+    terms: {},
+    wallet: { ...holdings, nativeCapacity: Amount.make(48_999_999n) },
+    result: "CannotReceive",
+  },
+  {
+    name: "unavailable reserves",
+    terms: reverse,
+    wallet: {
+      ...holdings,
+      nativeTotal: Amount.make(20_000_000n),
+      native: Amount.make(9_999_999n),
+    },
+    result: "InsufficientFunds",
+  },
+  {
+    name: "missing destination line",
+    terms: reverse,
+    wallet: { ...holdings, lines: [] },
+    result: "CannotReceive",
+  },
+  {
+    name: "unauthorized destination",
+    terms: reverse,
+    wallet: { ...holdings, lines: [{ ...dollars, authorized: false }] },
+    result: "CannotReceive",
+  },
+  {
+    name: "limited trustline capacity",
+    terms: reverse,
+    wallet: {
+      ...holdings,
+      lines: [{ ...dollars, capacity: Amount.make(48_999_999n) }],
+    },
+    result: "CannotReceive",
+  },
+])("refuses $name", ({ terms, wallet, result }) =>
+  Effect.gen(function* () {
+    yield* atStart;
+
+    const outcome = yield* qualifySwap(wallet, { ...swap, ...terms }).pipe(
+      Effect.provide(market().http),
+    );
+
+    expect(outcome._tag).toBe(result);
+  }),
+);
+
+it.effect.each([
+  { name: "missing", view: usdcView, quote: undefined },
+  { name: "negative", view: lumenView, quote: quoted(-1n) },
+  {
+    name: "future",
+    view: usdcView,
+    quote: quoted(99_000_000_000_000n, start + 1000),
+  },
+  {
+    name: "stale",
+    view: lumenView,
+    quote: quoted(19_800_000_000_000n, start - 601_000),
+  },
+])("blocks a $name reference on either side", ({ view, quote }) =>
+  Effect.gen(function* () {
+    yield* atStart;
+    const oracle = market();
+    oracle.publish(view, quote);
+
+    const outcome = yield* qualifySwap(holdings, swap).pipe(
+      Effect.provide(oracle.http),
+    );
+
+    expect(outcome._tag).toBe("ReferenceUnavailable");
+  }),
+);
+
+it.effect("refuses an outage even with a fresh display estimate", () =>
+  Effect.gen(function* () {
+    yield* atStart;
+    const oracle = market();
+    expect((yield* oracle.current).lumen).toEqual(
+      lumenPriced(19_800_000_000_000n, 3_600_000),
+    );
+    const check = qualifySwap(holdings, swap).pipe(Effect.provide(oracle.http));
+    expect((yield* check)._tag).toBe("SwapQualified");
+    oracle.goDown();
+    expect((yield* check)._tag).toBe("ReferenceUnavailable");
+  }),
+);
+
+it.effect(
+  "requires independent coverage for a third issued asset on mainnet",
+  () =>
+    Effect.gen(function* () {
+      yield* atStart;
+      const oracle = market();
+
+      const mainnet =
+        "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN";
+
+      const check = swapQualificationFor("mainnet", [
+        { asset: otherUsdc, symbol: "USDC" },
+        { asset: euro, symbol: "EURC" },
+      ])(
+        {
+          ...holdings,
+          lines: [{ ...dollars, asset: otherUsdc }, euroLine("0")],
+        },
+        {
+          ...swap,
+          network: "mainnet",
+          source: otherUsdc,
+          destination: euro,
+          netOutput: amount(8_000_000n),
+        },
+      ).pipe(Effect.provide(oracle.http));
+
+      oracle.publish(
+        `${mainnet} lastprice Other,USDC`,
+        quoted(100_000_000_000_000n),
+      );
+      expect((yield* check)._tag).toBe("ReferenceUnavailable");
+      oracle.publish(
+        `${mainnet} lastprice Other,EURC`,
+        quoted(125_000_000_000_000n),
+      );
+      expect((yield* check)._tag).toBe("SwapQualified");
+      yield* TestClock.adjust("10 minutes");
+      expect((yield* check)._tag).toBe("SwapQualified");
+      yield* TestClock.adjust("1 milli");
+      expect((yield* check)._tag).toBe("ReferenceUnavailable");
+    }),
 );

@@ -81,6 +81,10 @@ _Avoid_: Withdrawal, cash-out, off-ramp.
 
 **Local currency**: The currency a **Payout destination** is paid in: soles for Yape, Colombian pesos for Nequi, reais for Pix and Mexican pesos for Mercado Pago.
 
+**Swap quote**: The net amount of one asset a route expects to deliver for an exact amount of another in the same wallet.
+
+**Independent reference rate**: The fair exchange rate between two assets from timestamped market prices independent of the swap route. It determines whether a **Swap quote** offers enough.
+
 **Payout quote**: The local-currency amount, such as S/ 187.40, that the partner pays for a link's asset amount.
 
 **Asset order**: A uniquely identified instruction to open or close a trustline, or claim **Unclaimed funds**.
@@ -111,8 +115,8 @@ _Avoid_: Payment or transfer when the money did not go through Orchid.
 **Portfolio**: Every asset a wallet holds, each in its own units, with an estimated total in dollars. The dollar balance on its own is what the holder sends as dollars.
 _Avoid_: Total balance.
 
-**Dollar price**: What one XLM, or one unit of a **Display currency**, is worth in dollars. It is only for estimates and never decides what a payment or payout moves.
-_Avoid_: Quote, which is a **Payout quote**.
+**Dollar price**: What one XLM, or one unit of a **Display currency**, is worth in dollars. It is only for estimates and never decides what a payment, payout or swap moves.
+_Avoid_: **Independent reference rate**, **Swap quote** or **Payout quote**.
 
 **Display currency**: A currency other than dollars that Orchid can estimate a balance in. The app shows soles.
 _Avoid_: Local currency, which is what a payout is paid in.

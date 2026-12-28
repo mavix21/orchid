@@ -133,6 +133,7 @@ export const holdingsFor = (
   address: AccountAddress,
   overrides: Partial<Holdings> = {},
 ): Holdings => ({
+  nativeCapacity: amount("9223372036854775807"),
   nativeTotal: amount(
     (world.accounts.get(address) ?? accountState()).nativeBalance.toString(),
   ),

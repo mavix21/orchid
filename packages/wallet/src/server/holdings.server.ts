@@ -14,6 +14,7 @@ export interface Line {
 }
 
 export interface Holdings {
+  readonly nativeCapacity: Amount;
   readonly nativeTotal: Amount;
   readonly reserveSponsor: Option.Option<AccountAddress>;
 

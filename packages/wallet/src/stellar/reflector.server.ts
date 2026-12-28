@@ -82,20 +82,12 @@ const quoteOf = (value: xdr.ScVal): Option.Option<OraclePrice> => {
   });
 };
 
-export const lastOraclePrice = (
+export const readOraclePrice = (
   client: HttpClient.HttpClient,
   { stellar, contract }: PriceOracle,
-  symbol: "XLM" | DisplayCurrency,
-): Effect.Effect<Option.Option<OraclePrice>> => {
-  const reading = `${stellar.rpcUrl} ${contract} ${symbol}`;
-
-  return Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    const previous = isolateReadings.get(reading);
-
-    if (previous && now - previous.readAt < Duration.toMillis(reuseWindow))
-      return previous.answer;
-
+  symbol: "XLM" | "USDC" | "EURC" | DisplayCurrency,
+) =>
+  Effect.gen(function* () {
     const simulation = yield* simulateView(
       stellarRpc(client, stellar.rpcUrl, oracleTimeout),
       stellar,
@@ -110,8 +102,27 @@ export const lastOraclePrice = (
     if ("error" in simulation)
       return yield* Effect.fail(new Error(simulation.error));
 
-    const answer = quoteOf(
-      xdr.ScVal.fromXDR(simulation.results[0].xdr, "base64"),
+    return quoteOf(xdr.ScVal.fromXDR(simulation.results[0].xdr, "base64"));
+  });
+
+export const lastOraclePrice = (
+  client: HttpClient.HttpClient,
+  { stellar, contract }: PriceOracle,
+  symbol: "XLM" | DisplayCurrency,
+): Effect.Effect<Option.Option<OraclePrice>> => {
+  const reading = `${stellar.rpcUrl} ${contract} ${symbol}`;
+
+  return Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const previous = isolateReadings.get(reading);
+
+    if (previous && now - previous.readAt < Duration.toMillis(reuseWindow))
+      return previous.answer;
+
+    const answer = yield* readOraclePrice(
+      client,
+      { stellar, contract },
+      symbol,
     );
 
     isolateReadings.set(reading, { readAt: now, answer });

@@ -239,7 +239,7 @@ it.effect(
     }),
 );
 
-it("incoming capacity of a trustline subtracts its balance and buying liabilities", () => {
+it("incoming capacity subtracts balances and buying liabilities", () => {
   const key = Keypair.random();
 
   const line = xdr.LedgerEntryData.trustline(
@@ -259,12 +259,27 @@ it("incoming capacity of a trustline subtracts its balance and buying liabilitie
   ).toXDR("base64");
 
   const holdings = holdingsFromEntries(
-    [{ xdr: accountEntryXdr(key, 1n, 1) }, { xdr: line }],
+    [
+      {
+        xdr: accountEntryXdr(key, 1n, 1, {
+          balance: 20_000_000n,
+          ext: xdr.AccountEntryExt.v1(
+            new xdr.AccountEntryExtensionV1({
+              liabilities: new xdr.Liabilities({ buying: 7n, selling: 12n }),
+              ext: xdr.AccountEntryExtensionV1Ext.v0(),
+            }),
+          ),
+        }),
+      },
+      { xdr: line },
+    ],
     Keypair.random().publicKey(),
     Schema.decodeSync(AccountAddress)(key.publicKey()),
     [baseAsset],
   );
 
+  expect(Option.getOrThrow(holdings).nativeCapacity).toBe(9223372036834775800n);
+  expect(Option.getOrThrow(holdings).native).toBe(4_999_988n);
   expect(
     Option.getOrThrow(holdings).lines.map((entry) => entry.capacity),
   ).toEqual([610n]);
