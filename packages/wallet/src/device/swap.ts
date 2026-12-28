@@ -20,6 +20,7 @@ import {
 import { matchesSwap, network } from "../device-network";
 import { approvalMargin } from "../policy";
 import { type SealedDevice, sameSeal } from "./key-store";
+import { clockAllowance } from "./transfer-drafts";
 import { DraftRejected, NoWallet } from "./outcomes";
 import {
   approveReviewed,
@@ -81,7 +82,7 @@ export const approveSwap = (
           sameSwapTerms(terms, current.terms) &&
           record.public.address === terms.wallet &&
           remaining >= approvalMargin * 1000 &&
-          remaining <= swapLifetime * 1000
+          remaining <= (swapLifetime + clockAllowance) * 1000
         );
       });
 
