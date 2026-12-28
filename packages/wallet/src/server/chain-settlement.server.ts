@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { AccountAddress } from "../contract";
+import { AccountAddress, PositiveAmount } from "../contract";
 import { networkPassphrase } from "../stellar/network";
 import type { ChainUnreachable } from "./chain-errors.server";
 import type { AccountState } from "../stellar/ledger.server";
@@ -22,6 +22,7 @@ export class Sealed extends Schema.Class<Sealed>("Sealed")({
 
 export class Applied extends Schema.TaggedClass<Applied>()("Applied", {
   at: Schema.DateTimeUtcFromString,
+  received: Schema.optional(PositiveAmount),
 }) {}
 
 export class Rejected extends Schema.TaggedClass<Rejected>()("Rejected", {
@@ -57,6 +58,7 @@ export const RawTransactionLookup = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("SUCCESS"),
     createdAt: Schema.NumberFromString,
+    resultXdr: Schema.optional(Schema.String),
     ...lookupWindow,
   }),
   Schema.Struct({
@@ -80,18 +82,62 @@ const innerTransactionOf = (sealed: Sealed) => {
     : envelope;
 };
 
+const strictSendResult = (result: xdr.TransactionResult) => {
+  const outer = result.result;
+
+  const inner =
+    outer.type === "txFeeBumpInnerSuccess" ||
+    outer.type === "txFeeBumpInnerFailed"
+      ? outer.innerResultPair.result.result
+      : outer;
+
+  if (
+    (inner.type !== "txSuccess" && inner.type !== "txFailed") ||
+    inner.results.length !== 1
+  )
+    return;
+  const [operation] = inner.results;
+
+  if (
+    operation?.type === "opInner" &&
+    operation.tr.type === "pathPaymentStrictSend"
+  )
+    return operation.tr.pathPaymentStrictSendResult;
+};
+
 function settlementFromResponse(
   response: TransactionLookup,
   sealed: Sealed,
   sender: Option.Option<AccountState>,
 ): Settlement {
-  if (response.status === "SUCCESS")
-    return new Applied({ at: DateTime.makeUnsafe(response.createdAt * 1000) });
+  if (response.status === "SUCCESS") {
+    const at = DateTime.makeUnsafe(response.createdAt * 1000);
+
+    if (!response.resultXdr) return new Applied({ at });
+
+    const payment = Option.liftThrowable((encoded: string) =>
+      strictSendResult(xdr.TransactionResult.fromXDR(encoded, "base64")),
+    )(response.resultXdr);
+
+    if (
+      Option.isSome(payment) &&
+      payment.value?.type === "pathPaymentStrictSendSuccess" &&
+      payment.value.success.last.amount > 0n
+    )
+      return new Applied({
+        at,
+        received: PositiveAmount.make(payment.value.success.last.amount),
+      });
+
+    return new Applied({ at });
+  }
 
   if (response.status === "FAILED") {
-    const code = resultCode(
-      xdr.TransactionResult.fromXDR(response.resultXdr, "base64"),
-    );
+    const result = xdr.TransactionResult.fromXDR(response.resultXdr, "base64");
+
+    if (strictSendResult(result)?.type === "pathPaymentStrictSendUnderDestmin")
+      return new Rejected({ code: "belowMinimum" });
+    const code = resultCode(result);
 
     if (code === "txFailed") return new Rejected({ code });
   }

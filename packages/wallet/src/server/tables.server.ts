@@ -83,6 +83,32 @@ export const transfers = pgTable(
   ],
 );
 
+export const swaps = pgTable(
+  "swaps",
+  {
+    id: text().primaryKey(),
+    wallet: text()
+      .notNull()
+      .references(() => wallets.address),
+    network: text().notNull(),
+    terms: text().notNull(),
+    draft: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    envelope: text(),
+    hash: text(),
+    received: bigint({ mode: "bigint" }),
+    failure: text({ enum: ["expired", "rejected", "belowMinimum"] }),
+    concludedAt: timestamp({ withTimezone: true }),
+    sweepCheckedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("swaps_draft").on(table.network, table.draft),
+    uniqueIndex("swaps_one_in_flight")
+      .on(table.wallet, table.network)
+      .where(sql`${table.hash} is not null and ${table.concludedAt} is null`),
+  ],
+);
+
 export const assetOrders = pgTable(
   "asset_orders",
   {

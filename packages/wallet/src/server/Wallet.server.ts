@@ -87,33 +87,36 @@ import { sweepFlow } from "./wallet-sweep.server";
 import { depositFlow } from "./wallet-deposits.server";
 import { workFlow } from "./wallet-work.server";
 
+import { swapFlow, type SwapActions } from "./wallet-swaps.server";
+
 export class Wallet extends Context.Service<
   Wallet,
-  WalletPort<ServerFailure> & {
-    activity(
-      address: AccountAddress,
-      before?: ActivityCursor,
-      movedLedger?: number,
-    ): Effect.Effect<ActivityStep, ServerFailure>;
-    assess(
-      address: AccountAddress,
-      intent: TransferIntent,
-    ): Effect.Effect<AssessmentStep, ServerFailure>;
-    assessPaymentLink(
-      address: AccountAddress,
-      funding: PaymentLinkFunding,
-    ): Effect.Effect<PaymentLinkAssessmentStep, ServerFailure>;
-    checkRecipient(
-      to: CheckedRecipient,
-    ): Effect.Effect<RecipientStep, ServerFailure>;
-    readonly sweep: Effect.Effect<void, ServerFailure>;
-    readonly ingestDeposits: Effect.Effect<void, ServerFailure>;
-    readonly scheduled: Effect.Effect<void, ServerFailure>;
-    attend(
-      work: PendingWork,
-      attempt: number,
-    ): Effect.Effect<WorkAttended, ServerFailure>;
-  }
+  WalletPort<ServerFailure> &
+    Pick<SwapActions, "draftSwap" | "swap"> & {
+      activity(
+        address: AccountAddress,
+        before?: ActivityCursor,
+        movedLedger?: number,
+      ): Effect.Effect<ActivityStep, ServerFailure>;
+      assess(
+        address: AccountAddress,
+        intent: TransferIntent,
+      ): Effect.Effect<AssessmentStep, ServerFailure>;
+      assessPaymentLink(
+        address: AccountAddress,
+        funding: PaymentLinkFunding,
+      ): Effect.Effect<PaymentLinkAssessmentStep, ServerFailure>;
+      checkRecipient(
+        to: CheckedRecipient,
+      ): Effect.Effect<RecipientStep, ServerFailure>;
+      readonly sweep: Effect.Effect<void, ServerFailure>;
+      readonly ingestDeposits: Effect.Effect<void, ServerFailure>;
+      readonly scheduled: Effect.Effect<void, ServerFailure>;
+      attend(
+        work: PendingWork,
+        attempt: number,
+      ): Effect.Effect<WorkAttended, ServerFailure>;
+    }
 >()("@workspace/wallet/server/Wallet") {
   static readonly serviceLayer = Layer.effect(
     Wallet,
@@ -438,7 +441,10 @@ export class Wallet extends Context.Service<
         });
       });
 
+      const swaps = yield* swapFlow;
+
       const records = {
+        swaps,
         reconcileTransfer: (entry: Authorized) =>
           reconcile(entry).pipe(
             Effect.map((receipt) => Predicate.isTagged(receipt, "Pending")),
@@ -476,6 +482,8 @@ export class Wallet extends Context.Service<
       const attend = yield* workFlow(records);
 
       return Wallet.of({
+        draftSwap: swaps.draftSwap,
+        swap: swaps.swap,
         manage: (order, approval) => wrap(assetActions.manage(order, approval)),
         open: (claim, approval, humanCheck = Option.none()) =>
           wrap(open(claim, approval, humanCheck)),

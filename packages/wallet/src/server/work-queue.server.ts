@@ -6,6 +6,11 @@ import * as Schema from "effect/Schema";
 import { AccountAddress, AssetOrderId, TransferId } from "../contract";
 import { workFirstDelay, workRetryCeiling } from "../policy";
 
+export class ReconcileSwap extends Schema.TaggedClass<ReconcileSwap>()(
+  "ReconcileSwap",
+  { id: Schema.NonEmptyString },
+) {}
+
 export class ReconcileTransfer extends Schema.TaggedClass<ReconcileTransfer>()(
   "ReconcileTransfer",
   { id: TransferId },
@@ -27,6 +32,7 @@ export class ReconcileOpening extends Schema.TaggedClass<ReconcileOpening>()(
 ) {}
 
 export const PendingWork = Schema.Union([
+  ReconcileSwap,
   ReconcileTransfer,
   ReconcileOpening,
   ReconcileAssetOrder,

@@ -13,6 +13,7 @@ import type {
 import {
   assetOrders,
   sponsorshipCommitments,
+  swaps,
   transfers,
   wallets,
 } from "./tables.server";
@@ -55,6 +56,22 @@ export const unrecordedAuthorizations = Effect.fn(
           eq(transfers.network, network),
           isNotNull(transfers.hash),
           gte(transfers.expiresAt, expiringFrom),
+        ),
+      ),
+    executor
+      .select({
+        id: sql<string>`${swaps.hash}`.as("id"),
+        envelope: sql<string>`${swaps.envelope}`.as("envelope"),
+        expiresAt: sql<Date>`${swaps.expiresAt}`
+          .mapWith(swaps.expiresAt)
+          .as("expiresAt"),
+      })
+      .from(swaps)
+      .where(
+        and(
+          eq(swaps.network, network),
+          isNotNull(swaps.hash),
+          gte(swaps.expiresAt, expiringFrom),
         ),
       ),
     executor
