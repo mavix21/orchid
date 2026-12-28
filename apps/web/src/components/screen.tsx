@@ -28,7 +28,7 @@ export function Screen({
       <div
         data-slot="screen"
         className={cn(
-          "mx-auto flex min-h-dvh w-full max-w-md flex-col pt-safe text-foreground md:min-h-136 md:max-w-xl md:pt-14",
+          "mx-auto flex min-h-dvh w-full max-w-md flex-col pt-safe text-foreground md:min-h-136 md:max-w-xl md:shrink-0 md:pt-14",
           className,
         )}
       >

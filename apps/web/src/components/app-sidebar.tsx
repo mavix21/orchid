@@ -84,7 +84,7 @@ function ThemeToggle() {
 
 export function AppSidebar() {
   return (
-    <aside className="sticky top-0 hidden h-svh w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground md:flex">
+    <aside className="hidden w-(--sidebar-width) shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
       <SidebarHeader>
         <Link
           to="/home"
