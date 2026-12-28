@@ -24,12 +24,14 @@ const feePayer = {
   secret: required("FEE_PAYER_SECRET"),
 };
 
+const channelSecret = required("CHANNEL_SECRET");
+
 console.log(
-  `Opened ${await openChannels(reserveSponsor, feePayer, required("CHANNEL_SECRET"))} missing channels.`,
+  `Opened ${await openChannels(reserveSponsor, feePayer, channelSecret)} missing channels.`,
 );
 
 console.log(
-  (await openSandboxPartner(reserveSponsor, feePayer))
+  (await openSandboxPartner(reserveSponsor, feePayer, channelSecret))
     ? "Opened the sandbox payout partner."
     : "The sandbox payout partner is already open.",
 );

@@ -251,16 +251,18 @@ const openSponsoredAccounts = async (testnet) => {
     }),
   );
 
+  const channelSecret = secrets.get("CHANNEL_SECRET");
+
   const channels = await testnet.openChannels(
     reserveSponsor,
     feePayer,
-    secrets.get("CHANNEL_SECRET"),
+    channelSecret,
   );
 
   if (channels > 0)
     report(`the reserve sponsor opened ${channels} channel accounts.`);
 
-  if (await testnet.openSandboxPartner(reserveSponsor, feePayer))
+  if (await testnet.openSandboxPartner(reserveSponsor, feePayer, channelSecret))
     report("the reserve sponsor opened the sandbox payout partner.");
 };
 

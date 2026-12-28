@@ -5,6 +5,10 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import {
+  openSandboxPartner,
+  SimulationOffTestnet,
+} from "../scripts/testnet-funding";
 import { AccountAddress } from "../src/contract";
 import { WalletSettings } from "../src/server/settings.server";
 import { channelKeypair } from "../src/stellar/channel-pool.server";
@@ -94,3 +98,31 @@ it.effect.each([
     expect(Exit.hasDies(refused)).toBe(true);
   }),
 );
+
+it.effect("the simulated payout partner outlives a fee payer rotation", () =>
+  Effect.gen(function* () {
+    const before = yield* keysOf(original);
+    const after = yield* keysOf({ ...original, feePayer: Keypair.random() });
+
+    expect(after.sandboxPartner.publicKey()).toBe(
+      before.sandboxPartner.publicKey(),
+    );
+  }),
+);
+
+it("refuses to open the simulated payout partner on mainnet", async () => {
+  await expect(
+    openSandboxPartner(
+      {
+        address: original.reserveSponsorAddress,
+        secret: original.reserveSponsor.secret(),
+      },
+      {
+        address: original.feePayerAddress,
+        secret: original.feePayer.secret(),
+      },
+      original.channelRoot.secret(),
+      "mainnet",
+    ),
+  ).rejects.toBeInstanceOf(SimulationOffTestnet);
+});

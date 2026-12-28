@@ -8,10 +8,13 @@ import {
   StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
-import { networkProfiles } from "../src/contract/network-profile";
+import {
+  type NetworkSetting,
+  networkProfiles,
+} from "../src/contract/network-profile";
 import { channelKeypairs } from "../src/stellar/channel-pool.server";
 import { sandboxPartnerKeypair } from "../src/stellar/sandbox-partner";
-import { networkPassphrase, usdc } from "../src/stellar/network";
+import { network, networkPassphrase, usdc } from "../src/stellar/network";
 
 export { usdc };
 
@@ -237,14 +240,22 @@ export const openChannels = async (
   return missing.length;
 };
 
+export class SimulationOffTestnet extends Error {}
+
 export const openSandboxPartner = async (
   sponsor: OperatingAccountKeys,
   feePayer: OperatingAccountKeys,
+  channelSecret: string,
+  provisionedOn: NetworkSetting = network,
 ) => {
+  if (provisionedOn !== "testnet")
+    throw new SimulationOffTestnet(
+      "The simulated payout partner opens only on testnet.",
+    );
+
   requireDistinctAccounts(sponsor, feePayer);
 
-  const feePayerSigner = Keypair.fromSecret(feePayer.secret);
-  const partner = sandboxPartnerKeypair(feePayerSigner);
+  const partner = sandboxPartnerKeypair(Keypair.fromSecret(channelSecret));
 
   if (await isOpenOnTestnet(partner.publicKey())) return false;
 
@@ -279,7 +290,11 @@ export const openSandboxPartner = async (
     .setTimeout(60)
     .build();
 
-  opening.sign(feePayerSigner, Keypair.fromSecret(sponsor.secret), partner);
+  opening.sign(
+    Keypair.fromSecret(feePayer.secret),
+    Keypair.fromSecret(sponsor.secret),
+    partner,
+  );
 
   await horizon.submitTransaction(opening);
 

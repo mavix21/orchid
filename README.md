@@ -142,7 +142,7 @@ Orchid deploys no custom Soroban smart contract for payments or payment links: p
 | ---------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Link account           | The link code in the URL fragment | The claimant that receives a link; opened during the receive and merged back into the reserve sponsor afterwards |
 | Channel accounts       | `CHANNEL_SECRET`, eight of them   | Transaction source for wallet openings and link receives, leased per opening or link                             |
-| Sandbox payout partner | The fee payer's signing key       | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
+| Sandbox payout partner | `CHANNEL_SECRET`                  | Deposit address of the simulated payout partner, with a sponsored USDC trustline                                 |
 
 | Testnet transaction                            | Hash                                                                                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
