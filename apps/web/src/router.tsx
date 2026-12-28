@@ -19,6 +19,7 @@ export function getRouter() {
     context: { walletClient },
 
     scrollRestoration: true,
+    scrollToTopSelectors: ['[data-scroll-restoration-id="wallet-panel"]'],
     getScrollRestorationKey: (location) =>
       location.state.__TSR_key ?? location.pathname,
     defaultPreload: "intent",

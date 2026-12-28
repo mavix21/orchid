@@ -17,10 +17,13 @@ export const Route = createFileRoute("/_wallet")({
 function WalletLayout() {
   return (
     <SessionGate>
-      <SidebarProvider>
+      <SidebarProvider className="md:h-svh">
         <AppSidebar />
-        <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar md:py-2 md:pr-2">
-          <div className="flex flex-1 flex-col canvas-panel md:rounded-xl md:shadow-surface md:ring-1 md:ring-foreground/5">
+        <div className="flex min-w-0 flex-1 flex-col md:min-h-0 md:bg-sidebar md:py-2 md:pr-2">
+          <div
+            data-scroll-restoration-id="wallet-panel"
+            className="flex flex-1 flex-col canvas-panel md:relative md:min-h-0 md:overflow-y-auto md:rounded-xl md:shadow-surface md:ring-1 md:ring-foreground/5"
+          >
             <ShellScreens>
               <Outlet />
             </ShellScreens>
