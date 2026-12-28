@@ -1,0 +1,131 @@
+import * as Data from "effect/Data";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as HttpClient from "effect/http/HttpClient";
+import {
+  baseAsset,
+  type Asset,
+  type PositiveAmount,
+  nativeAsset,
+  precisionOf,
+  sameAsset,
+} from "../contract";
+import {
+  type NetworkSetting,
+  networkProfile,
+  networkProfiles,
+} from "../contract/network-profile";
+import { priceOraclesFor, readOraclePrice } from "../stellar/reflector.server";
+import type { Holdings } from "./holdings.server";
+
+export interface SwapQuote {
+  readonly network: NetworkSetting;
+  readonly source: Asset;
+  readonly destination: Asset;
+  readonly input: PositiveAmount;
+  readonly netOutput: PositiveAmount;
+}
+
+type Qualification = Data.TaggedEnum<{
+  UnsupportedSwap: {};
+  InsufficientFunds: {};
+  CannotReceive: {};
+  ReferenceUnavailable: {};
+  PoorStartingPrice: {};
+  SwapQualified: {};
+}>;
+
+const Qualification = Data.taggedEnum<Qualification>();
+
+const updateInterval = Duration.minutes(5);
+const maximumAge = 2 * Duration.toMillis(updateInterval);
+
+const limits = (holdings: Holdings, asset: Asset) =>
+  sameAsset(asset, nativeAsset)
+    ? { spendable: holdings.native, capacity: holdings.nativeCapacity }
+    : holdings.lines.find(
+        (line) => line.authorized && sameAsset(line.asset, asset),
+      );
+
+export const swapQualificationFor = (
+  network: NetworkSetting,
+  supported: ReadonlyArray<{
+    readonly asset: Asset;
+    readonly symbol: "XLM" | "USDC" | "EURC";
+  }>,
+) => {
+  const oracle = priceOraclesFor(networkProfiles[network]).lumen;
+
+  const symbolFor = (asset: Asset) =>
+    supported.find((feed) => sameAsset(feed.asset, asset))?.symbol;
+
+  return (holdings: Holdings, quote: SwapQuote) =>
+    Effect.gen(function* () {
+      const { source, destination, input, netOutput } = quote;
+      const from = symbolFor(source);
+      const to = symbolFor(destination);
+      const sourcePrecision = precisionOf(source);
+      const destinationPrecision = precisionOf(destination);
+
+      if (
+        quote.network !== network ||
+        !from ||
+        !to ||
+        sameAsset(source, destination) ||
+        input > sourcePrecision.maximum ||
+        netOutput > destinationPrecision.maximum
+      )
+        return Qualification.UnsupportedSwap();
+
+      if (input > (limits(holdings, source)?.spendable ?? 0n))
+        return Qualification.InsufficientFunds();
+
+      if (netOutput > (limits(holdings, destination)?.capacity ?? 0n))
+        return Qualification.CannotReceive();
+
+      const client = yield* HttpClient.HttpClient;
+
+      const prices = yield* Effect.all(
+        [
+          readOraclePrice(client, oracle, from),
+          readOraclePrice(client, oracle, to),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(Option.all),
+        Effect.catchCause(() => Effect.succeed(Option.none())),
+      );
+
+      const now = yield* Clock.currentTimeMillis;
+
+      if (
+        Option.isNone(prices) ||
+        prices.value.some(({ quotedAt }) => {
+          const age = now - DateTime.toEpochMillis(quotedAt);
+
+          return age < 0 || age > maximumAge;
+        })
+      )
+        return Qualification.ReferenceUnavailable();
+
+      const [sold, bought] = prices.value;
+
+      const fair =
+        input * sold.price * 10n ** BigInt(destinationPrecision.decimals);
+
+      const offered =
+        netOutput * bought.price * 10n ** BigInt(sourcePrecision.decimals);
+
+      return offered * 100n < fair * 98n
+        ? Qualification.PoorStartingPrice()
+        : Qualification.SwapQualified();
+    });
+};
+
+export const qualifySwap = swapQualificationFor(networkProfile.setting, [
+  { asset: nativeAsset, symbol: "XLM" },
+  { asset: baseAsset, symbol: "USDC" },
+]);

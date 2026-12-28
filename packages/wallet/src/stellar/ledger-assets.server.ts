@@ -11,6 +11,8 @@ import {
   AccountAddress,
   Amount,
   type Asset,
+  nativeAsset,
+  precisionOf,
   UnclaimedFundsId,
   PositiveAmount,
 } from "../contract";
@@ -119,6 +121,13 @@ export function holdingsFromEntries(
   if (!account || account.data.type !== "account") return Option.none();
 
   return Option.some({
+    nativeCapacity: amountOf(
+      precisionOf(nativeAsset).maximum -
+        account.data.value.balance -
+        (account.data.value.ext.type === "v1"
+          ? account.data.value.ext.v1.liabilities.buying
+          : 0n),
+    ),
     nativeTotal: amountOf(account.data.value.balance),
     reserveSponsor: sponsorOf(account.raw),
     native: amountOf(
