@@ -145,7 +145,7 @@ export const stellarSwap: SwapProvider = (request) =>
 
     return Option.some({
       netOutput,
-      build: ({ wallet, minimum, expiresAt }, currentSequence) =>
+      build: ({ wallet, minimum, maxTime }, currentSequence) =>
         UnsignedEnvelope.make(
           new TransactionBuilder(new Account(wallet, currentSequence), {
             fee: baseFee,
@@ -164,7 +164,7 @@ export const stellarSwap: SwapProvider = (request) =>
                 path,
               }),
             )
-            .setTimebounds(0, expiresAt)
+            .setTimebounds(0, maxTime)
             .build()
             .toXDR(),
         ),

@@ -1,20 +1,19 @@
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
 import type * as HttpClient from "effect/http/HttpClient";
 import {
   type AccountAddress,
   Amount,
+  sameAsset,
   PositiveAmount,
   type UnsignedEnvelope,
 } from "../contract";
-import { networkProfile } from "../contract/network-profile";
 import { stellarSwap } from "../stellar/swap.server";
 import type { Holdings } from "./holdings.server";
-import { qualifySwap, type SwapQuote } from "./swap-qualification.server";
+import { checkRequest, type SwapQuote } from "./swap-qualification.server";
 
 interface SwapRequest extends Omit<SwapQuote, "netOutput"> {
   readonly wallet: AccountAddress;
@@ -25,7 +24,7 @@ interface Terms extends SwapRequest, SwapQuote {
   readonly minimum: PositiveAmount;
   readonly commission: Amount;
   readonly networkFeePaidByHolder: Amount;
-  readonly expiresAt: number;
+  readonly maxTime: number;
 }
 
 interface Route {
@@ -39,7 +38,6 @@ export type SwapProvider = (
 
 const Result = Data.taggedEnum<
   Data.TaggedEnum<{
-    UnsupportedSwap: {};
     SwapUnavailable: {};
     NoSwapPath: {};
     SwapExpired: {};
@@ -52,7 +50,7 @@ const seconds = Effect.map(Clock.currentTimeMillis, (now) =>
   Math.floor(now / 1000),
 );
 
-const bind = (request: SwapRequest, route: Route, expiresAt: number) => {
+const bind = (request: SwapRequest, route: Route, maxTime: number) => {
   const terms: Terms = Object.freeze({
     ...request,
     route: crypto.randomUUID(),
@@ -60,14 +58,27 @@ const bind = (request: SwapRequest, route: Route, expiresAt: number) => {
     minimum: PositiveAmount.make((route.netOutput * 199n + 199n) / 200n),
     commission: Amount.make(0n),
     networkFeePaidByHolder: Amount.make(0n),
-    expiresAt,
+    maxTime,
   });
 
   const build = (reviewed: Terms, currentSequence: string) =>
     Effect.gen(function* () {
-      if (!Equal.equals(terms, reviewed)) return Result.SwapMismatch();
+      if (
+        terms.route !== reviewed.route ||
+        terms.network !== reviewed.network ||
+        terms.wallet !== reviewed.wallet ||
+        !sameAsset(terms.source, reviewed.source) ||
+        !sameAsset(terms.destination, reviewed.destination) ||
+        terms.input !== reviewed.input ||
+        terms.netOutput !== reviewed.netOutput ||
+        terms.minimum !== reviewed.minimum ||
+        terms.commission !== reviewed.commission ||
+        terms.networkFeePaidByHolder !== reviewed.networkFeePaidByHolder ||
+        terms.maxTime !== reviewed.maxTime
+      )
+        return Result.SwapMismatch();
 
-      if ((yield* seconds) >= expiresAt) return Result.SwapExpired();
+      if ((yield* seconds) >= maxTime) return Result.SwapExpired();
 
       const envelope = Option.liftThrowable(route.build)(
         terms,
@@ -85,14 +96,15 @@ const bind = (request: SwapRequest, route: Route, expiresAt: number) => {
 export const swapsWith =
   (provider: SwapProvider) => (holdings: Holdings, request: SwapRequest) =>
     Effect.gen(function* () {
-      if (request.network !== networkProfile.setting)
-        return Result.UnsupportedSwap();
-
       const input = Object.freeze({
         ...request,
         source: Object.freeze({ ...request.source }),
         destination: Object.freeze({ ...request.destination }),
       });
+
+      const eligible = checkRequest(holdings, input);
+
+      if (!("qualify" in eligible)) return eligible;
 
       const found = yield* provider(input).pipe(
         Effect.timeout("5 seconds"),
@@ -104,12 +116,11 @@ export const swapsWith =
       if (Option.isNone(found.value)) return Result.NoSwapPath();
 
       const quote = bind(input, found.value.value, (yield* seconds) + 45);
-      const outcome = yield* qualifySwap(holdings, quote.terms);
+      const outcome = yield* eligible.qualify(quote.terms.netOutput);
 
       if (!Predicate.isTagged(outcome, "SwapQualified")) return outcome;
 
-      if ((yield* seconds) >= quote.terms.expiresAt)
-        return Result.SwapExpired();
+      if ((yield* seconds) >= quote.terms.maxTime) return Result.SwapExpired();
 
       return new SwapQuoted(quote);
     });

@@ -62,70 +62,98 @@ export const swapQualificationFor = (
   const symbolFor = (asset: Asset) =>
     supported.find((feed) => sameAsset(feed.asset, asset))?.symbol;
 
-  return (holdings: Holdings, quote: SwapQuote) =>
-    Effect.gen(function* () {
-      const { source, destination, input, netOutput } = quote;
-      const from = symbolFor(source);
-      const to = symbolFor(destination);
-      const sourcePrecision = precisionOf(source);
-      const destinationPrecision = precisionOf(destination);
+  const checkRequest = (
+    holdings: Holdings,
+    quote: Omit<SwapQuote, "netOutput">,
+  ) => {
+    const { source, destination, input } = quote;
+    const from = symbolFor(source);
+    const to = symbolFor(destination);
+    const sourcePrecision = precisionOf(source);
+    const destinationPrecision = precisionOf(destination);
 
-      if (
-        quote.network !== network ||
-        !from ||
-        !to ||
-        sameAsset(source, destination) ||
-        input > sourcePrecision.maximum ||
-        netOutput > destinationPrecision.maximum
-      )
-        return Qualification.UnsupportedSwap();
+    if (
+      quote.network !== network ||
+      !from ||
+      !to ||
+      sameAsset(source, destination) ||
+      input > sourcePrecision.maximum
+    )
+      return Qualification.UnsupportedSwap();
 
-      if (input > (limits(holdings, source)?.spendable ?? 0n))
-        return Qualification.InsufficientFunds();
+    if (input > (limits(holdings, source)?.spendable ?? 0n))
+      return Qualification.InsufficientFunds();
 
-      if (netOutput > (limits(holdings, destination)?.capacity ?? 0n))
-        return Qualification.CannotReceive();
+    const capacity = limits(holdings, destination)?.capacity ?? 0n;
 
-      const client = yield* HttpClient.HttpClient;
+    if (capacity === 0n) return Qualification.CannotReceive();
 
-      const prices = yield* Effect.all(
-        [
-          readOraclePrice(client, oracle, from),
-          readOraclePrice(client, oracle, to),
-        ],
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.map(Option.all),
-        Effect.catchCause(() => Effect.succeed(Option.none())),
-      );
+    const qualify = (netOutput: PositiveAmount) =>
+      Effect.gen(function* () {
+        if (netOutput > destinationPrecision.maximum)
+          return Qualification.UnsupportedSwap();
 
-      const now = yield* Clock.currentTimeMillis;
+        if (netOutput > capacity) return Qualification.CannotReceive();
 
-      if (
-        Option.isNone(prices) ||
-        prices.value.some(({ quotedAt }) => {
-          const age = now - DateTime.toEpochMillis(quotedAt);
+        const client = yield* HttpClient.HttpClient;
 
-          return age < 0 || age > maximumAge;
-        })
-      )
-        return Qualification.ReferenceUnavailable();
+        const prices = yield* Effect.all(
+          [
+            readOraclePrice(client, oracle, from),
+            readOraclePrice(client, oracle, to),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.map(Option.all),
+          Effect.catchCause(() => Effect.succeed(Option.none())),
+        );
 
-      const [sold, bought] = prices.value;
+        const now = yield* Clock.currentTimeMillis;
 
-      const fair =
-        input * sold.price * 10n ** BigInt(destinationPrecision.decimals);
+        if (
+          Option.isNone(prices) ||
+          prices.value.some(({ quotedAt }) => {
+            const age = now - DateTime.toEpochMillis(quotedAt);
 
-      const offered =
-        netOutput * bought.price * 10n ** BigInt(sourcePrecision.decimals);
+            return age < 0 || age > maximumAge;
+          })
+        )
+          return Qualification.ReferenceUnavailable();
 
-      return offered * 100n < fair * 98n
-        ? Qualification.PoorStartingPrice()
-        : Qualification.SwapQualified();
-    });
+        const [sold, bought] = prices.value;
+
+        const fair =
+          input * sold.price * 10n ** BigInt(destinationPrecision.decimals);
+
+        const offered =
+          netOutput * bought.price * 10n ** BigInt(sourcePrecision.decimals);
+
+        return offered * 100n < fair * 98n
+          ? Qualification.PoorStartingPrice()
+          : Qualification.SwapQualified();
+      });
+
+    return { qualify };
+  };
+
+  const qualifySwap = (
+    holdings: Holdings,
+    quote: SwapQuote,
+  ): Effect.Effect<Qualification, never, HttpClient.HttpClient> => {
+    const request = checkRequest(holdings, quote);
+
+    return "qualify" in request
+      ? request.qualify(quote.netOutput)
+      : Effect.succeed(request);
+  };
+
+  return { checkRequest, qualifySwap };
 };
 
-export const qualifySwap = swapQualificationFor(networkProfile.setting, [
-  { asset: nativeAsset, symbol: "XLM" },
-  { asset: baseAsset, symbol: "USDC" },
-]);
+export const { checkRequest, qualifySwap } = swapQualificationFor(
+  networkProfile.setting,
+  [
+    { asset: nativeAsset, symbol: "XLM" },
+    { asset: baseAsset, symbol: "USDC" },
+  ],
+);

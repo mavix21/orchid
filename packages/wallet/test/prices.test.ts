@@ -485,19 +485,21 @@ it.effect(
       const check = swapQualificationFor("mainnet", [
         { asset: otherUsdc, symbol: "USDC" },
         { asset: euro, symbol: "EURC" },
-      ])(
-        {
-          ...holdings,
-          lines: [{ ...dollars, asset: otherUsdc }, euroLine("0")],
-        },
-        {
-          ...swap,
-          network: "mainnet",
-          source: otherUsdc,
-          destination: euro,
-          netOutput: amount(8_000_000n),
-        },
-      ).pipe(Effect.provide(oracle.http));
+      ])
+        .qualifySwap(
+          {
+            ...holdings,
+            lines: [{ ...dollars, asset: otherUsdc }, euroLine("0")],
+          },
+          {
+            ...swap,
+            network: "mainnet",
+            source: otherUsdc,
+            destination: euro,
+            netOutput: amount(8_000_000n),
+          },
+        )
+        .pipe(Effect.provide(oracle.http));
 
       oracle.publish(
         `${mainnet} lastprice Other,USDC`,
@@ -563,8 +565,7 @@ it.effect.each([
     name: "indirect-only liquidity",
     input: {
       ...request,
-      source: nativeAsset,
-      destination: baseAsset,
+      ...reverse,
       input: amount(50_000_000n),
     },
     records: [
@@ -587,16 +588,7 @@ it.effect.each([
   },
 ])(
   "drafts a self-payment for $name",
-  ({
-    input,
-    records,
-    output,
-    sendAsset,
-    sendAmount,
-    destAsset,
-    destMin,
-    path,
-  }) =>
+  ({ name: _name, input, records, output, ...operation }) =>
     Effect.gen(function* () {
       yield* atStart;
 
@@ -624,11 +616,7 @@ it.effect.each([
         {
           type: "pathPaymentStrictSend",
           destination: holder,
-          sendAsset,
-          sendAmount,
-          destAsset,
-          destMin,
-          path,
+          ...operation,
         },
       ]);
     }),
@@ -646,10 +634,10 @@ it.effect("rejects changed terms, another route and expired quotes", () =>
     const replacement = yield* discover;
     assertTagged(quote, "SwapQuoted");
     assertTagged(replacement, "SwapQuoted");
-    assertTagged(
-      yield* quote.build({ ...quote.terms, minimum: amount(1n) }, "1"),
-      "SwapMismatch",
-    );
+    const copy = { ...quote.terms };
+    assertTagged(yield* quote.build(copy, "1"), "SwapDraft");
+    copy.minimum = amount(1n);
+    assertTagged(yield* quote.build(copy, "1"), "SwapMismatch");
     assertTagged(yield* quote.build(replacement.terms, "1"), "SwapMismatch");
     yield* TestClock.adjust("45 seconds");
     assertTagged(yield* quote.build(quote.terms, "1"), "SwapExpired");
@@ -665,11 +653,12 @@ it.effect("never reuses a lost route", () =>
       { ...direct, destination_amount: "5.0000001", path: [hop] },
     ]);
 
-    const discover = quoteSwap(holdings, request).pipe(
-      Effect.provide(market(() => response).http),
-    );
+    const discover = (input = swap.input) =>
+      quoteSwap(holdings, { ...request, input }).pipe(
+        Effect.provide(market(() => response).http),
+      );
 
-    const best = yield* discover;
+    const best = yield* discover();
     assertTagged(best, "SwapQuoted");
     expect(best.terms.netOutput).toBe(50_000_001n);
     response = paths([
@@ -677,9 +666,13 @@ it.effect("never reuses a lost route", () =>
       { ...direct, path: Array.from({ length: 6 }, () => hop) },
       { ...direct, destination_amount: "5.00000001" },
     ]);
-    assertTagged(yield* discover, "NoSwapPath");
+    assertTagged(yield* discover(), "NoSwapPath");
     response = new Response(null, { status: 503 });
-    assertTagged(yield* discover, "SwapUnavailable");
+    assertTagged(
+      yield* discover(amount(9223372036854775808n)),
+      "UnsupportedSwap",
+    );
+    assertTagged(yield* discover(), "SwapUnavailable");
 
     const stalled = quoteSwap(holdings, request).pipe(
       Effect.provide(httpClientAnswering(() => Effect.never)),
