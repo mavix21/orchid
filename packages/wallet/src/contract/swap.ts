@@ -20,7 +20,7 @@ export const SwapTerms = Schema.Struct({
   minimum: PositiveAmount,
   commission: Amount,
   networkFeePaidByHolder: Amount,
-  maxTime: Schema.Int,
+  maxTime: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 
 export type SwapTerms = typeof SwapTerms.Type;

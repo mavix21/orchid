@@ -95,10 +95,12 @@ it.effect.each([
   },
   { name: "wrong sequence", shown: { ...review(), currentSequence: "42" } },
   { name: "wrong network", shown: review(transaction(), "mainnet") },
-])("rejects $name before passkey consent", ({ shown }) =>
+  { name: "insufficient time left", shown: review(), elapsed: 26000 },
+])("rejects $name before passkey consent", ({ shown, elapsed = 0 }) =>
   Effect.gen(function* () {
     const { auth } = yield* installSealedWallet(wallet);
     auth.cancels = true;
+    yield* TestClock.adjust(elapsed);
 
     assertTagged(
       yield* approveSwap(approvingDevice(auth), shown, () => shown),
@@ -111,6 +113,8 @@ it.effect("signs the exact reviewed swap on the wallet network", () =>
   Effect.gen(function* () {
     const { auth } = yield* installSealedWallet(wallet);
     const shown = review();
+
+    yield* TestClock.setTime(-1000);
 
     const result = yield* approveSwap(
       approvingDevice(auth),
@@ -136,12 +140,6 @@ it.effect.each([
     outcome: "PasskeyCancelled",
   },
   { name: "replacement", cancelled: false, delay: 0, outcome: "DraftRejected" },
-  {
-    name: "insufficient time left",
-    cancelled: false,
-    delay: 26,
-    outcome: "DraftRejected",
-  },
   { name: "expiry", cancelled: false, delay: 46, outcome: "DraftRejected" },
 ])(
   "withholds approval on $name during confirmation",
