@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -53,7 +54,7 @@ import {
   enrollDisposableWallet,
   sealedKeyStore,
 } from "./sealed-wallet-fixtures";
-import { rpcOk } from "./rpc-answering";
+import { rpcMethod, rpcOk } from "./rpc-answering";
 import { settingsFor } from "./stellar-settings";
 import { addressOf } from "./test-keys";
 
@@ -61,9 +62,35 @@ const yieldAccountAbi = parseAbi([
   "function stellarExit() view returns (string)",
 ]);
 
+const submission = HttpClientResponse.schemaBodyJson(
+  Schema.Struct({ result: Schema.TemplateLiteral(["0x", Schema.String]) }),
+);
+
+const minedSubmissions = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* () {
+    const { client } = yield* BaseLedger;
+    const http = yield* HttpClient.HttpClient;
+
+    return HttpClient.tap(http, (response) =>
+      Effect.gen(function* () {
+        if (rpcMethod(response.request) !== "eth_sendRawTransaction") return;
+
+        const { result: hash } = yield* submission(response).pipe(Effect.orDie);
+
+        yield* Effect.promise(() => client.waitForTransactionReceipt({ hash }));
+      }),
+    );
+  }),
+).pipe(Layer.provide(FetchHttpClient.layer));
+
 const yieldAccountsFor = (
   profile: NetworkProfile,
-  http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+  http: Layer.Layer<
+    HttpClient.HttpClient,
+    never,
+    BaseLedger
+  > = minedSubmissions,
 ) =>
   YieldAccounts.layerFor(profile).pipe(
     Layer.provide(
@@ -103,7 +130,7 @@ const interruptedAfterSubmission = (
         return client.execute(request);
       });
     }),
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+  ).pipe(Layer.provide(minedSubmissions));
 
 const undeployed = EvmAddress.make(
   "0x000000000000000000000000000000000000dEaD",
