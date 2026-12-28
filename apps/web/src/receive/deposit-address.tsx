@@ -37,8 +37,8 @@ export function DepositAddress({ address }: { address: AccountAddress }) {
             {address}
           </p>
         </div>
-        <p className="text-body text-pretty text-muted-foreground">
-          {m.deposit_usdc_only()}
+        <p className="w-full text-body text-pretty text-muted-foreground">
+          {m.deposit_network_warning()}
         </p>
         {problem === undefined ? null : (
           <p role="alert" className="text-body text-destructive">
