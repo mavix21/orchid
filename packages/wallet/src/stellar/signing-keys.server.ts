@@ -39,7 +39,7 @@ const derivedKeys = (
     channelRoot,
     channels: channelKeypairs(channelRoot),
     legacyChannels: channelKeypairs(feePayerSigner),
-    sandboxPartner: sandboxPartnerKeypair(feePayerSigner),
+    sandboxPartner: sandboxPartnerKeypair(channelRoot),
   };
 };
 
