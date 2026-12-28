@@ -1,5 +1,6 @@
 import { Database } from "@workspace/db";
-import { and, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, gt } from "drizzle-orm";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -82,6 +83,7 @@ const receipt = (row: Row) => {
 };
 
 export const swapFlow = Effect.gen(function* () {
+  const client = yield* HttpClient.HttpClient;
   const db = yield* Database;
   const chain = yield* Chain;
   const directory = yield* Directory;
@@ -106,11 +108,9 @@ export const swapFlow = Effect.gen(function* () {
       expiresAt: DateTime.makeUnsafe(row.expiresAt),
     });
 
-    const outcome = yield* chain.settlement(sealed).pipe(Effect.option);
+    const outcome = yield* chain.settlement(sealed);
 
-    if (Option.isNone(outcome)) return receipt(row);
-
-    const conclusion = Match.valueTags(outcome.value, {
+    const conclusion = Match.valueTags(outcome, {
       Applied: ({ at, received }) =>
         received && received >= Schema.decodeSync(TermsJson)(row.terms).minimum
           ? { concludedAt: DateTime.toDateUtc(at), received }
@@ -124,7 +124,7 @@ export const swapFlow = Effect.gen(function* () {
 
     if (!conclusion) {
       if (
-        Predicate.isTagged(outcome.value, "Undecided") &&
+        Predicate.isTagged(outcome, "Undecided") &&
         DateTime.isLessThan(yield* DateTime.now, sealed.expiresAt)
       )
         yield* chain.submit(sealed).pipe(Effect.ignore);
@@ -178,7 +178,10 @@ export const swapFlow = Effect.gen(function* () {
     const account = yield* state(input.wallet);
 
     if (!account) return new NotOpened();
-    const quote = yield* quoteSwap(account.holdings, input);
+
+    const quote = yield* quoteSwap(account.holdings, input).pipe(
+      Effect.provideService(HttpClient.HttpClient, client),
+    );
 
     if (!Predicate.isTagged(quote, "SwapQuoted")) return quote;
     const { terms } = quote;
@@ -204,8 +207,23 @@ export const swapFlow = Effect.gen(function* () {
         .returning(),
     );
 
-    return created
-      ? Result.SwapDraft({ terms, currentSequence, request })
+    if (created) return Result.SwapDraft({ terms, currentSequence, request });
+
+    const [existing] = yield* stored(
+      db
+        .select()
+        .from(swaps)
+        .where(
+          and(eq(swaps.network, network), eq(swaps.draft, draft.envelope)),
+        ),
+    );
+
+    if (!existing || existing.hash) return Result.SwapMismatch();
+
+    const original = Schema.decodeSync(TermsJson)(existing.terms);
+
+    return sameSwapTerms(original, { ...terms, route: original.route })
+      ? Result.SwapDraft({ terms: original, currentSequence, request })
       : Result.SwapMismatch();
   }, Effect.catchCause(concealFailure));
 
@@ -254,7 +272,7 @@ export const swapFlow = Effect.gen(function* () {
 
           if (paying || changing || (yield* swapInFlight(tx, wallet))[0])
             return new SlotOccupied();
-          yield* admit(tx, "optional");
+          const now = yield* DateTime.now;
 
           const [written] = yield* tx
             .update(swaps)
@@ -263,29 +281,29 @@ export const swapFlow = Effect.gen(function* () {
               and(
                 byId(route),
                 isNull(swaps.hash),
-                sql`${swaps.expiresAt} > clock_timestamp() + ${approvalMargin} * interval '1 second'`,
+                gt(
+                  swaps.expiresAt,
+                  DateTime.toDateUtc(
+                    DateTime.add(now, { seconds: approvalMargin }),
+                  ),
+                ),
               ),
             )
             .returning();
 
-          return written ?? Result.SwapExpired();
+          if (!written) return Result.SwapExpired();
+          yield* admit(tx, "optional");
+
+          return written;
         }),
       )
       .pipe(orSponsorshipUnavailable, stored);
 
-  const swap = Effect.fn("Wallet.swap")(function* (
-    reviewed: SwapTerms,
+  const accept = Effect.fn("Wallet.acceptSwap")(function* (
+    row: Row,
+    terms: SwapTerms,
     approval: Option.Option<Approval>,
   ) {
-    const row = yield* find(reviewed.route);
-
-    if (!row) return Result.SwapMismatch();
-    const terms = Schema.decodeSync(TermsJson)(row.terms);
-
-    if (!sameSwapTerms(terms, reviewed)) return Result.SwapMismatch();
-
-    if (row.hash) return yield* reconcile(row);
-
     const request = new SigningRequest({
       envelope: UnsignedEnvelope.make(row.draft),
       expiresAt: DateTime.makeUnsafe(row.expiresAt),
@@ -297,7 +315,10 @@ export const swapFlow = Effect.gen(function* () {
     const account = yield* state(terms.wallet);
 
     if (!account) return new NotOpened();
-    const qualified = yield* qualifySwap(account.holdings, terms);
+
+    const qualified = yield* qualifySwap(account.holdings, terms).pipe(
+      Effect.provideService(HttpClient.HttpClient, client),
+    );
 
     if (!Predicate.isTagged(qualified, "SwapQualified")) return qualified;
 
@@ -312,13 +333,34 @@ export const swapFlow = Effect.gen(function* () {
 
     if (Option.isNone(signed)) return Result.SwapMismatch();
 
-    const admitted = yield* authorize(
+    return yield* authorize(
       terms,
       signed.value,
       yield* sponsorship.admission(`swap:${terms.route}`, signed.value),
     );
+  });
 
-    if ("_tag" in admitted) return admitted;
+  const swap = Effect.fn("Wallet.swap")(function* (
+    reviewed: SwapTerms,
+    approval: Option.Option<Approval>,
+  ) {
+    const row = yield* find(reviewed.route);
+
+    if (!row) return Result.SwapMismatch();
+    const terms = Schema.decodeSync(TermsJson)(row.terms);
+
+    if (!sameSwapTerms(terms, reviewed)) return Result.SwapMismatch();
+
+    if (row.hash) return yield* reconcile(row);
+
+    const admitted = yield* accept(row, terms, approval);
+
+    if ("_tag" in admitted) {
+      const latest = yield* find(row.id);
+
+      return latest?.hash ? yield* reconcile(latest) : admitted;
+    }
+
     yield* announce(new ReconcileSwap({ id: terms.route }));
 
     return yield* reconcile(admitted);
