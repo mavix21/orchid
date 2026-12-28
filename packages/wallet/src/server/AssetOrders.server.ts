@@ -55,7 +55,12 @@ import {
   opensColumn,
   readRow,
 } from "./asset-order-records.server";
-import { SlotOccupied, WalletInactive, walletLock } from "./slot.server";
+import {
+  SlotOccupied,
+  WalletInactive,
+  walletLock,
+  swapInFlight,
+} from "./slot.server";
 import {
   pruneExpiredAssetOrderDrafts,
   stuckAssetOrders,
@@ -345,7 +350,11 @@ export class AssetOrders extends Context.Service<
                 ),
               );
 
-            if (paying[0] || (held[0] && held[0].id !== id))
+            if (
+              paying[0] ||
+              (yield* swapInFlight(tx, wallet))[0] ||
+              (held[0] && held[0].id !== id)
+            )
               return new SlotOccupied();
 
             return yield* commitAuthorization(

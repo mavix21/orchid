@@ -15,7 +15,10 @@ import { sweepTimeBudget } from "../policy";
 import { rpcReadConcurrency } from "./settings.server";
 import { type Authorized, Transfers } from "./Transfers.server";
 
+import type { SwapActions } from "./wallet-swaps.server";
+
 export interface RecordActions {
+  readonly swaps: SwapActions;
   readonly reconcileTransfer: (
     entry: Authorized,
   ) => Effect.Effect<boolean, StoreFailure | ChainUnreachable>;
@@ -54,6 +57,7 @@ export const sweepFlow = (
 
     const settleStuckRecords = (runStartedAt: DateTime.Utc) =>
       Effect.gen(function* () {
+        const swaps = yield* actions.swaps.stuck(runStartedAt);
         const inFlight = yield* transfers.inFlight(runStartedAt);
         const assetOrders = yield* assets.inFlight(runStartedAt);
         const receivedLinks = yield* assets.receivedLinksToClean(runStartedAt);
@@ -61,6 +65,9 @@ export const sweepFlow = (
 
         const records = yield* Effect.forEach(
           [
+            ...swaps.map(({ id }) =>
+              actions.swaps.recover(id).pipe(Effect.asVoid),
+            ),
             ...assetOrders.map((entry) => actions.reconcileAsset(entry)),
             ...inFlight.map((entry) => actions.reconcileTransfer(entry)),
             ...openings.map((opening) => actions.reconcileOpening(opening)),
@@ -109,6 +116,7 @@ export const sweepFlow = (
 
       const pruned = yield* Effect.forEach(
         [
+          actions.swaps.prune,
           transfers.pruneExpiredDrafts,
           assets.pruneExpiredDrafts,
           directory.pruneAbandonedOpenings,

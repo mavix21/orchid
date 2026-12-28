@@ -152,6 +152,9 @@ export const attend = (work: PendingWork, attempt = 1) =>
 export const ageSignedWork = Database.use((db) =>
   Effect.all([
     db.execute(
+      sql`update swaps set "expiresAt" = "expiresAt" - interval '1 hour' where hash is not null and "concludedAt" is null`,
+    ),
+    db.execute(
       sql`update transfers set "expiresAt" = "expiresAt" - interval '1 hour' where status = 'authorized'`,
     ),
     db.execute(
@@ -323,6 +326,7 @@ export const walletScenarios = <Key extends TestKey, ChainFailure>(
   ) =>
     Wallet.serviceLayer.pipe(
       Layer.provide(stores),
+      Layer.provide(dbLayer),
       Layer.provide(recordingQueue),
       Layer.provide(limits),
       Layer.provide(chain),

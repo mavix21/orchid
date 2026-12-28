@@ -105,6 +105,15 @@ export const workFlow = (actions: RecordActions) =>
 
     return (work: PendingWork, attempt: number) =>
       Match.valueTags(work, {
+        ReconcileSwap: ({ id }) =>
+          actions.swaps.recover(id).pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.succeed(new WorkFinished()),
+                onSome: (expiresAt) => retryUntilDecidable(expiresAt, attempt),
+              }),
+            ),
+          ),
         ReconcileTransfer: ({ id }) => attendTransfer(id, attempt),
         ReconcileOpening: ({ address }) => attendOpening(address, attempt),
         ReconcileAssetOrder: ({ id }) => attendAssetOrder(id, attempt),

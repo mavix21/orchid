@@ -4,6 +4,7 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import * as Data from "effect/Data";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -15,6 +16,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import { Database } from "@workspace/db";
+import { matchesSwap } from "../stellar/swap";
+import type { SwapTerms } from "../contract/swap";
 import { addressRules } from "../address-rules";
 import {
   AccountAddress,
@@ -27,7 +30,12 @@ import {
   SigningRequest,
 } from "../contract";
 import { baseAccountOf } from "../stellar/destination";
-import { draftOpening, draftPayment, readEnvelope } from "../stellar/envelopes";
+import {
+  type EnvelopeFacts,
+  draftOpening,
+  draftPayment,
+  readEnvelope,
+} from "../stellar/envelopes";
 import { approvalMargin, paymentLifetime } from "../policy";
 import { networkPassphrase, usdc } from "../stellar/network";
 import { feeBids } from "../stellar/fee-bids.server";
@@ -125,6 +133,15 @@ const RawSendTransaction = Schema.Union([
   }),
 ]);
 
+class SwapFacts extends Data.TaggedClass("SwapFacts")<{
+  readonly maxTime: number;
+}> {}
+
+interface SwapBinding {
+  readonly terms: SwapTerms;
+  readonly currentSequence: string;
+}
+
 export class Chain extends Context.Service<
   Chain,
   AccountChain &
@@ -152,6 +169,7 @@ export class Chain extends Context.Service<
         request: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
+        swap?: SwapBinding,
       ): Effect.Effect<Sealed, ApprovalInvalid | ChainUnreachable>;
       submit(
         sealed: Sealed,
@@ -276,16 +294,33 @@ export class Chain extends Context.Service<
         signingRequest: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
+        swap?: SwapBinding,
       ) =>
         Clock.currentTimeMillis.pipe(
           Effect.flatMap((now) =>
             Effect.try({
               try: () => {
-                const facts = readEnvelope(signingRequest.envelope);
+                const facts: Option.Option<EnvelopeFacts | SwapFacts> = swap
+                  ? Option.liftPredicate(
+                      swap.terms,
+                      (terms) =>
+                        terms.wallet === holder &&
+                        matchesSwap(
+                          terms,
+                          swap.currentSequence,
+                          signingRequest.envelope,
+                        ),
+                    ).pipe(
+                      Option.map(
+                        (terms) => new SwapFacts({ maxTime: terms.maxTime }),
+                      ),
+                    )
+                  : readEnvelope(signingRequest.envelope);
 
                 if (Option.isNone(facts)) throw new Error("Invalid layout");
 
                 const permitted = Match.valueTags(facts.value, {
+                  SwapFacts: () => true,
                   OpeningFacts: (f) =>
                     f.address === holder &&
                     f.reserveSponsor === sponsorAddress &&
@@ -311,6 +346,7 @@ export class Chain extends Context.Service<
                 });
 
                 const sponsoring = Match.valueTags(facts.value, {
+                  SwapFacts: () => false,
                   OpeningFacts: () => true,
                   PaymentFacts: () => false,
                   TrustlineFacts: () => true,
@@ -353,11 +389,13 @@ export class Chain extends Context.Service<
         signingRequest: SigningRequest,
         approval: Approval,
         holder: AccountAddress,
+        swap?: SwapBinding,
       ) {
         const { facts, inner, sponsoring } = yield* approved(
           signingRequest,
           approval,
           holder,
+          swap,
         );
 
         const [missing, bid] = yield* Effect.all(

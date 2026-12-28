@@ -121,6 +121,7 @@ export function holdingsFromEntries(
   if (!account || account.data.type !== "account") return Option.none();
 
   return Option.some({
+    sequence: account.data.value.seqNum.toString(),
     nativeCapacity: amountOf(
       precisionOf(nativeAsset).maximum -
         account.data.value.balance -

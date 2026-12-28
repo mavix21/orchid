@@ -11,6 +11,8 @@ import {
   SigningRequest,
   type UnsignedEnvelope,
   needsTrustline,
+  baseAsset,
+  sameAsset,
 } from "../contract";
 import {
   type ClaimableInput,
@@ -115,7 +117,9 @@ export const assetChain = (
       return read(
         [
           accountKey(address),
-          lineKey(address, usdc),
+          ...(trusted.some((asset) => sameAsset(asset, baseAsset))
+            ? []
+            : [lineKey(address, usdc)]),
           ...trusted.map((asset) => lineKey(address, toStellarAsset(asset))),
         ],
         (result) =>

@@ -42,7 +42,12 @@ import {
   orSponsorshipUnavailable,
 } from "./Sponsorships.server";
 import { StoreFailure, stored } from "./store-failure.server";
-import { SlotOccupied, WalletInactive, walletLock } from "./slot.server";
+import {
+  SlotOccupied,
+  WalletInactive,
+  walletLock,
+  swapInFlight,
+} from "./slot.server";
 import { assetOrders, transfers, wallets } from "./tables.server";
 import {
   pruneExpiredTransferDrafts,
@@ -358,7 +363,11 @@ export class Transfers extends Context.Service<
                 ),
               );
 
-            if (elsewhere[0]) return new SlotOccupied();
+            if (
+              elsewhere[0] ||
+              (yield* swapInFlight(tx, proposed.order.from))[0]
+            )
+              return new SlotOccupied();
 
             if (proposed.unclaimedFunds) {
               const kind = proposed.claimableKind ?? "username";

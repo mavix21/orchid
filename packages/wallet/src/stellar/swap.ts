@@ -6,7 +6,7 @@ import {
 } from "@stellar/stellar-sdk";
 import * as Option from "effect/Option";
 import { formatAmount, precisionOf, UnsignedEnvelope } from "../contract";
-import type { SwapTerms } from "../contract/swap";
+import { swapLifetime, type SwapTerms } from "../contract/swap";
 import { toStellarAsset } from "./assets";
 import { baseFee, networkPassphrase } from "./network";
 
@@ -26,7 +26,7 @@ export const draftSwap = (terms: SwapTerms, currentSequence: string) =>
           path: terms.path.map(toStellarAsset),
         }),
       )
-      .setTimebounds(0, terms.maxTime)
+      .setTimebounds(terms.maxTime - swapLifetime, terms.maxTime)
       .build()
       .toXDR(),
   );
