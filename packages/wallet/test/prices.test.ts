@@ -1,6 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import {
   Address,
+  Asset,
+  Transaction,
   Networks,
   TransactionBuilder,
   nativeToScVal,
@@ -17,6 +19,8 @@ import {
   swapQualificationFor,
   type SwapQuote,
 } from "../src/server/swap-qualification.server";
+import { quoteSwap, swapsWith } from "../src/server/swap.server";
+import { assertTagged } from "./tagged";
 import { assetFromColumns } from "../src/record-network";
 import { euro, euroLine } from "./euro-fixtures";
 import { holdingsFor } from "./ledger-world";
@@ -106,6 +110,7 @@ const lastPriceXdr = (quote: Quote | undefined) =>
 const reflector = (
   name: string,
   testnetUrl = `https://testnet.${name}.test`,
+  horizon?: (url: URL) => Response,
 ) => {
   const mainnetUrl = `https://mainnet.${name}.test`;
   let quotes = published;
@@ -113,6 +118,9 @@ const reflector = (
 
   const http = httpClientAnswering((request) =>
     Effect.sync(() => {
+      if (horizon && request.method === "GET")
+        return horizon(new URL(request.url));
+
       if (!reachable) return jsonResponse(rpcError);
 
       const { params } = Schema.decodeSync(SimulateCall)(bodyText(request));
@@ -270,8 +278,13 @@ const swap: SwapQuote = {
   netOutput: amount(49_000_000n),
 };
 
-const market = () => {
-  const oracle = reflector("swaps", networkProfiles.testnet.stellar.rpcUrl);
+const market = (horizon?: (url: URL) => Response) => {
+  const oracle = reflector(
+    "swaps",
+    networkProfiles.testnet.stellar.rpcUrl,
+    horizon,
+  );
+
   oracle.publish(usdcView, quoted(99_000_000_000_000n));
   oracle.publish(lumenView, quoted(19_800_000_000_000n));
 
@@ -501,4 +514,203 @@ it.effect(
       yield* TestClock.adjust("1 milli");
       expect((yield* check)._tag).toBe("ReferenceUnavailable");
     }),
+);
+
+const holder = randomAddress();
+
+const request = {
+  wallet: holder,
+  network: swap.network,
+  source: baseAsset,
+  destination: nativeAsset,
+  input: swap.input,
+};
+
+const issuer = networkProfiles.testnet.stellar.usdcIssuer;
+
+const hop = {
+  asset_type: "credit_alphanum4",
+  asset_code: "EUR",
+  asset_issuer: randomAddress(),
+};
+
+const direct = {
+  source_asset_type: "credit_alphanum4",
+  source_asset_code: "USDC",
+  source_asset_issuer: issuer,
+  source_amount: "1.0000000",
+  destination_asset_type: "native",
+  destination_amount: "4.995",
+  path: [],
+};
+
+const paths = (records: ReadonlyArray<object>) =>
+  jsonResponse(JSON.stringify({ _embedded: { records } }));
+
+it.effect.each([
+  {
+    name: "a direct route within 0.10%",
+    input: request,
+    records: [{ ...direct, destination_amount: "5", path: [hop] }, direct],
+    output: 49_950_000n,
+    sendAsset: new Asset("USDC", issuer),
+    sendAmount: "1.0000000",
+    destAsset: Asset.native(),
+    destMin: "4.9700250",
+    path: [],
+  },
+  {
+    name: "indirect-only liquidity",
+    input: {
+      ...request,
+      source: nativeAsset,
+      destination: baseAsset,
+      input: amount(50_000_000n),
+    },
+    records: [
+      {
+        source_asset_type: "native",
+        source_amount: "5",
+        destination_asset_type: "credit_alphanum4",
+        destination_asset_code: "USDC",
+        destination_asset_issuer: issuer,
+        destination_amount: "1.0000001",
+        path: [hop],
+      },
+    ],
+    output: 10_000_001n,
+    sendAsset: Asset.native(),
+    sendAmount: "5.0000000",
+    destAsset: new Asset("USDC", issuer),
+    destMin: "0.9950001",
+    path: [new Asset("EUR", hop.asset_issuer)],
+  },
+])(
+  "drafts a self-payment for $name",
+  ({
+    input,
+    records,
+    output,
+    sendAsset,
+    sendAmount,
+    destAsset,
+    destMin,
+    path,
+  }) =>
+    Effect.gen(function* () {
+      yield* atStart;
+
+      const oracle = market((url) =>
+        url.pathname === "/paths/strict-send" &&
+        url.searchParams.get("destination_assets") === input.destination.id
+          ? paths(records)
+          : paths([]),
+      );
+
+      const quote = yield* quoteSwap(holdings, input).pipe(
+        Effect.provide(oracle.http),
+      );
+
+      assertTagged(quote, "SwapQuoted");
+      expect(quote.terms.netOutput).toBe(output);
+      yield* TestClock.adjust("10 seconds");
+      const draft = yield* quote.build({ ...quote.terms }, "41");
+      assertTagged(draft, "SwapDraft");
+      const tx = new Transaction(draft.envelope, Networks.TESTNET);
+      expect(tx.source).toBe(holder);
+      expect(tx.signatures).toEqual([]);
+      expect(tx.timeBounds?.maxTime).toBe(String(start / 1000 + 45));
+      expect(tx.operations).toEqual([
+        {
+          type: "pathPaymentStrictSend",
+          destination: holder,
+          sendAsset,
+          sendAmount,
+          destAsset,
+          destMin,
+          path,
+        },
+      ]);
+    }),
+);
+
+it.effect("rejects changed terms, another route and expired quotes", () =>
+  Effect.gen(function* () {
+    yield* atStart;
+
+    const discover = quoteSwap(holdings, request).pipe(
+      Effect.provide(market(() => paths([direct])).http),
+    );
+
+    const quote = yield* discover;
+    const replacement = yield* discover;
+    assertTagged(quote, "SwapQuoted");
+    assertTagged(replacement, "SwapQuoted");
+    assertTagged(
+      yield* quote.build({ ...quote.terms, minimum: amount(1n) }, "1"),
+      "SwapMismatch",
+    );
+    assertTagged(yield* quote.build(replacement.terms, "1"), "SwapMismatch");
+    yield* TestClock.adjust("45 seconds");
+    assertTagged(yield* quote.build(quote.terms, "1"), "SwapExpired");
+  }),
+);
+
+it.effect("never reuses a lost route", () =>
+  Effect.gen(function* () {
+    yield* atStart;
+
+    let response = paths([
+      direct,
+      { ...direct, destination_amount: "5.0000001", path: [hop] },
+    ]);
+
+    const discover = quoteSwap(holdings, request).pipe(
+      Effect.provide(market(() => response).http),
+    );
+
+    const best = yield* discover;
+    assertTagged(best, "SwapQuoted");
+    expect(best.terms.netOutput).toBe(50_000_001n);
+    response = paths([
+      { ...direct, source_asset_issuer: randomAddress() },
+      { ...direct, path: Array.from({ length: 6 }, () => hop) },
+      { ...direct, destination_amount: "5.00000001" },
+    ]);
+    assertTagged(yield* discover, "NoSwapPath");
+    response = new Response(null, { status: 503 });
+    assertTagged(yield* discover, "SwapUnavailable");
+
+    const stalled = quoteSwap(holdings, request).pipe(
+      Effect.provide(httpClientAnswering(() => Effect.never)),
+    );
+
+    const [result] = yield* Effect.all(
+      [stalled, TestClock.adjust("6 seconds")],
+      { concurrency: "unbounded" },
+    );
+
+    assertTagged(result, "SwapUnavailable");
+  }),
+);
+
+it.effect("applies the independent floor to another provider", () =>
+  Effect.gen(function* () {
+    yield* atStart;
+
+    const offer = (netOutput: bigint) =>
+      swapsWith(() =>
+        Effect.succeed(
+          Option.some({
+            netOutput: amount(netOutput),
+            build: () => {
+              throw new Error();
+            },
+          }),
+        ),
+      )(holdings, request).pipe(Effect.provide(market().http));
+
+    assertTagged(yield* offer(48_999_999n), "PoorStartingPrice");
+    assertTagged(yield* offer(49_000_000n), "SwapQuoted");
+  }),
 );
