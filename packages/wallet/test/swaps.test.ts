@@ -3,27 +3,33 @@ import { eq } from "drizzle-orm";
 import { swaps } from "../src/server/tables.server";
 import { expect, layer } from "@effect/vitest";
 import {
+  Keypair,
   nativeToScVal,
   xdr,
   FeeBumpTransaction,
   Networks,
 } from "@stellar/stellar-sdk";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
   baseAsset,
+  DepositActivity,
   nativeAsset,
   PositiveAmount,
   OpenTrustline,
 } from "../src/contract";
 import { networkProfile } from "../src/contract/network-profile";
+import { Deposits } from "../src/server/Deposits.server";
+import { AssetEvent } from "../src/server/chain-deposits.server";
 import { Wallet } from "../src/server/Wallet.server";
 import { resolveSettlement } from "../src/server/Chain.server";
 import { ReconcileSwap } from "../src/server/work-queue.server";
 import { httpClientAnswering, jsonResponse, rpcOk } from "./rpc-answering";
 import {
+  activityOf,
   addressOf,
   approve,
   attend,
@@ -269,7 +275,51 @@ layer(
             }),
         }));
 
+        const closedAt = DateTime.makeUnsafe((terms.maxTime - 1) * 1000);
+        const from = addressOf(Keypair.random());
+
+        const payment = (hash: string, amount: bigint) =>
+          AssetEvent.Payment({
+            eventId: crypto.randomUUID(),
+            from,
+            to: terms.wallet,
+            asset: nativeAsset,
+            amount,
+            hash,
+            closedAt,
+          });
+
+        const deposit = payment(crypto.randomUUID(), 7n);
+        const events = [payment(target, 10_500_000n), deposit];
+
+        const scan = (batch: ReadonlyArray<AssetEvent>) =>
+          Deposits.use((store) => store.store(batch, Option.none()));
+
+        const activity = activityOf(wallet, terms.wallet).pipe(
+          Effect.map((page) => page.entries),
+        );
+
+        yield* scan(lookup === "inner" ? events : [deposit]);
+        const before = yield* activity;
+        expect(before.map((entry) => entry._tag)).toEqual(["DepositActivity"]);
         yield* sweep.pipe(Effect.provide(recovered));
+        yield* scan(events);
+        yield* scan(events);
+        const entries = yield* activity;
+        expect(entries).toHaveLength(2);
+        const exchange = entries.find((entry) => entry.id === terms.route);
+
+        expect(exchange?._tag).toBe("SwapActivity");
+        expect(exchange).toMatchObject({
+          createdAt: closedAt,
+          source: baseAsset,
+          input: 10_000_000n,
+          destination: nativeAsset,
+          received: 10_500_000n,
+        });
+        expect(
+          entries.find((entry) => entry instanceof DepositActivity)?.amount,
+        ).toBe(7n);
 
         const receipt = yield* wallet.swap(terms, Option.none());
 
@@ -330,6 +380,7 @@ layer(
 
         assertTagged(receipt, "SwapFailed");
         expect(receipt.reason).toBe(reason);
+        expect((yield* activityOf(wallet, terms.wallet)).entries).toEqual([]);
         assertTagged(
           yield* send(order, approve(draft.request, key)),
           "Pending",

@@ -428,6 +428,18 @@ export class DepositActivity extends Schema.TaggedClass<DepositActivity>()(
   },
 ) {}
 
+export class SwapActivity extends Schema.TaggedClass<SwapActivity>()(
+  "SwapActivity",
+  {
+    id: Schema.String.check(Schema.isUUID(4)),
+    createdAt: Schema.DateTimeUtcFromString,
+    source: Asset,
+    input: PositiveAmount,
+    destination: Asset,
+    received: PositiveAmount,
+  },
+) {}
+
 export const ActivityEntry = Schema.Union([
   SentActivity,
   ReceivedActivity,
@@ -435,6 +447,7 @@ export const ActivityEntry = Schema.Union([
   TakenBackActivity,
   ClaimedLinkActivity,
   DepositActivity,
+  SwapActivity,
 ]);
 
 export type ActivityEntry = typeof ActivityEntry.Type;

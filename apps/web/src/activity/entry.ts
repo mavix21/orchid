@@ -43,11 +43,12 @@ type Counterparty = {
 
 export type EntryMedia =
   | "link"
+  | "swap"
   | Party
   | { readonly linkClaimer: Profile; readonly openedWallet: boolean };
 
 export const isLinkClaimer = (media: EntryMedia) =>
-  media !== "link" && "linkClaimer" in media;
+  media !== "link" && media !== "swap" && "linkClaimer" in media;
 
 export const walletOpenedBy = (media: EntryMedia): Option.Option<Profile> =>
   isLinkClaimer(media) && media.openedWallet
@@ -381,6 +382,30 @@ export const shownEntry = (
           name: partyName(claimed.from),
         }),
       }),
+    SwapActivity: ({
+      source,
+      input,
+      destination,
+      received,
+      createdAt,
+    }): ShownEntry => {
+      const spent = amountLabel(input, source);
+      const proceeds = amountLabel(received, destination);
+
+      return {
+        title: m.activity_exchange(),
+        subtitle: `−${spent}`,
+        amount: `+${proceeds}`,
+        direction: "in",
+        detail: m.activity_exchange_detail({ spent, proceeds }),
+        media: "swap",
+        badge: Option.none(),
+        counterparty: Option.none(),
+        memo: Option.none(),
+        createdAt,
+        openLink: false,
+      };
+    },
     DepositActivity: (deposit) => ({
       ...receivedEntry(deposit, {
         subtitle: m.activity_deposit_subtitle(),

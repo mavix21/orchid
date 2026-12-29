@@ -20,6 +20,8 @@ import {
   Reserved,
   type Receipt,
   SentActivity,
+  SwapActivity,
+  SwapTerms,
   type Settled,
   TakenBackActivity,
   TransferId,
@@ -202,5 +204,29 @@ export const depositEntry = (row: typeof deposits.$inferSelect) =>
         asset: assetFromColumns(row),
         amount: Schema.decodeSync(PositiveAmount)(row.amount.toString()),
       }),
+    catch: (cause) => new StoreFailure({ cause }),
+  });
+
+export const swapEntry = (row: {
+  readonly id: string;
+  readonly terms: string;
+  readonly concludedAt: Date;
+  readonly received: bigint;
+}) =>
+  Effect.try({
+    try: () => {
+      const { source, input, destination } = Schema.decodeSync(
+        Schema.fromJsonString(SwapTerms),
+      )(row.terms);
+
+      return new SwapActivity({
+        id: row.id,
+        createdAt: DateTime.makeUnsafe(row.concludedAt),
+        source,
+        input,
+        destination,
+        received: PositiveAmount.make(row.received),
+      });
+    },
     catch: (cause) => new StoreFailure({ cause }),
   });

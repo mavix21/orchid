@@ -56,6 +56,8 @@
   "activity_sender_took_back_detail": "{name} took this payment back on {date}.",
   "activity_you_claimed": "You claimed their link",
   "activity_you_claimed_detail": "You claimed a payment link from {name}.",
+  "activity_exchange": "Exchange",
+  "activity_exchange_detail": "You exchanged {spent} for {proceeds}.",
   "activity_deposit": "Deposit",
   "activity_deposit_subtitle": "From another wallet",
   "activity_deposit_detail": "It came from another wallet or exchange.",
