@@ -21,7 +21,7 @@ export const swapEffects: SwapEffects = {
     ),
   funds: () => withSwaps((swaps) => swaps.funds()),
   review: (intent) => withSwaps((swaps) => swaps.review(intent)),
-  confirm: (shown, onSigned) =>
-    withSwaps((swaps) => swaps.confirm(shown, onSigned)),
+  confirm: (shown, onFollowing) =>
+    withSwaps((swaps) => swaps.confirm(shown, onFollowing)),
   follow: (route) => withSwaps((swaps) => swaps.follow(route)),
 };

@@ -54,7 +54,7 @@ export interface SwapEffects {
   review(intent: SwapIntent): Effect.Effect<ReviewSwapOutcome>;
   confirm(
     shown: SwapDraft,
-    onSigned: Effect.Effect<void>,
+    onFollowing: (route: SwapTerms["route"]) => Effect.Effect<void>,
   ): Effect.Effect<ConfirmSwapOutcome>;
   follow(route: SwapTerms["route"]): Effect.Effect<FollowSwapOutcome>;
 }
@@ -103,9 +103,9 @@ export function makeSwapEffects(
       return yield* ask(saved.value.address);
     });
 
-  const remember = (terms: SwapTerms) =>
+  const reserve = (terms: SwapTerms) =>
     keyStore.updatePublic((current) =>
-      current.address === terms.wallet
+      current.address === terms.wallet && current.swap === undefined
         ? Option.some(new PublicDeviceWallet({ ...current, swap: terms }))
         : Option.none(),
     );
@@ -161,7 +161,10 @@ export function makeSwapEffects(
       }),
     );
 
-  const confirm = (shown: SwapDraft, onSigned: Effect.Effect<void>) =>
+  const confirm = (
+    shown: SwapDraft,
+    onFollowing: (route: SwapTerms["route"]) => Effect.Effect<void>,
+  ) =>
     Effect.gen(function* () {
       const { approveSwap } = yield* loadFromServer(() => import("./swap"));
 
@@ -171,14 +174,19 @@ export function makeSwapEffects(
 
       if (!(signature instanceof Signature)) return signature;
 
-      const remembered = yield* remember(shown.terms);
+      const { wallet, route } = shown.terms;
+      const reserved = yield* reserve(shown.terms);
 
-      if (!Option.exists(remembered, ({ updated }) => updated))
+      if (Option.isNone(reserved) || reserved.value.wallet.address !== wallet)
         return new NoWallet();
 
-      yield* onSigned;
+      const outstanding = reserved.value.wallet.swap?.route ?? route;
 
-      return yield* submit(shown.terms, signature);
+      yield* onFollowing(outstanding);
+
+      return yield* reserved.value.updated
+        ? submit(shown.terms, signature)
+        : follow(wallet, outstanding);
     }).pipe(
       Effect.catchTag("CorruptDeviceWallet", (damaged) =>
         Effect.succeed(damaged),
@@ -193,7 +201,7 @@ export function makeSwapEffects(
       ),
     funds: () => settle(asHolder((wallet) => port.swapFunds(wallet))),
     review: (intent) => settle(review(intent)),
-    confirm: (shown, onSigned) => settle(confirm(shown, onSigned)),
+    confirm: (shown, onFollowing) => settle(confirm(shown, onFollowing)),
     follow: (route) => settle(asHolder((wallet) => follow(wallet, route))),
   };
 }

@@ -272,7 +272,7 @@ it.effect(
       assertTagged(draft, "SwapDraft");
 
       const confirming = yield* Effect.forkChild(
-        swaps.confirm(draft, Effect.void),
+        swaps.confirm(draft, () => Effect.void),
       );
 
       yield* Deferred.await(unresolved);
@@ -280,6 +280,54 @@ it.effect(
       yield* TestClock.adjust("3 seconds");
       expect(yield* Fiber.join(confirming)).toEqual(settled);
       expect(yield* swaps.outstanding()).toEqual(Option.none());
+    }),
+);
+
+it.effect(
+  "follows the outstanding swap when another tab confirms a second",
+  () =>
+    Effect.gen(function* () {
+      const { auth } = yield* installSealedWallet(wallet);
+      const submitted = yield* Ref.make<ReadonlyArray<string>>([]);
+
+      const tab = (route: string) =>
+        makeSwapEffects(
+          {
+            swapFunds: () => Effect.die("Not used by test"),
+            draftSwap: () => Effect.succeed(draftFor(route)),
+            swap: ({ route: sent }) =>
+              Ref.update(submitted, (routes) => [...routes, sent]).pipe(
+                Effect.andThen(Effect.fail(new Offline())),
+              ),
+            swapReceipt: () => Effect.fail(new Offline()),
+          },
+          sealedKeyStore,
+          approvingDevice(auth),
+        );
+
+      const tabs = ["first", "second"].map(tab);
+
+      yield* Effect.forEach(
+        tabs,
+        (swaps) =>
+          Effect.gen(function* () {
+            const draft = yield* swaps.review(intent);
+
+            assertTagged(draft, "SwapDraft");
+            assertTagged(
+              yield* swaps.confirm(draft, () => Effect.void),
+              "Offline",
+            );
+          }),
+        { concurrency: "unbounded" },
+      );
+
+      const routes = yield* Ref.get(submitted);
+
+      expect(routes).toHaveLength(1);
+      expect(
+        Option.map(yield* tab("third").outstanding(), ({ route }) => route),
+      ).toEqual(Option.fromUndefinedOr(routes[0]));
     }),
 );
 
@@ -297,7 +345,9 @@ it.effect("never submits a review that a newer one replaced", () =>
     assertTagged(replaced, "SwapDraft");
     yield* swaps.review(intent);
     assertTagged(
-      yield* swaps.confirm(replaced, Effect.die("Signed a replaced review")),
+      yield* swaps.confirm(replaced, () =>
+        Effect.die("Signed a replaced review"),
+      ),
       "DraftRejected",
     );
   }),
