@@ -36,8 +36,10 @@ import {
   assetOrder,
   draftTransfer,
   euro,
+  euroLine,
   fundedWallet,
   fundHolder,
+  holdingsFor,
   manage,
   selfOrder,
   send,
@@ -343,10 +345,31 @@ layer(
         const draft = yield* draftTransfer(order);
         yield* submit;
 
+        world.holdings.set(
+          terms.wallet,
+          holdingsFor(terms.wallet, {
+            nativeTotal: PositiveAmount.make(30_000_000n),
+            native: PositiveAmount.make(20_000_000n),
+            lines: [
+              {
+                ...euroLine("50000000"),
+                asset: baseAsset,
+                spendable: PositiveAmount.make(40_000_000n),
+              },
+            ],
+          }),
+        );
+
         const during = yield* wallet.swapFunds(terms.wallet);
+
+        world.holdings.delete(terms.wallet);
 
         assertTagged(during, "SwapFunds");
         expect(during.unresolved).toEqual(Option.some(terms.route));
+        expect(during.balances).toEqual([
+          { asset: nativeAsset, spendable: 20_000_000n },
+          { asset: baseAsset, spendable: 40_000_000n },
+        ]);
         assertTagged(
           yield* wallet.swapReceipt(addressOf(Keypair.random()), terms.route),
           "SwapExpired",
@@ -400,10 +423,6 @@ layer(
 
         assertTagged(after, "SwapFunds");
         expect(after.unresolved).toEqual(Option.none());
-        expect(after.balances).toEqual([
-          { asset: nativeAsset, spendable: expect.any(BigInt) },
-          { asset: baseAsset, spendable: expect.any(BigInt) },
-        ]);
         expect((yield* activityOf(wallet, terms.wallet)).entries).toEqual([]);
         assertTagged(
           yield* send(order, approve(draft.request, key)),

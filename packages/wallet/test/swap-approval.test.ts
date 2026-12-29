@@ -11,6 +11,8 @@ import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Amount,
@@ -225,56 +227,60 @@ const swapping = (port: Partial<SwapPort>) =>
     );
   });
 
-it.effect("follows a signed swap to its receipt when the answer is lost", () =>
-  Effect.gen(function* () {
-    const calls: string[] = [];
-    const unresolved = yield* Deferred.make<void>();
-    const { terms } = draftFor("first");
+it.effect(
+  "keeps a signed swap on the device until its lost answer is recovered",
+  () =>
+    Effect.gen(function* () {
+      const submitted = yield* Ref.make(false);
+      const unresolved = yield* Deferred.make<void>();
+      const { terms } = draftFor("first");
 
-    const settled = SwapReceipt.make({
-      terms,
-      state: SwapSettled.make({
-        received: PositiveAmount.make(49_900_000n),
-        settledAt: DateTime.makeUnsafe(0),
-      }),
-    });
-
-    const pending = SwapReceipt.make({
-      terms,
-      state: SwapPending.make({ expiresAt: DateTime.makeUnsafe(45_000) }),
-    });
-
-    const swaps = yield* swapping({
-      swap: () =>
-        Effect.sync(() => calls.push("submitted")).pipe(
-          Effect.andThen(Effect.fail(new Offline())),
-        ),
-      swapReceipt: (_, route) =>
-        Effect.gen(function* () {
-          calls.push(route);
-
-          return (yield* Deferred.succeed(unresolved, undefined))
-            ? pending
-            : settled;
+      const settled = SwapReceipt.make({
+        terms,
+        state: SwapSettled.make({
+          received: PositiveAmount.make(49_900_000n),
+          settledAt: DateTime.makeUnsafe(0),
         }),
-    });
+      });
 
-    const draft = yield* swaps.review(intent);
+      const pending = SwapReceipt.make({
+        terms,
+        state: SwapPending.make({ expiresAt: DateTime.makeUnsafe(45_000) }),
+      });
 
-    assertTagged(draft, "SwapDraft");
+      const swaps = yield* swapping({
+        swap: () =>
+          Ref.getAndSet(submitted, true).pipe(
+            Effect.flatMap((again) =>
+              again
+                ? Effect.die("Submitted twice")
+                : Effect.fail(new Offline()),
+            ),
+          ),
+        swapReceipt: (_, route) =>
+          Effect.gen(function* () {
+            if (route !== terms.route) return yield* Effect.die("Wrong swap");
 
-    const confirming = yield* Effect.forkChild(
-      swaps.confirm(
-        draft,
-        Effect.sync(() => calls.push("signed")),
-      ),
-    );
+            return (yield* Deferred.succeed(unresolved, undefined))
+              ? pending
+              : settled;
+          }),
+      });
 
-    yield* Deferred.await(unresolved);
-    yield* TestClock.adjust("3 seconds");
-    expect(yield* Fiber.join(confirming)).toEqual(settled);
-    expect(calls).toEqual(["signed", "submitted", "first", "first"]);
-  }),
+      const draft = yield* swaps.review(intent);
+
+      assertTagged(draft, "SwapDraft");
+
+      const confirming = yield* Effect.forkChild(
+        swaps.confirm(draft, Effect.void),
+      );
+
+      yield* Deferred.await(unresolved);
+      expect(yield* swaps.outstanding()).toEqual(Option.some(terms));
+      yield* TestClock.adjust("3 seconds");
+      expect(yield* Fiber.join(confirming)).toEqual(settled);
+      expect(yield* swaps.outstanding()).toEqual(Option.none());
+    }),
 );
 
 it.effect("never submits a review that a newer one replaced", () =>

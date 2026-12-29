@@ -16,9 +16,7 @@ import {
   SwapStep,
   type SwapTerms,
   baseAsset,
-  formatAmount,
   nativeAsset,
-  precisionOf,
   swapMinimum,
 } from "@workspace/wallet";
 import { draftSwap } from "@workspace/wallet/testnet";
@@ -60,14 +58,14 @@ const answerWith = async <S extends Schema.Codec<S["Type"], S["Encoded"]>>(
   );
 };
 
-const answerFunds = (page: Page, unresolved: Option.Option<string>) =>
+const answerFunds = (page: Page) =>
   answerWith(page, swapFundsPath, SwapFundsStep, () =>
     SwapFunds.make({
       balances: [
         { asset: baseAsset, spendable: Amount.make(500_000_000n) },
         { asset: nativeAsset, spendable: Amount.make(500_000_000n) },
       ],
-      unresolved,
+      unresolved: Option.none(),
     }),
   );
 
@@ -126,31 +124,20 @@ const settled = SwapSettled.make({
   settledAt: DateTime.makeUnsafe("2026-12-28T00:00:00Z"),
 });
 
-const reviewed = async (page: Page, terms: SwapTerms) => {
-  await expect(page.getByTestId("exchange-review")).toHaveAttribute(
-    "data-route",
-    terms.route,
-  );
-  await expect(page.getByTestId("exchange-review")).toHaveAttribute(
-    "data-standing",
-    "current",
-  );
-
+const reviewed = async (
+  page: Page,
+  { route, source, destination }: SwapTerms,
+  amounts: { readonly input: string; readonly minimum: string },
+) => {
+  const review = page.getByTestId("exchange-review");
   const summary = page.getByTestId("exchange-summary");
 
-  await expect(summary).toHaveAttribute("data-source", terms.source.id);
-  await expect(summary).toHaveAttribute(
-    "data-destination",
-    terms.destination.id,
-  );
-  await expect(summary).toHaveAttribute(
-    "data-input",
-    formatAmount(terms.input, precisionOf(terms.source)),
-  );
-  await expect(summary).toHaveAttribute(
-    "data-minimum",
-    formatAmount(terms.minimum, precisionOf(terms.destination)),
-  );
+  await expect(review).toHaveAttribute("data-route", route);
+  await expect(review).toHaveAttribute("data-standing", "current");
+  await expect(summary).toHaveAttribute("data-source", source.id);
+  await expect(summary).toHaveAttribute("data-destination", destination.id);
+  await expect(summary).toHaveAttribute("data-input", amounts.input);
+  await expect(summary).toHaveAttribute("data-minimum", amounts.minimum);
 };
 
 const concludedAs = (page: Page, outcome: string) =>
@@ -187,9 +174,10 @@ test("asks for another review when the price lapses, then completes the exchange
     PositiveAmount.make(25_000_000n),
   );
 
+  const amounts = { input: "2.5", minimum: "19.9" };
   const submissions = countPosts(page, swapPath);
 
-  await answerFunds(page, Option.none());
+  await answerFunds(page);
   await answerWith(page, swapPath, SwapStep, () => settled);
   await page.clock.install();
 
@@ -197,7 +185,7 @@ test("asks for another review when the price lapses, then completes the exchange
   await page.getByTestId("exchange-amount").fill("2.5");
   await page.getByTestId("review-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();
-  await reviewed(page, quote(0));
+  await reviewed(page, quote(0), amounts);
 
   await page.clock.fastForward("00:45");
   await expect(page.getByTestId("exchange-review")).toHaveAttribute(
@@ -208,7 +196,7 @@ test("asks for another review when the price lapses, then completes the exchange
 
   await page.getByTestId("refresh-price").click();
   await expect(page.getByTestId("price-renewed")).toBeVisible();
-  await reviewed(page, quote(1));
+  await reviewed(page, quote(1), amounts);
   expect(submissions()).toBe(0);
 
   await page.getByTestId("confirm-exchange").click();
@@ -236,9 +224,10 @@ test("survives a declined passkey, a moved price and a lost answer without submi
     PositiveAmount.make(400_000_000n),
   );
 
+  const amounts = { input: "40", minimum: "19.9" };
   const submissions = countPosts(page, swapPath);
 
-  await answerFunds(page, Option.none());
+  await answerFunds(page);
   await answerWith(page, swapPath, SwapStep, () =>
     SwapFailed.make({ reason: "belowMinimum" }),
   );
@@ -247,12 +236,12 @@ test("survives a declined passkey, a moved price and a lost answer without submi
   await page.getByTestId("exchange-amount").fill("40");
   await page.getByTestId("review-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();
-  await reviewed(page, quote(0));
+  await reviewed(page, quote(0), amounts);
 
   await cancelNextPasskey(page);
   await page.getByTestId("confirm-exchange").click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await reviewed(page, quote(0));
+  await reviewed(page, quote(0), amounts);
   expect(submissions()).toBe(0);
 
   await page.getByTestId("confirm-exchange").click();
@@ -260,7 +249,7 @@ test("survives a declined passkey, a moved price and a lost answer without submi
 
   await page.getByTestId("retry-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();
-  await reviewed(page, quote(1));
+  await reviewed(page, quote(1), amounts);
 
   await page.unroute(`**${swapPath}`);
   await page.route(`**${swapPath}`, (route) => route.abort());
@@ -270,7 +259,7 @@ test("survives a declined passkey, a moved price and a lost answer without submi
     timeout: 30_000,
   });
 
-  await answerFunds(page, Option.some(quote(1).route));
+  await page.route(`**${swapFundsPath}`, (route) => route.abort());
   await answerWith(page, swapReceiptPath, SwapReceiptStep, () =>
     SwapReceipt.make({ terms: quote(1), state: settled }),
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   createFileRoute,
   useNavigate,
@@ -142,6 +142,16 @@ function ActivityPages({ first }: { first: RequestActivityPage }) {
       }));
     });
   };
+
+  const missing =
+    entry !== undefined && loaded.entries.every(({ id }) => id !== entry);
+
+  const seek = useEffectEvent(loadMore);
+
+  useEffect(() => {
+    if (missing && paging === "idle" && Option.isSome(loaded.next))
+      seek(loaded.next.value);
+  }, [missing, paging, loaded.next]);
 
   return (
     <>

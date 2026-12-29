@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   AssetId,
@@ -7,6 +7,7 @@ import {
   type SwapFundsOutcome,
   type SwapFunds,
   baseAsset,
+  nativeAsset,
   sameAsset,
 } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
@@ -19,7 +20,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { Screen } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import { ExchangeFlow } from "@/exchange/exchange-flow";
-import type { ExchangeEntry } from "@/exchange/exchange-step";
+import { type ExchangeEntry, entryOfTerms } from "@/exchange/exchange-step";
 import { pricesOnDevice } from "@/portfolio/prices.functions";
 import {
   UnavailableNotice,
@@ -31,7 +32,6 @@ import { m } from "@/paraglide/messages";
 
 const ExchangeSearch = Schema.Struct({
   from: Schema.optional(AssetId),
-  swap: Schema.optional(Schema.String.check(Schema.isUUID(4))),
 });
 
 export const Route = createFileRoute("/_wallet/exchange")({
@@ -47,12 +47,13 @@ export const Route = createFileRoute("/_wallet/exchange")({
     </ExchangeFrame>
   ),
   loader: async () => {
-    const [funds, prices] = await Promise.all([
+    const [outstanding, funds, prices] = await Promise.all([
+      Effect.runPromise(swapEffects.outstanding()),
       Effect.runPromise(swapEffects.funds()),
       pricesOnDevice(Option.none()),
     ]);
 
-    return { funds, prices };
+    return { outstanding, funds, prices };
   },
   component: Exchange,
 });
@@ -120,47 +121,56 @@ const startingEntry = (
       });
 };
 
-function Exchange() {
-  const { funds, prices } = Route.useLoaderData();
-  const { from, swap } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
+const defaultEntry: ExchangeEntry = {
+  source: baseAsset,
+  destination: nativeAsset,
+  amount: "",
+};
 
-  if (!Predicate.isTagged(funds, "SwapFunds"))
-    return (
-      <ExchangeFrame>
-        <LoadFailure
-          title={m.exchange_load_failed()}
-          notice={loadNotice(funds)}
-        />
-      </ExchangeFrame>
-    );
+function Exchange() {
+  const { outstanding, funds, prices } = Route.useLoaderData();
+  const { from } = Route.useSearch();
+  const funded = Predicate.isTagged(funds, "SwapFunds");
+
+  const starting = funded
+    ? startingEntry(funds.balances, from)
+    : Option.none<ExchangeEntry>();
+
+  const unresolved = Option.orElse(
+    Option.map(outstanding, ({ route }) => route),
+    () => (funded ? funds.unresolved : Option.none()),
+  );
+
+  const unfunded = (
+    <LoadFailure
+      title={m.exchange_load_failed()}
+      notice={
+        funded
+          ? new UnavailableNotice(m.exchange_no_pair(), false)
+          : loadNotice(funds)
+      }
+    />
+  );
+
+  if (Option.isNone(starting) && Option.isNone(unresolved))
+    return <ExchangeFrame>{unfunded}</ExchangeFrame>;
 
   return (
     <ExchangeFrame>
-      {Option.match(startingEntry(funds.balances, from), {
-        onNone: () => (
-          <LoadFailure
-            title={m.exchange_load_failed()}
-            notice={new UnavailableNotice(m.exchange_no_pair(), false)}
-          />
-        ),
-        onSome: (initial) => (
-          <ExchangeFlow
-            initial={initial}
-            tracked={Option.orElse(funds.unresolved, () =>
-              Option.fromUndefinedOr(swap),
-            )}
-            balances={funds.balances}
-            prices={prices}
-            onTrack={(route) =>
-              void navigate({
-                search: { from, swap: Option.getOrUndefined(route) },
-                replace: true,
-              })
-            }
-          />
-        ),
-      })}
+      <ExchangeFlow
+        initial={Option.getOrElse(
+          Option.orElse(Option.map(outstanding, entryOfTerms), () => starting),
+          () => defaultEntry,
+        )}
+        unresolved={unresolved}
+        balances={
+          funded && Option.isSome(starting)
+            ? Option.some(funds.balances)
+            : Option.none()
+        }
+        prices={prices}
+        unfunded={unfunded}
+      />
     </ExchangeFrame>
   );
 }
