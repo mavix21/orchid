@@ -18,7 +18,7 @@
   "compatibility_date": "2026-11-15",
   "main": "src/server.ts",
   "vars": {
-    "PASSKEY_ORIGINS": "http://localhost:3000,http://localhost:4173,https://orchid-testnet.getorchid.workers.dev",
+    "PASSKEY_ORIGINS": "http://localhost:3000,http://localhost:4173,https://orchid-testnet.getorchid.workers.dev,https://orchid-testnet.mavix.workers.dev",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGRtRm_DCTacI7v8",
     "PAYOUT_PARTNER": "sandbox",
     "AI_GATEWAY_MODEL": "",
