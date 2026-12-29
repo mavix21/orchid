@@ -48,15 +48,22 @@ it("groups visits across pages for one UTC day without exporting request data", 
   expect(points[3].indexes).not.toEqual(points[0].indexes);
 });
 
-it("excludes speculative loads, data requests and failed navigations", () => {
+const prefetch = navigation("192.0.2.1");
+
+prefetch.headers.set("sec-purpose", "prefetch");
+
+it.each([
+  ["a speculative load", prefetch, page],
+  ["a data response", navigation("192.0.2.1"), Response.json({})],
+  [
+    "an HTML error page",
+    navigation("192.0.2.1"),
+    new Response("", { status: 404, headers: page.headers }),
+  ],
+])("excludes %s", (_, request, response) => {
   const { points, env } = captureVisits();
 
-  const request = navigation("192.0.2.1");
-
-  recordVisit(request, Response.error(), env);
-  recordVisit(request, Response.json({}), env);
-  request.headers.set("sec-purpose", "prefetch");
-  recordVisit(request, page, env);
+  recordVisit(request, response, env);
 
   expect(points).toEqual([]);
 });
