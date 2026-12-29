@@ -95,7 +95,7 @@ const reviewing = (
   change: (reviewed: Reviewed) => ExchangeStep,
 ) => (Predicate.isTagged(step, "Reviewed") ? change(step) : step);
 
-const entryOfTerms = ({
+export const entryOfTerms = ({
   source,
   destination,
   input,

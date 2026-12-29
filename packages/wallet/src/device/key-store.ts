@@ -6,6 +6,7 @@ import {
   EvmAddress,
   PaymentLinkReceipt,
   PaymentRequestId,
+  SwapTerms,
   type TransferId,
   TransferOrder,
   Username,
@@ -33,6 +34,7 @@ export class PublicDeviceWallet extends Schema.Class<PublicDeviceWallet>(
   transferRevision: Schema.optional(Schema.Number),
   paymentRequest: Schema.optional(PaymentRequestId),
   savingsAccount: Schema.optional(EvmAddress),
+  swap: Schema.optional(SwapTerms),
 }) {}
 
 export class SealedDeviceWallet extends Schema.Class<SealedDeviceWallet>(

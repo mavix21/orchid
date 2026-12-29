@@ -35,21 +35,21 @@ type Route = SwapTerms["route"];
 
 export function ExchangeFlow({
   initial,
-  tracked,
+  unresolved,
   balances,
   prices,
-  onTrack,
+  unfunded,
 }: {
   initial: ExchangeEntry;
-  tracked: Option.Option<Route>;
-  balances: ReadonlyArray<SwapBalance>;
+  unresolved: Option.Option<Route>;
+  balances: Option.Option<ReadonlyArray<SwapBalance>>;
   prices: DollarPrices;
-  onTrack: (route: Option.Option<Route>) => void;
+  unfunded: React.ReactNode;
 }) {
   const task = useWalletTask();
 
   const [step, send] = useReducer(reduceExchange, undefined, () =>
-    Option.match(tracked, {
+    Option.match(unresolved, {
       onNone: () =>
         ExchangeStep.Entering({ entry: initial, problem: Option.none() }),
       onSome: (route) => ExchangeStep.Following({ entry: initial, route }),
@@ -62,17 +62,14 @@ export function ExchangeFlow({
     );
 
   const review = (intent: SwapIntent) => {
-    onTrack(Option.none());
     send(ExchangeEvent.QuoteStarted());
     quote(intent);
   };
 
-  const follow = (route: Route) => {
-    onTrack(Option.some(route));
+  const follow = (route: Route) =>
     task.run(swapEffects.follow(route), (found) =>
       send(ExchangeEvent.Answered({ answer: readFollow(found) })),
     );
-  };
 
   const resume = useEffectEvent(() => {
     if (Predicate.isTagged(step, "Following")) follow(step.route);
@@ -83,10 +80,9 @@ export function ExchangeFlow({
   const confirm = (draft: SwapDraft) => {
     const { terms } = draft;
 
-    const signed = Effect.sync(() => {
-      onTrack(Option.some(terms.route));
-      send(ExchangeEvent.Signed({ route: terms.route }));
-    });
+    const signed = Effect.sync(() =>
+      send(ExchangeEvent.Signed({ route: terms.route })),
+    );
 
     send(ExchangeEvent.ConfirmStarted());
     task.run(swapEffects.confirm(draft, signed), (found) => {
@@ -94,12 +90,7 @@ export function ExchangeFlow({
 
       send(ExchangeEvent.Answered({ answer }));
 
-      if (Predicate.isTagged(answer, "Declined")) onTrack(Option.none());
-
-      if (Predicate.isTagged(answer, "Outdated")) {
-        onTrack(Option.none());
-        quote(terms);
-      }
+      if (Predicate.isTagged(answer, "Outdated")) quote(terms);
     });
   };
 
@@ -108,31 +99,33 @@ export function ExchangeFlow({
     send(ExchangeEvent.Edited({ entry }));
   };
 
-  return Match.valueTags(step, {
-    Entering: ({ entry, problem }) => (
-      <ExchangeEntryScreen
-        entry={entry}
-        problem={problem}
-        quoting={false}
-        balances={balances}
-        prices={prices}
-        onEdit={edit}
-        onReview={(input) => review({ ...entry, input })}
-      />
-    ),
-    Quoting: ({ entry, renewing }) =>
-      renewing ? (
-        <OrchidPending title={m.exchange_quoting()} />
-      ) : (
+  const entering = (
+    entry: ExchangeEntry,
+    problem: Option.Option<string>,
+    quoting: boolean,
+  ) =>
+    Option.match(balances, {
+      onNone: () => unfunded,
+      onSome: (held) => (
         <ExchangeEntryScreen
           entry={entry}
-          problem={Option.none()}
-          quoting
-          balances={balances}
+          problem={problem}
+          quoting={quoting}
+          balances={held}
           prices={prices}
           onEdit={edit}
           onReview={(input) => review({ ...entry, input })}
         />
+      ),
+    });
+
+  return Match.valueTags(step, {
+    Entering: ({ entry, problem }) => entering(entry, problem, false),
+    Quoting: ({ entry, renewing }) =>
+      renewing ? (
+        <OrchidPending title={m.exchange_quoting()} />
+      ) : (
+        entering(entry, Option.none(), true)
       ),
     Reviewed: ({ entry, draft, standing, renewed, problem }) => (
       <ExchangeReviewScreen

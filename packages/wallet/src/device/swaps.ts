@@ -18,7 +18,11 @@ import {
   sameAsset,
 } from "../contract";
 import { networkSetting as network } from "../contract/network-profile";
-import type { KeyStore, SealedDevice } from "./key-store";
+import {
+  type KeyStore,
+  PublicDeviceWallet,
+  type SealedDevice,
+} from "./key-store";
 import { DraftRejected, NoWallet, UnsupportedDevice } from "./outcomes";
 import { loadFromServer } from "./reaching";
 import { type ApprovalWithheld, Signature } from "./reviewed-approval";
@@ -45,6 +49,7 @@ export type ConfirmSwapOutcome =
   | DeviceRefusal;
 
 export interface SwapEffects {
+  outstanding(): Effect.Effect<Option.Option<SwapTerms>>;
   funds(): Effect.Effect<SwapFundsOutcome>;
   review(intent: SwapIntent): Effect.Effect<ReviewSwapOutcome>;
   confirm(
@@ -98,10 +103,27 @@ export function makeSwapEffects(
       return yield* ask(saved.value.address);
     });
 
+  const remember = (terms: SwapTerms) =>
+    keyStore.updatePublic((current) =>
+      current.address === terms.wallet
+        ? Option.some(new PublicDeviceWallet({ ...current, swap: terms }))
+        : Option.none(),
+    );
+
+  const forget = (route: SwapTerms["route"]) =>
+    keyStore
+      .updatePublic((current) =>
+        current.swap?.route === route
+          ? Option.some(new PublicDeviceWallet({ ...current, swap: undefined }))
+          : Option.none(),
+      )
+      .pipe(Effect.ignore);
+
   const follow = (wallet: AccountAddress, route: SwapTerms["route"]) =>
-    port
-      .swapReceipt(wallet, route)
-      .pipe(Effect.repeat({ ...following, while: isPending }));
+    port.swapReceipt(wallet, route).pipe(
+      Effect.repeat({ ...following, while: isPending }),
+      Effect.tap((step) => (isPending(step) ? Effect.void : forget(route))),
+    );
 
   const review = (intent: SwapIntent) =>
     asHolder((wallet) =>
@@ -132,8 +154,10 @@ export function makeSwapEffects(
             ? follow(terms.wallet, terms.route)
             : Predicate.isTagged(step, "SwapSettled") ||
                 Predicate.isTagged(step, "SwapFailed")
-              ? Effect.succeed(SwapReceipt.make({ terms, state: step }))
-              : Effect.succeed(step),
+              ? forget(terms.route).pipe(
+                  Effect.as(SwapReceipt.make({ terms, state: step })),
+                )
+              : forget(terms.route).pipe(Effect.as(step)),
       }),
     );
 
@@ -147,6 +171,11 @@ export function makeSwapEffects(
 
       if (!(signature instanceof Signature)) return signature;
 
+      const remembered = yield* remember(shown.terms);
+
+      if (!Option.exists(remembered, ({ updated }) => updated))
+        return new NoWallet();
+
       yield* onSigned;
 
       return yield* submit(shown.terms, signature);
@@ -157,6 +186,11 @@ export function makeSwapEffects(
     );
 
   return {
+    outstanding: () =>
+      keyStore.readPublic().pipe(
+        Effect.map(Option.flatMap(({ swap }) => Option.fromUndefinedOr(swap))),
+        Effect.orElseSucceed(() => Option.none()),
+      ),
     funds: () => settle(asHolder((wallet) => port.swapFunds(wallet))),
     review: (intent) => settle(review(intent)),
     confirm: (shown, onSigned) => settle(confirm(shown, onSigned)),

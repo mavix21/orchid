@@ -1,5 +1,6 @@
 import { type SwapEffects, loadFromServer } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { noteLapse } from "./session-lapse";
 
@@ -13,6 +14,11 @@ const withSwaps = <A>(use: (swaps: SwapEffects) => Effect.Effect<A>) =>
   );
 
 export const swapEffects: SwapEffects = {
+  outstanding: () =>
+    loaded.pipe(
+      Effect.flatMap(({ swapEffects }) => swapEffects.outstanding()),
+      Effect.orElseSucceed(() => Option.none()),
+    ),
   funds: () => withSwaps((swaps) => swaps.funds()),
   review: (intent) => withSwaps((swaps) => swaps.review(intent)),
   confirm: (shown, onSigned) =>

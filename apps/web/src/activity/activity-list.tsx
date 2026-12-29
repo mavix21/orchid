@@ -26,11 +26,13 @@ export function ActivityList({
         open: boolean;
       }
     | undefined
-  >(() => {
-    const entry = entries.find(({ id }) => id === opened);
+  >();
 
-    return entry === undefined ? undefined : { entry, open: true };
-  });
+  const linked = entries.find(({ id }) => id === opened);
+
+  const shown =
+    detail ??
+    (linked === undefined ? undefined : { entry: linked, open: true });
 
   return (
     <>
@@ -44,13 +46,13 @@ export function ActivityList({
           />
         ))}
       </div>
-      {detail ? (
+      {shown ? (
         <ActivityDetail
-          entry={detail.entry}
-          paidRequest={paidRequestOf(paidRequests, detail.entry)}
-          open={detail.open}
+          entry={shown.entry}
+          paidRequest={paidRequestOf(paidRequests, shown.entry)}
+          open={shown.open}
           onClose={() => {
-            setDetail({ ...detail, open: false });
+            setDetail({ ...shown, open: false });
             onClose?.();
           }}
         />
