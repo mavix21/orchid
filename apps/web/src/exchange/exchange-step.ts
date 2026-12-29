@@ -15,6 +15,7 @@ export interface ExchangeEntry {
   readonly source: Asset;
   readonly destination: Asset;
   readonly amount: string;
+  readonly side: "source" | "destination";
 }
 
 type Standing = "current" | "lapsed" | "renewing" | "confirming";
@@ -99,10 +100,16 @@ export const entryOfTerms = ({
   source,
   destination,
   input,
+  netOutput,
+  sendMax,
 }: SwapTerms): ExchangeEntry => ({
   source,
   destination,
-  amount: formatAmount(input, precisionOf(source)),
+  side: sendMax === undefined ? "source" : "destination",
+  amount:
+    sendMax === undefined
+      ? formatAmount(input, precisionOf(source))
+      : formatAmount(netOutput, precisionOf(destination)),
 });
 
 const answered = (step: ExchangeStep, answer: ExchangeAnswer): ExchangeStep =>

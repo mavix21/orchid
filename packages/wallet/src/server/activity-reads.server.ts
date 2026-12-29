@@ -82,6 +82,7 @@ type Candidate = Data.TaggedEnum<{
     readonly cursor: ActivityCursor;
     readonly id: string;
     readonly terms: string;
+    readonly spent: bigint | null;
     readonly received: bigint;
     readonly concludedAt: Date;
   };
@@ -210,6 +211,7 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
       key: timeKey(swaps.concludedAt),
       concludedAt: swaps.concludedAt,
       terms: swaps.terms,
+      spent: swaps.spent,
       received: swaps.received,
     })
     .from(swaps)
@@ -278,6 +280,7 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
                 cursor: cursorOf(entry.key, entry.id),
                 id: entry.id,
                 terms: entry.terms,
+                spent: entry.spent,
                 received: entry.received,
                 concludedAt: entry.concludedAt,
               }),

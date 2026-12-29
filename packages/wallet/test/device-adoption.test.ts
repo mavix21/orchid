@@ -185,6 +185,7 @@ const settledSwap = SwapReceipt.make({
     maxTime: 45,
   },
   state: SwapSettled.make({
+    spent: PositiveAmount.make(10_000_000n),
     received: PositiveAmount.make(50_000_000n),
     settledAt: DateTime.makeUnsafe(0),
   }),

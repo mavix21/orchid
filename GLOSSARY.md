@@ -81,7 +81,7 @@ _Avoid_: Withdrawal, cash-out, off-ramp.
 
 **Local currency**: The currency a **Payout destination** is paid in: soles for Yape, Colombian pesos for Nequi, reais for Pix and Mexican pesos for Mercado Pago.
 
-**Swap quote**: The net amount of one asset a route expects to deliver for an exact amount of another in the same wallet.
+**Swap quote**: The amounts a route expects to exchange in the same wallet, with either the amount spent or the amount received fixed.
 
 **Independent reference rate**: The fair exchange rate between two assets from timestamped market prices independent of the swap route. It determines whether a **Swap quote** offers enough.
 

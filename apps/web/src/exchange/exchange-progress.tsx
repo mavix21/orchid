@@ -15,7 +15,7 @@ import { ScreenActions, ScreenNote, ScreenStatus } from "@/components/screen";
 import { TokenIcon } from "@/components/token-icon";
 import { m } from "@/paraglide/messages";
 
-import { moneyLabel } from "./exchange-money";
+import { exactMoneyLabel } from "./exchange-money";
 import type { ConcludedState, ExchangeEntry } from "./exchange-step";
 
 function TradingPlaces({
@@ -137,6 +137,10 @@ const failureCopy = (
           title: m.exchange_moved_title(),
           note: m.exchange_moved_note(),
         })),
+        Match.when("aboveMaximum", () => ({
+          title: m.exchange_moved_title(),
+          note: m.exchange_above_maximum(),
+        })),
         Match.when("expired", () => ({
           title: m.exchange_failed_title(),
           note: m.exchange_expired_note(),
@@ -222,13 +226,15 @@ export function ExchangeConcluded({
         <BloomHero
           motion="flourish"
           label={m.exchange_received()}
-          amount={moneyLabel(state.received, entry.destination)}
+          amount={exactMoneyLabel(state.received, entry.destination)}
         >
           {Option.match(terms, {
             onNone: () => null,
-            onSome: ({ input, source }) => (
+            onSome: ({ source }) => (
               <ScreenNote>
-                {m.exchange_gave({ amount: moneyLabel(input, source) })}
+                {m.exchange_gave({
+                  amount: exactMoneyLabel(state.spent, source),
+                })}
               </ScreenNote>
             ),
           })}

@@ -75,6 +75,7 @@ export function ExchangeReviewScreen({
   onEdit: () => void;
 }) {
   const { terms } = draft;
+  const receive = terms.sendMax !== undefined;
   const [lastsMillis] = useState(() => remainingMillis(draft));
   const lapse = useEffectEvent(onLapse);
   const lapsed = standing === "lapsed" || standing === "renewing";
@@ -107,7 +108,7 @@ export function ExchangeReviewScreen({
         ) : null}
         <section className="flex flex-col gap-3 rounded-4xl border border-surface-border bg-surface p-4.5">
           <ReviewedAmount
-            label={m.exchange_give()}
+            label={receive ? m.exchange_give_about() : m.exchange_give()}
             shown={exactMoneyLabel(terms.input, terms.source)}
             asset={terms.source}
           />
@@ -115,8 +116,12 @@ export function ExchangeReviewScreen({
             <ArrowDownIcon absoluteStrokeWidth className="size-5" />
           </span>
           <ReviewedAmount
-            label={m.exchange_get_about()}
-            shown={moneyLabel(terms.netOutput, terms.destination)}
+            label={receive ? m.exchange_get() : m.exchange_get_about()}
+            shown={
+              receive
+                ? exactMoneyLabel(terms.netOutput, terms.destination)
+                : moneyLabel(terms.netOutput, terms.destination)
+            }
             asset={terms.destination}
           />
         </section>
@@ -132,9 +137,15 @@ export function ExchangeReviewScreen({
             precisionOf(terms.destination),
           )}
         >
-          <ReviewRow label={m.exchange_minimum()}>
-            {moneyLabel(terms.minimum, terms.destination)}
-          </ReviewRow>
+          {terms.sendMax !== undefined ? (
+            <ReviewRow label={m.exchange_maximum()}>
+              {exactMoneyLabel(terms.sendMax, terms.source)}
+            </ReviewRow>
+          ) : (
+            <ReviewRow label={m.exchange_minimum()}>
+              {moneyLabel(terms.minimum, terms.destination)}
+            </ReviewRow>
+          )}
           <ReviewRow label={m.exchange_rate()}>{rateLabel(terms)}</ReviewRow>
           <ReviewRow label={m.exchange_commission()}>
             {m.common_free()}
@@ -144,7 +155,7 @@ export function ExchangeReviewScreen({
           </ReviewRow>
         </dl>
         <p className="text-body text-pretty text-muted-foreground">
-          {m.exchange_minimum_note()}
+          {receive ? m.exchange_maximum_note() : m.exchange_minimum_note()}
         </p>
         <ScreenProblem problem={problem} />
       </main>

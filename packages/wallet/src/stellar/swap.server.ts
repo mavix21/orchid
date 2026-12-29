@@ -64,21 +64,31 @@ export const stellarSwap: SwapProvider = (request) =>
       toStellarAsset(request.destination),
     );
 
-    const sendAmount = formatAmount(request.input, precisionOf(request.source));
+    const receive = "receive" in request;
+    const fixed = receive ? request.receive : request.input;
+    const asset = receive ? destAsset : sendAsset;
+    const side = receive ? "destination" : "source";
+    const endpoint = receive ? "strict-receive" : "strict-send";
 
     const query = new URLSearchParams({
-      source_asset_type: sendAsset.getAssetType(),
-      source_amount: sendAmount,
-      destination_assets: destAsset.toString(),
+      [side + "_asset_type"]: asset.getAssetType(),
+      [side + "_amount"]: formatAmount(
+        fixed,
+        precisionOf(receive ? request.destination : request.source),
+      ),
+      [receive ? "source_assets" : "destination_assets"]: (receive
+        ? sendAsset
+        : destAsset
+      ).toString(),
     });
 
-    if (sendAsset.issuer) {
-      query.set("source_asset_code", sendAsset.code);
-      query.set("source_asset_issuer", sendAsset.issuer);
+    if (asset.issuer) {
+      query.set(side + "_asset_code", asset.code);
+      query.set(side + "_asset_issuer", asset.issuer);
     }
 
     const { _embedded } = yield* client
-      .get(`${networkProfile.stellar.horizonUrl}/paths/strict-send?${query}`)
+      .get(`${networkProfile.stellar.horizonUrl}/paths/${endpoint}?${query}`)
       .pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap((response) => response.text),
@@ -102,39 +112,44 @@ export const stellarSwap: SwapProvider = (request) =>
             record.destination_asset_issuer,
           ) ||
           !Option.contains(
-            parseAmount(record.source_amount, precisionOf(request.source)),
-            request.input,
+            parseAmount(
+              receive ? record.destination_amount : record.source_amount,
+              precisionOf(receive ? request.destination : request.source),
+            ),
+            fixed,
           )
         )
           return [];
         const path = Option.all(record.path.map(intermediate));
 
-        const output = parseAmount(
-          record.destination_amount,
-          precisionOf(request.destination),
+        const estimate = parseAmount(
+          receive ? record.source_amount : record.destination_amount,
+          precisionOf(receive ? request.source : request.destination),
         );
 
-        return Option.isSome(path) && Option.isSome(output)
-          ? [{ path: path.value, netOutput: output.value }]
+        return Option.isSome(path) && Option.isSome(estimate)
+          ? [{ path: path.value, estimate: estimate.value }]
           : [];
       })
       .sort((a, b) =>
-        a.netOutput < b.netOutput ? 1 : a.netOutput > b.netOutput ? -1 : 0,
+        Number(receive ? a.estimate - b.estimate : b.estimate - a.estimate),
       );
 
     const best = routes[0];
 
     if (!best) return Option.none();
 
-    const { path, netOutput } =
+    const { path, estimate } =
       routes.find(
         (route) =>
           route.path.length === 0 &&
-          route.netOutput * 1000n >= best.netOutput * 999n,
+          (receive
+            ? route.estimate * 1000n <= best.estimate * 1001n
+            : route.estimate * 1000n >= best.estimate * 999n),
       ) ?? best;
 
     return Option.some({
-      netOutput,
+      estimate,
       path,
       build: draftSwap,
     });

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f9f25df8-0f0a-49fc-abd8-eccb47a309e8",
+  "prevIds": ["95157fcf-c2c2-4be9-8b2e-07954b1f5076"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "swaps", "spent"],
+      "writes": [
+        "s|col|public.swaps.spent",
+        "n|col|public.swaps.spent",
+        "e|col|public.swaps.spent"
+      ],
+      "reads": ["n|tbl|public.swaps", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "swaps",
+        "name": "spent",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

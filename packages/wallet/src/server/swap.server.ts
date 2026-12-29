@@ -4,30 +4,26 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as HttpClient from "effect/http/HttpClient";
 import {
-  type AccountAddress,
+  type SwapOrder,
+  PositiveAmount,
   Amount,
   type Asset,
-  type PositiveAmount,
   type UnsignedEnvelope,
 } from "../contract";
 import { stellarSwap } from "../stellar/swap.server";
 import type { Holdings } from "./holdings.server";
 import { checkRequest, isQualified } from "./swap-qualification.server";
 import {
-  type SwapQuote,
+  swapMaximum,
   type SwapTerms,
   sameSwapTerms,
   swapMinimum,
   swapLifetime,
 } from "../contract/swap";
 
-interface SwapRequest extends Omit<SwapQuote, "netOutput"> {
-  readonly wallet: AccountAddress;
-}
-
 interface Route {
   readonly path: ReadonlyArray<Asset>;
-  readonly netOutput: PositiveAmount;
+  readonly estimate: PositiveAmount;
   readonly build: (
     terms: SwapTerms,
     currentSequence: string,
@@ -35,7 +31,7 @@ interface Route {
 }
 
 export type SwapProvider = (
-  request: SwapRequest,
+  request: SwapOrder,
 ) => Effect.Effect<Option.Option<Route>, Error, HttpClient.HttpClient>;
 
 const Result = Data.taggedEnum<
@@ -52,13 +48,38 @@ const seconds = Effect.map(Clock.currentTimeMillis, (now) =>
   Math.floor(now / 1000),
 );
 
-const bind = (request: SwapRequest, route: Route, maxTime: number) => {
+const bind = (
+  request: SwapOrder,
+  route: Route,
+  maxTime: number,
+  spendable: bigint,
+) => {
+  const { wallet, network, source, destination } = request;
+  const maximum = swapMaximum(route.estimate);
+
+  const amounts =
+    "receive" in request
+      ? {
+          input: route.estimate,
+          netOutput: request.receive,
+          minimum: request.receive,
+          sendMax:
+            maximum > spendable ? PositiveAmount.make(spendable) : maximum,
+        }
+      : {
+          input: request.input,
+          netOutput: route.estimate,
+          minimum: swapMinimum(route.estimate),
+        };
+
   const terms: SwapTerms = Object.freeze({
-    ...request,
+    wallet,
+    network,
+    source,
+    destination,
+    ...amounts,
     route: crypto.randomUUID(),
     path: Object.freeze(route.path.map((hop) => Object.freeze({ ...hop }))),
-    netOutput: route.netOutput,
-    minimum: swapMinimum(route.netOutput),
     commission: Amount.make(0n),
     networkFeePaidByHolder: Amount.make(0n),
     maxTime,
@@ -84,7 +105,7 @@ const bind = (request: SwapRequest, route: Route, maxTime: number) => {
 };
 
 export const swapsWith =
-  (provider: SwapProvider) => (holdings: Holdings, request: SwapRequest) =>
+  (provider: SwapProvider) => (holdings: Holdings, request: SwapOrder) =>
     Effect.gen(function* () {
       const input = Object.freeze({
         ...request,
@@ -109,9 +130,10 @@ export const swapsWith =
         input,
         found.value.value,
         (yield* seconds) + swapLifetime,
+        eligible.spendable,
       );
 
-      const outcome = yield* eligible.qualify(quote.terms.netOutput);
+      const outcome = yield* eligible.qualify(quote.terms);
 
       if (!isQualified(outcome)) return outcome;
 

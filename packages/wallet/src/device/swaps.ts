@@ -31,7 +31,11 @@ import type { SwapReview } from "./swap";
 
 type DeviceRefusal = NoWallet | UnsupportedDevice | WalletUnavailable;
 
-export type SwapIntent = Pick<SwapOrder, "source" | "destination" | "input">;
+export type SwapIntent = Pick<SwapOrder, "source" | "destination"> &
+  (
+    | { readonly input: SwapTerms["input"] }
+    | { readonly receive: SwapTerms["netOutput"] }
+  );
 
 export type SwapFundsOutcome = SwapFundsStep | DeviceRefusal;
 
@@ -59,15 +63,14 @@ export interface SwapEffects {
   follow(route: SwapTerms["route"]): Effect.Effect<FollowSwapOutcome>;
 }
 
-const answersIntent = (
-  { terms }: SwapDraft,
-  { wallet, source, destination, input }: SwapOrder,
-) =>
-  terms.wallet === wallet &&
+const answersIntent = ({ terms }: SwapDraft, order: SwapOrder) =>
+  terms.wallet === order.wallet &&
   terms.network === network &&
-  terms.input === input &&
-  sameAsset(terms.source, source) &&
-  sameAsset(terms.destination, destination);
+  ("receive" in order
+    ? terms.sendMax !== undefined && terms.netOutput === order.receive
+    : terms.sendMax === undefined && terms.input === order.input) &&
+  sameAsset(terms.source, order.source) &&
+  sameAsset(terms.destination, order.destination);
 
 const reviewOf = ({
   terms,
