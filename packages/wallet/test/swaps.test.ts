@@ -124,27 +124,42 @@ const market = (available = true, estimate = "10.0000001") =>
     }),
   );
 
-const review = Effect.gen(function* () {
-  const key = yield* fundedWallet();
-  const wallet = yield* Wallet;
+const reviewing = (receive: boolean) =>
+  Effect.gen(function* () {
+    const key = yield* fundedWallet();
+    const wallet = yield* Wallet;
 
-  const quote = wallet.draftSwap({
-    wallet: addressOf(key),
-    network: "testnet",
-    source: baseAsset,
-    destination: nativeAsset,
-    input: PositiveAmount.make(10_000_000n),
+    if (receive) fundHolder(key, { nativeBalance: 200_000_000n });
+
+    const order = receive
+      ? {
+          source: nativeAsset,
+          destination: baseAsset,
+          receive: PositiveAmount.make(100_000_000n),
+        }
+      : {
+          source: baseAsset,
+          destination: nativeAsset,
+          input: PositiveAmount.make(10_000_000n),
+        };
+
+    const quote = wallet.draftSwap({
+      ...order,
+      wallet: addressOf(key),
+      network: "testnet",
+    });
+
+    const draft = yield* quote;
+
+    assertTagged(draft, "SwapDraft");
+    const approval = approve(draft.request, key);
+    const submit = wallet.swap(draft.terms, approval);
+    world.submitted.length = 0;
+
+    return { key, wallet, order, terms: draft.terms, approval, submit, quote };
   });
 
-  const draft = yield* quote;
-
-  assertTagged(draft, "SwapDraft");
-  const approval = approve(draft.request, key);
-  const submit = wallet.swap(draft.terms, approval);
-  world.submitted.length = 0;
-
-  return { key, wallet, terms: draft.terms, approval, submit, quote };
-});
+const review = reviewing(false);
 
 const operation = (payment: xdr.PathPaymentStrictSendResult) =>
   xdr.OperationResult.opInner(
@@ -207,35 +222,35 @@ layer(
     "bounds an exact receipt by available XLM and records the actual debit",
     () =>
       Effect.gen(function* () {
-        const key = yield* fundedWallet();
-        const wallet = yield* Wallet;
+        const {
+          key,
+          wallet,
+          terms: full,
+          submit,
+          quote,
+          order,
+        } = yield* reviewing(true);
+
         const address = addressOf(key);
 
-        const order = {
-          wallet: address,
-          source: nativeAsset,
-          destination: baseAsset,
-          receive: PositiveAmount.make(100_000_000n),
-        };
+        const atPrice = (estimate: string) =>
+          Wallet.use((w) =>
+            w.draftSwap({ ...order, wallet: address, network: "testnet" }),
+          ).pipe(
+            Effect.provide(
+              Layer.fresh(
+                walletWith(undefined, undefined, market(true, estimate)),
+              ),
+            ),
+          );
 
-        const quote = wallet.draftSwap({ ...order, network: "testnet" });
-        fundHolder(key, { nativeBalance: 200_000_000n });
-        const poor = walletWith(undefined, undefined, market(true, "10.2"));
-
-        assertTagged(
-          yield* Wallet.use((w) =>
-            w.draftSwap({ ...order, network: "testnet" }),
-          ).pipe(Effect.provide(Layer.fresh(poor))),
-          "PoorStartingPrice",
-        );
-        const full = yield* quote;
-        assertTagged(full, "SwapDraft");
-        expect(full.terms.sendMax).toBe(100_500_001n);
+        assertTagged(yield* atPrice("10.21"), "PoorStartingPrice");
+        const near = yield* atPrice("10.2");
+        assertTagged(near, "SwapDraft");
+        expect(near.terms.sendMax).toBe(102_040_816n);
+        expect(full.sendMax).toBe(100_500_001n);
         fundHolder(key, { nativeBalance: 100_200_000n });
-        assertTagged(
-          yield* wallet.swap(full.terms, approve(full.request, key)),
-          "InsufficientFunds",
-        );
+        assertTagged(yield* submit, "InsufficientFunds");
         const draft = yield* quote;
         assertTagged(draft, "SwapDraft");
         const { terms } = draft;
@@ -492,11 +507,14 @@ layer(
       }),
   );
 
-  it.effect.each(["expired", "rejected", "belowMinimum"])(
+  it.effect.each(["expired", "rejected", "belowMinimum", "aboveMaximum"])(
     "releases the wallet sequence after a swap is %s",
     (reason) =>
       Effect.gen(function* () {
-        const { key, terms, submit, wallet } = yield* review;
+        const { key, terms, submit, wallet } = yield* reviewing(
+          reason === "aboveMaximum",
+        );
+
         const order = selfOrder(key);
         const draft = yield* draftTransfer(order);
         yield* submit;
@@ -532,11 +550,17 @@ layer(
         );
 
         const failure = xdr.InnerTransactionResultResult.txFailed([
-          operation(
-            reason === "belowMinimum"
-              ? xdr.PathPaymentStrictSendResult.pathPaymentStrictSendUnderDestmin()
-              : xdr.PathPaymentStrictSendResult.pathPaymentStrictSendTooFewOffers(),
-          ),
+          reason === "aboveMaximum"
+            ? xdr.OperationResult.opInner(
+                xdr.OperationResultTr.pathPaymentStrictReceive(
+                  xdr.PathPaymentStrictReceiveResult.pathPaymentStrictReceiveOverSendmax(),
+                ),
+              )
+            : operation(
+                reason === "belowMinimum"
+                  ? xdr.PathPaymentStrictSendResult.pathPaymentStrictSendUnderDestmin()
+                  : xdr.PathPaymentStrictSendResult.pathPaymentStrictSendTooFewOffers(),
+              ),
         ]);
 
         const result = xdr.TransactionResultResult.txFeeBumpInnerFailed(

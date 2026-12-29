@@ -83,7 +83,12 @@ const chosen = (
   if (sameAsset(asset, other))
     return {
       ...entry,
-      side: entry.side === "source" ? "destination" : "source",
+      side:
+        entry.amount === ""
+          ? entry.side
+          : entry.side === "source"
+            ? "destination"
+            : "source",
       source: entry.destination,
       destination: entry.source,
     };
@@ -140,11 +145,10 @@ export function ExchangeEntryScreen({
     if (quoting) return;
     active.current = side;
     const current = side === entry.side ? amount : "";
-    onEdit({
-      ...entry,
-      side,
-      amount: typedAmount(current, typed, precisionOf(entry[side])),
-    });
+    const next = typedAmount(current, typed, precisionOf(entry[side]));
+
+    if (typed !== "" && next === "") return;
+    onEdit({ ...entry, side, amount: next });
   };
 
   const keypad = (key: string) => {

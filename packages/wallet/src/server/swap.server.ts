@@ -48,36 +48,39 @@ const seconds = Effect.map(Clock.currentTimeMillis, (now) =>
   Math.floor(now / 1000),
 );
 
+const quotedAmounts = (order: SwapOrder, estimate: PositiveAmount) =>
+  "receive" in order
+    ? { input: estimate, netOutput: order.receive, minimum: order.receive }
+    : {
+        input: order.input,
+        netOutput: estimate,
+        minimum: swapMinimum(estimate),
+      };
+
 const bind = (
   request: SwapOrder,
   route: Route,
   maxTime: number,
-  spendable: bigint,
+  amounts: ReturnType<typeof quotedAmounts>,
+  maximumDebit: bigint,
 ) => {
   const { wallet, network, source, destination } = request;
-  const maximum = swapMaximum(route.estimate);
-
-  const amounts =
-    "receive" in request
-      ? {
-          input: route.estimate,
-          netOutput: request.receive,
-          minimum: request.receive,
-          sendMax:
-            maximum > spendable ? PositiveAmount.make(spendable) : maximum,
-        }
-      : {
-          input: request.input,
-          netOutput: route.estimate,
-          minimum: swapMinimum(route.estimate),
-        };
+  const maximum = swapMaximum(amounts.input);
 
   const terms: SwapTerms = Object.freeze({
     wallet,
     network,
     source,
     destination,
-    ...amounts,
+    ...("receive" in request
+      ? {
+          ...amounts,
+          sendMax:
+            maximum > maximumDebit
+              ? PositiveAmount.make(maximumDebit)
+              : maximum,
+        }
+      : amounts),
     route: crypto.randomUUID(),
     path: Object.freeze(route.path.map((hop) => Object.freeze({ ...hop }))),
     commission: Amount.make(0n),
@@ -126,16 +129,15 @@ export const swapsWith =
 
       if (Option.isNone(found.value)) return Result.NoSwapPath();
 
-      const quote = bind(
-        input,
-        found.value.value,
-        (yield* seconds) + swapLifetime,
-        eligible.spendable,
-      );
+      const route = found.value.value;
+      const maxTime = (yield* seconds) + swapLifetime;
 
-      const outcome = yield* eligible.qualify(quote.terms);
+      const amounts = quotedAmounts(input, route.estimate);
+      const outcome = yield* eligible.qualify(amounts);
 
       if (!isQualified(outcome)) return outcome;
+
+      const quote = bind(input, route, maxTime, amounts, outcome.maximumDebit);
 
       if ((yield* seconds) >= quote.terms.maxTime) return Result.SwapExpired();
 

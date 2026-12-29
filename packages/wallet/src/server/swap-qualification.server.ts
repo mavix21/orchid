@@ -29,7 +29,7 @@ type Qualification = Data.TaggedEnum<{
   CannotReceive: {};
   ReferenceUnavailable: {};
   PoorStartingPrice: {};
-  SwapQualified: {};
+  SwapQualified: { readonly maximumDebit: bigint };
 }>;
 
 const Qualification = Data.taggedEnum<Qualification>();
@@ -86,7 +86,11 @@ export const swapQualificationFor = (
 
     if (capacity < (requested ?? 1n)) return Qualification.CannotReceive();
 
-    const qualify = ({ input, netOutput, sendMax }: SwapQuote) =>
+    const qualify = ({
+      input,
+      netOutput,
+      sendMax,
+    }: Pick<SwapQuote, "input" | "netOutput" | "sendMax">) =>
       Effect.gen(function* () {
         const debit = sendMax ?? input;
 
@@ -128,18 +132,23 @@ export const swapQualificationFor = (
 
         const [sold, bought] = prices.value;
 
-        const fair =
-          debit * sold.price * 10n ** BigInt(destinationPrecision.decimals);
+        const costPerUnit =
+          sold.price * 10n ** BigInt(destinationPrecision.decimals);
 
         const offered =
           netOutput * bought.price * 10n ** BigInt(sourcePrecision.decimals);
 
-        return offered * 100n < fair * 98n
-          ? Qualification.PoorStartingPrice()
-          : Qualification.SwapQualified();
+        const priceLimit = (offered * 100n) / (costPerUnit * 98n);
+
+        if (input > priceLimit || debit > priceLimit)
+          return Qualification.PoorStartingPrice();
+
+        return Qualification.SwapQualified({
+          maximumDebit: priceLimit < spendable ? priceLimit : spendable,
+        });
       });
 
-    return { qualify, spendable };
+    return { qualify };
   };
 
   const qualifySwap = (
