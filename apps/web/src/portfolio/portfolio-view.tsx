@@ -1,7 +1,11 @@
+import { ArrowLeftRightIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Button } from "@workspace/ui/components/button";
 import {
   type Balance,
   type DollarPrices,
   baseAsset,
+  isSwappable,
   sameAsset,
 } from "@workspace/wallet";
 import * as Option from "effect/Option";
@@ -73,7 +77,7 @@ function CurrencyCard({
     <li
       data-testid="held-currency"
       data-asset={asset.id}
-      className="flex items-center gap-3 rounded-lg bg-card p-4"
+      className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-4"
     >
       <TokenIcon asset={asset} size="lg" />
       <div className="flex flex-1 flex-col gap-1">
@@ -99,6 +103,27 @@ function CurrencyCard({
               ),
             })}
       </div>
+      {isSwappable(asset) ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="w-full"
+          nativeButton={false}
+          render={
+            <Link
+              to="/exchange"
+              search={{ from: asset.id }}
+              aria-label={m.portfolio_exchange_label({
+                asset: isDollars ? m.portfolio_dollars() : asset.code,
+              })}
+              data-testid="exchange-currency"
+            />
+          }
+        >
+          <ArrowLeftRightIcon />
+          {m.exchange_action()}
+        </Button>
+      ) : null}
     </li>
   );
 }

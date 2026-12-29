@@ -50,4 +50,12 @@ export {
   browserRelyingParty,
 } from "./device/browser-passkeys";
 
-export { approveSwap, type SwapReview } from "./device/swap";
+export {
+  type ConfirmSwapOutcome,
+  type FollowSwapOutcome,
+  type ReviewSwapOutcome,
+  type SwapEffects,
+  type SwapFundsOutcome,
+  type SwapIntent,
+  makeSwapEffects,
+} from "./device/swaps";

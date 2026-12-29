@@ -16,6 +16,8 @@ import { channelKeypairs } from "../src/stellar/channel-pool.server";
 import { sandboxPartnerKeypair } from "../src/stellar/sandbox-partner";
 import { network, networkPassphrase, usdc } from "../src/stellar/network";
 
+export { draftSwap } from "../src/stellar/swap";
+
 export { usdc };
 
 const testnetRequestTimeout = 20_000;

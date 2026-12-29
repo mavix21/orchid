@@ -24,7 +24,7 @@ const longestAmount = ({ maximum }: AssetPrecision) =>
 
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0"];
 
-const typedAmount = (
+export const typedAmount = (
   current: string,
   typed: string,
   precision: AssetPrecision,
@@ -37,6 +37,37 @@ const typedAmount = (
     ? normalized
     : current;
 };
+
+export function AmountKeys({
+  onKey,
+  onDelete,
+}: {
+  onKey: (key: string) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1 md:pointer-fine:hidden">
+      {keys.map((key) => (
+        <Button
+          key={key}
+          type="button"
+          variant="ghost"
+          onClick={() => onKey(key)}
+        >
+          {key}
+        </Button>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        aria-label={m.send_delete_digit()}
+        onClick={onDelete}
+      >
+        <DeleteIcon />
+      </Button>
+    </div>
+  );
+}
 
 export function AmountPad({
   amount,
@@ -113,26 +144,10 @@ export function AmountPad({
           </Button>
         </div>
       )}
-      <div className="grid grid-cols-3 gap-1 md:pointer-fine:hidden">
-        {keys.map((key) => (
-          <Button
-            key={key}
-            type="button"
-            variant="ghost"
-            onClick={() => type(`${amount}${key}`)}
-          >
-            {key}
-          </Button>
-        ))}
-        <Button
-          type="button"
-          variant="ghost"
-          aria-label={m.send_delete_digit()}
-          onClick={() => type(amount.slice(0, -1))}
-        >
-          <DeleteIcon />
-        </Button>
-      </div>
+      <AmountKeys
+        onKey={(key) => type(`${amount}${key}`)}
+        onDelete={() => type(amount.slice(0, -1))}
+      />
     </>
   );
 }

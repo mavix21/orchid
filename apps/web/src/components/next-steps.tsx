@@ -22,13 +22,15 @@ export function GoHome({
   );
 }
 
-export function ViewActivity() {
+export function ViewActivity({ entry }: { entry?: string }) {
   return (
     <Button
       className="w-full"
       variant="secondary"
       nativeButton={false}
-      render={<Link to="/activity" data-testid="view-activity" />}
+      render={
+        <Link to="/activity" search={{ entry }} data-testid="view-activity" />
+      }
     >
       {m.common_view_activity()}
     </Button>

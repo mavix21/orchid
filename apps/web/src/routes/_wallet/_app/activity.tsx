@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import type {
@@ -11,6 +15,7 @@ import type {
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import {
   activitySnapshot,
@@ -27,7 +32,10 @@ import { rendersForSession } from "@/wallet/session-render";
 import { walletProblem } from "@/wallet/unavailable";
 import { m } from "@/paraglide/messages";
 
+const ActivitySearch = Schema.Struct({ entry: Schema.optional(Schema.String) });
+
 export const Route = createFileRoute("/_wallet/_app/activity")({
+  validateSearch: Schema.toStandardSchemaV1(ActivitySearch),
   ssr: rendersForSession,
   pendingMs: 0,
   pendingComponent: ActivitySkeleton,
@@ -105,6 +113,8 @@ type Loaded = {
 
 function ActivityPages({ first }: { first: RequestActivityPage }) {
   const task = useWalletTask();
+  const { entry } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
 
   const [loaded, setLoaded] = useState<Loaded>({
     entries: first.page.entries,
@@ -141,6 +151,11 @@ function ActivityPages({ first }: { first: RequestActivityPage }) {
         <ActivityList
           entries={loaded.entries}
           paidRequests={loaded.paidRequests}
+          opened={entry}
+          onClose={() => {
+            if (entry !== undefined)
+              void navigate({ search: {}, replace: true });
+          }}
         />
       )}
       {Option.match(loaded.next, {

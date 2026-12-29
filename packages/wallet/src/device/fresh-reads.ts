@@ -7,6 +7,8 @@ import type {
   AccountAddress,
   PaymentRequestPort,
   RequestPaymentsPort,
+  SwapPort,
+  SwapReceiptStep,
   WalletPort,
   WalletUnavailable,
 } from "../contract";
@@ -14,7 +16,12 @@ import type {
 export interface WalletPorts {
   readonly wallet: WalletPort;
   readonly requests: PaymentRequestPort & RequestPaymentsPort;
+  readonly swaps: SwapPort;
 }
+
+const isConcluded = (step: SwapReceiptStep) =>
+  Predicate.isTagged(step, "SwapReceipt") &&
+  !Predicate.isTagged(step.state, "SwapPending");
 
 const keptWhile =
   (window: Duration.Input, kept: string) =>
@@ -25,7 +32,7 @@ const keptWhile =
 
 export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
   Effect.gen(function* () {
-    const { wallet, requests } = ports;
+    const { wallet, requests, swaps } = ports;
 
     const overviews = yield* Cache.makeWith(
       (address: AccountAddress) => wallet.overview(address),
@@ -90,6 +97,15 @@ export const freshReads = (ports: WalletPorts, window: Duration.Input) =>
         cancel: (address, id) => changing(requests.cancel(address, id)),
         pay: (id, order, approval) =>
           changing(requests.pay(id, order, approval)),
+      },
+      swaps: {
+        swapFunds: (address) => watched(swaps.swapFunds(address)),
+        draftSwap: (order) => watched(swaps.draftSwap(order)),
+        swap: (terms, approval) => changing(swaps.swap(terms, approval)),
+        swapReceipt: (address, route) =>
+          watched(swaps.swapReceipt(address, route)).pipe(
+            Effect.tap((step) => (isConcluded(step) ? expire : Effect.void)),
+          ),
       },
     };
 

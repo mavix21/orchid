@@ -16,6 +16,7 @@ import { Route as CreateAccountRouteImport } from "./routes/create-account";
 import { Route as RRouteImport } from "./routes/r";
 import { Route as RestoreRouteImport } from "./routes/restore";
 import { Route as WalletAppRouteImport } from "./routes/_wallet/_app";
+import { Route as WalletExchangeRouteImport } from "./routes/_wallet/exchange";
 import { Route as WalletLinksRouteImport } from "./routes/_wallet/links";
 import { Route as WalletReceiveRouteImport } from "./routes/_wallet/receive";
 import { Route as WalletRequestRouteImport } from "./routes/_wallet/request";
@@ -59,6 +60,11 @@ const RestoreRoute = RestoreRouteImport.update({
 } as any);
 const WalletAppRoute = WalletAppRouteImport.update({
   id: "/_app",
+  getParentRoute: () => WalletRoute,
+} as any);
+const WalletExchangeRoute = WalletExchangeRouteImport.update({
+  id: "/exchange",
+  path: "/exchange",
   getParentRoute: () => WalletRoute,
 } as any);
 const WalletLinksRoute = WalletLinksRouteImport.update({
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
+  "/exchange": typeof WalletExchangeRoute;
   "/links": typeof WalletLinksRoute;
   "/receive": typeof WalletReceiveRoute;
   "/request": typeof WalletRequestRoute;
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   "/create-account": typeof CreateAccountRoute;
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
+  "/exchange": typeof WalletExchangeRoute;
   "/links": typeof WalletLinksRoute;
   "/receive": typeof WalletReceiveRoute;
   "/request": typeof WalletRequestRoute;
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   "/r": typeof RRoute;
   "/restore": typeof RestoreRoute;
   "/_wallet/_app": typeof WalletAppRouteWithChildren;
+  "/_wallet/exchange": typeof WalletExchangeRoute;
   "/_wallet/links": typeof WalletLinksRoute;
   "/_wallet/receive": typeof WalletReceiveRoute;
   "/_wallet/request": typeof WalletRequestRoute;
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | "/create-account"
     | "/r"
     | "/restore"
+    | "/exchange"
     | "/links"
     | "/receive"
     | "/request"
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | "/create-account"
     | "/r"
     | "/restore"
+    | "/exchange"
     | "/links"
     | "/receive"
     | "/request"
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | "/r"
     | "/restore"
     | "/_wallet/_app"
+    | "/_wallet/exchange"
     | "/_wallet/links"
     | "/_wallet/receive"
     | "/_wallet/request"
@@ -293,6 +305,13 @@ declare module "@tanstack/react-router" {
       path: "";
       fullPath: "/";
       preLoaderRoute: typeof WalletAppRouteImport;
+      parentRoute: typeof WalletRoute;
+    };
+    "/_wallet/exchange": {
+      id: "/_wallet/exchange";
+      path: "/exchange";
+      fullPath: "/exchange";
+      preLoaderRoute: typeof WalletExchangeRouteImport;
       parentRoute: typeof WalletRoute;
     };
     "/_wallet/links": {
@@ -393,6 +412,7 @@ const WalletAppRouteWithChildren = WalletAppRoute._addFileChildren(
 
 interface WalletRouteChildren {
   WalletAppRoute: typeof WalletAppRouteWithChildren;
+  WalletExchangeRoute: typeof WalletExchangeRoute;
   WalletLinksRoute: typeof WalletLinksRoute;
   WalletReceiveRoute: typeof WalletReceiveRoute;
   WalletRequestRoute: typeof WalletRequestRoute;
@@ -403,6 +423,7 @@ interface WalletRouteChildren {
 
 const WalletRouteChildren: WalletRouteChildren = {
   WalletAppRoute: WalletAppRouteWithChildren,
+  WalletExchangeRoute: WalletExchangeRoute,
   WalletLinksRoute: WalletLinksRoute,
   WalletReceiveRoute: WalletReceiveRoute,
   WalletRequestRoute: WalletRequestRoute,

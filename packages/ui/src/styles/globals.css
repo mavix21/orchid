@@ -269,6 +269,53 @@
   }
 }
 
+@keyframes exchange-orbit {
+  50% {
+    transform: rotate(180deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@utility exchange-orbit {
+  &[data-moving] {
+    animation: exchange-orbit 3s var(--ease-in-out-cubic) infinite;
+  }
+
+  &[data-moving] .exchange-coin {
+    animation: exchange-orbit 3s var(--ease-in-out-cubic) infinite reverse;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-moving],
+    &[data-moving] .exchange-coin {
+      animation: none;
+    }
+  }
+}
+
+@keyframes price-petal-fold {
+  to {
+    opacity: 0.2;
+    transform: rotate(var(--angle)) scale(0.6);
+  }
+}
+
+@utility price-petal {
+  transform-origin: 20px 20px;
+  transform: rotate(var(--angle));
+  animation: price-petal-fold 400ms var(--ease-out-quint) var(--fold-at) both;
+
+  &[data-lapsed] {
+    animation-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+}
+
 @utility orchid-glow-pulse {
   animation: orchid-glow-pulse 2.2s var(--ease-in-out-quad) infinite;
 }

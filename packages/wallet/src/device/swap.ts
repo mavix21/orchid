@@ -5,8 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   SigningRequest,
-  baseAsset,
-  nativeAsset,
+  isSwappable,
   sameAsset,
   precisionOf,
   type UnsignedEnvelope,
@@ -38,10 +37,9 @@ export interface SwapReview {
 const supported = (terms: SwapTerms) =>
   Schema.is(SwapTerms)(terms) &&
   terms.network === network &&
-  ((sameAsset(terms.source, nativeAsset) &&
-    sameAsset(terms.destination, baseAsset)) ||
-    (sameAsset(terms.source, baseAsset) &&
-      sameAsset(terms.destination, nativeAsset))) &&
+  isSwappable(terms.source) &&
+  isSwappable(terms.destination) &&
+  !sameAsset(terms.source, terms.destination) &&
   terms.netOutput <= precisionOf(terms.destination).maximum &&
   terms.minimum === swapMinimum(terms.netOutput) &&
   terms.commission === 0n &&

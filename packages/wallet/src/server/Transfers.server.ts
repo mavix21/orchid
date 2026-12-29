@@ -32,6 +32,7 @@ import {
   type SponsorshipUnavailable,
   type TransferId,
   type TransferOrder,
+  SlotOccupied,
 } from "../contract";
 import { approvalMargin, claimableQuota } from "../policy";
 import { network } from "../record-network";
@@ -42,12 +43,7 @@ import {
   orSponsorshipUnavailable,
 } from "./Sponsorships.server";
 import { StoreFailure, stored } from "./store-failure.server";
-import {
-  SlotOccupied,
-  WalletInactive,
-  walletLock,
-  swapInFlight,
-} from "./slot.server";
+import { WalletInactive, walletLock, swapInFlight } from "./slot.server";
 import { assetOrders, transfers, wallets } from "./tables.server";
 import {
   pruneExpiredTransferDrafts,

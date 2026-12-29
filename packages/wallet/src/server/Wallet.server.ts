@@ -43,6 +43,7 @@ import {
   TransferStep,
   type ActivityCursor,
   type ActivityStep,
+  type SwapPort,
   type WalletPort,
   type ServerFailure,
 } from "../contract";
@@ -87,12 +88,12 @@ import { sweepFlow } from "./wallet-sweep.server";
 import { depositFlow } from "./wallet-deposits.server";
 import { workFlow } from "./wallet-work.server";
 
-import { swapFlow, type SwapActions } from "./wallet-swaps.server";
+import { swapFlow } from "./wallet-swaps.server";
 
 export class Wallet extends Context.Service<
   Wallet,
   WalletPort<ServerFailure> &
-    Pick<SwapActions, "draftSwap" | "swap"> & {
+    SwapPort<ServerFailure> & {
       activity(
         address: AccountAddress,
         before?: ActivityCursor,
@@ -484,6 +485,8 @@ export class Wallet extends Context.Service<
       return Wallet.of({
         draftSwap: swaps.draftSwap,
         swap: swaps.swap,
+        swapFunds: swaps.swapFunds,
+        swapReceipt: swaps.swapReceipt,
         manage: (order, approval) => wrap(assetActions.manage(order, approval)),
         open: (claim, approval, humanCheck = Option.none()) =>
           wrap(open(claim, approval, humanCheck)),

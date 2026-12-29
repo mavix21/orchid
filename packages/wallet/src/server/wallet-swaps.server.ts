@@ -14,6 +14,13 @@ import {
   NotOpened,
   PositiveAmount,
   SigningRequest,
+  SlotOccupied,
+  type SwapStep,
+  type DraftSwapStep,
+  type SwapPort,
+  SwapReceipt,
+  SwapFunds,
+  type ServerFailure,
   SwapTerms,
   UnsignedEnvelope,
   baseAsset,
@@ -28,14 +35,13 @@ import {
   type Admission,
 } from "./Sponsorships.server";
 import { concealFailure } from "./failures.server";
-import {
-  pendingSwap,
-  swapInFlight,
-  walletLock,
-  SlotOccupied,
-} from "./slot.server";
+import { pendingSwap, swapInFlight, walletLock } from "./slot.server";
 import { stored } from "./store-failure.server";
-import { qualifySwap } from "./swap-qualification.server";
+import {
+  isQualified,
+  qualifySwap,
+  spendableFunds,
+} from "./swap-qualification.server";
 import { quoteSwap } from "./swap.server";
 import {
   nextToCheck,
@@ -52,23 +58,7 @@ type Row = typeof swaps.$inferSelect;
 const TermsJson = Schema.fromJsonString(SwapTerms);
 const byId = (id: string) => and(eq(swaps.network, network), eq(swaps.id, id));
 
-const Result = Data.taggedEnum<
-  Data.TaggedEnum<{
-    SwapDraft: {
-      readonly terms: SwapTerms;
-      readonly currentSequence: string;
-      readonly request: SigningRequest;
-    };
-    SwapMismatch: {};
-    SwapExpired: {};
-    SwapPending: { readonly expiresAt: DateTime.Utc };
-    SwapSettled: {
-      readonly received: PositiveAmount;
-      readonly settledAt: DateTime.Utc;
-    };
-    SwapFailed: { readonly reason: NonNullable<Row["failure"]> };
-  }>
->();
+const Result = Data.taggedEnum<DraftSwapStep | SwapStep>();
 
 const receipt = (row: Row) => {
   if (row.failure) return Result.SwapFailed({ reason: row.failure });
@@ -320,7 +310,7 @@ export const swapFlow = Effect.gen(function* () {
       Effect.provideService(HttpClient.HttpClient, client),
     );
 
-    if (!Predicate.isTagged(qualified, "SwapQualified")) return qualified;
+    if (!isQualified(qualified)) return qualified;
 
     const signed = yield* ifApproved(
       chain.seal(request, approval.value, terms.wallet, {
@@ -366,6 +356,41 @@ export const swapFlow = Effect.gen(function* () {
     return yield* reconcile(admitted);
   }, Effect.catchCause(concealFailure));
 
+  const swapFunds = Effect.fn("Wallet.swapFunds")(function* (
+    wallet: AccountAddress,
+  ) {
+    const account = yield* state(wallet);
+
+    if (!account) return new NotOpened();
+
+    const [unresolved] = yield* stored(swapInFlight(db, wallet));
+
+    return SwapFunds.make({
+      balances: spendableFunds(account.holdings),
+      unresolved: Option.fromNullishOr(unresolved?.id),
+    });
+  }, Effect.catchCause(concealFailure));
+
+  const swapReceipt = Effect.fn("Wallet.swapReceipt")(function* (
+    wallet: AccountAddress,
+    route: string,
+  ) {
+    const row = yield* find(route);
+
+    if (row?.wallet !== wallet) return Result.SwapExpired();
+
+    const now = yield* DateTime.now;
+
+    const unsent =
+      !row.hash &&
+      DateTime.isLessThanOrEqualTo(DateTime.makeUnsafe(row.expiresAt), now);
+
+    return SwapReceipt.make({
+      terms: Schema.decodeSync(TermsJson)(row.terms),
+      state: unsent ? Result.SwapExpired() : yield* reconcile(row),
+    });
+  }, Effect.catchCause(concealFailure));
+
   const stuck = (started: DateTime.Utc) =>
     stored(
       db
@@ -402,7 +427,14 @@ export const swapFlow = Effect.gen(function* () {
     ),
   );
 
-  return { draftSwap, swap, recover, stuck, prune };
+  const actions: SwapPort<ServerFailure> = {
+    swapFunds,
+    draftSwap,
+    swap,
+    swapReceipt,
+  };
+
+  return { ...actions, recover, stuck, prune };
 });
 
 export type SwapActions = Effect.Success<typeof swapFlow>;

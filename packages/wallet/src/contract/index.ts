@@ -65,7 +65,24 @@ export * from "./asset-orders";
 
 export * from "./assets";
 
-export { SwapQuote, SwapTerms } from "./swap";
+export {
+  DraftSwapStep,
+  SwapBalance,
+  SwapDraft,
+  SwapFailed,
+  SwapFunds,
+  SwapFundsStep,
+  SwapOrder,
+  SwapPending,
+  SwapQuote,
+  SwapReceipt,
+  SwapReceiptStep,
+  SwapSettled,
+  SwapStep,
+  SwapTerms,
+  isSwappable,
+  swapMinimum,
+} from "./swap";
 
 export * from "./failures";
 
