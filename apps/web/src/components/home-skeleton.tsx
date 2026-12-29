@@ -72,12 +72,9 @@ function PortfolioSkeleton() {
   return (
     <>
       <HomeCard view="portfolio">
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <Skeleton className="h-15 w-44" />
-            <Skeleton className="h-5.5 w-24" />
-          </div>
-          <Skeleton variant="tile" className="h-14 w-full" />
+        <div className="flex flex-col gap-1">
+          <Skeleton className="h-15 w-44" />
+          <Skeleton className="h-5.5 w-24" />
         </div>
       </HomeCard>
       <section className="flex flex-col gap-4 pt-2">

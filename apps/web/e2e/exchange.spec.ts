@@ -19,7 +19,7 @@ import {
   nativeAsset,
   swapMinimum,
 } from "@workspace/wallet";
-import { draftSwap } from "@workspace/wallet/testnet";
+import { draftSwap, fundWithUsdc } from "@workspace/wallet/testnet";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -181,7 +181,9 @@ test("asks for another review when the price lapses, then completes the exchange
   await answerWith(page, swapPath, SwapStep, () => settled);
   await page.clock.install();
 
-  await page.getByTestId("portfolio-tab").click();
+  await fundWithUsdc(address, "3");
+  await page.goto("/home?view=portfolio");
+  await page.getByTestId("held-currency").click();
   await page.getByTestId("open-exchange").click();
   await page.getByTestId("exchange-amount").fill("2.5");
   await page.getByTestId("review-exchange").click();
@@ -233,8 +235,7 @@ test("survives a declined passkey, a moved price and a lost answer without submi
     SwapFailed.make({ reason: "belowMinimum" }),
   );
 
-  await page.goto("/exchange");
-  await page.getByTestId("flip-exchange").click();
+  await page.goto("/exchange?source=native");
   await page.getByTestId("exchange-amount").fill("40");
   await page.getByTestId("review-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();

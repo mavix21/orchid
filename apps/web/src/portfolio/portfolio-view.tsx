@@ -1,6 +1,5 @@
-import { ArrowLeftRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@workspace/ui/components/button";
 import {
   type Balance,
   type DollarPrices,
@@ -12,7 +11,7 @@ import * as Option from "effect/Option";
 import { DollarFigure } from "@/components/dollar-figure";
 import { TokenIcon } from "@/components/token-icon";
 import { HomeCard } from "@/home/home-card";
-import { amountLabel } from "@/send/money";
+import { moneyLabel } from "@/exchange/exchange-money";
 import { m } from "@/paraglide/messages";
 import { dollarsLabel, dollarsOf, estimatedTotal } from "./exchange-rates";
 import { SolesEstimate } from "./soles-estimate";
@@ -30,25 +29,15 @@ export function PortfolioView({
   return (
     <>
       <HomeCard view="portfolio">
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <DollarFigure
-              dollars={total}
-              className="text-display"
-              data-testid="portfolio-total"
-            />
-            <div className="min-h-5.5">
-              <SolesEstimate dollars={total} prices={prices} />
-            </div>
+        <div className="flex flex-col gap-1">
+          <DollarFigure
+            dollars={total}
+            className="text-display"
+            data-testid="portfolio-total"
+          />
+          <div className="min-h-5.5">
+            <SolesEstimate dollars={total} prices={prices} />
           </div>
-          <Button
-            className="w-full"
-            nativeButton={false}
-            render={<Link to="/exchange" data-testid="open-exchange" />}
-          >
-            <ArrowLeftRightIcon />
-            {m.exchange_action()}
-          </Button>
         </div>
       </HomeCard>
       {held.length === 0 ? null : (
@@ -85,35 +74,40 @@ function CurrencyCard({
   const isDollars = sameAsset(asset, baseAsset);
 
   return (
-    <li
-      data-testid="held-currency"
-      data-asset={asset.id}
-      className="flex items-center gap-3 rounded-lg bg-card p-4"
-    >
-      <TokenIcon asset={asset} size="lg" />
-      <div className="flex flex-1 flex-col gap-1">
-        <p className="text-label font-semibold">
-          {isDollars ? m.portfolio_dollars() : asset.code}
-        </p>
-        {isDollars ? (
-          <p className="text-caption text-muted-foreground">{asset.code}</p>
-        ) : null}
-      </div>
-      <div className="flex flex-col items-end gap-1">
-        <p className="text-label-lg tabular-nums">
-          {isDollars ? dollarsLabel(amount) : amountLabel(amount, asset)}
-        </p>
-        {isDollars
-          ? null
-          : Option.match(dollarsOf(balance, prices), {
-              onNone: () => null,
-              onSome: (dollars) => (
-                <p className="text-caption text-muted-foreground tabular-nums">
-                  ≈ {dollarsLabel(dollars)}
-                </p>
-              ),
-            })}
-      </div>
+    <li>
+      <Link
+        to="/asset/$asset"
+        params={{ asset: asset.id }}
+        data-testid="held-currency"
+        data-asset={asset.id}
+        className="flex items-center gap-3 rounded-lg bg-card p-4 outline-none hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <TokenIcon asset={asset} size="lg" />
+        <div className="flex flex-1 flex-col gap-1">
+          <p className="text-label font-semibold">
+            {isDollars ? m.portfolio_dollars() : asset.code}
+          </p>
+          {isDollars ? (
+            <p className="text-caption text-muted-foreground">{asset.code}</p>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col items-end gap-1 text-right wrap-anywhere">
+          <p className="text-label-lg tabular-nums">
+            {moneyLabel(amount, asset)}
+          </p>
+          {isDollars
+            ? null
+            : Option.match(dollarsOf(balance, prices), {
+                onNone: () => null,
+                onSome: (dollars) => (
+                  <p className="text-caption text-muted-foreground tabular-nums">
+                    ≈ {dollarsLabel(dollars)}
+                  </p>
+                ),
+              })}
+        </div>
+        <ChevronRightIcon className="size-5 shrink-0 text-muted-foreground" />
+      </Link>
     </li>
   );
 }

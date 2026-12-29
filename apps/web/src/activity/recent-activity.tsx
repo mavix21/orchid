@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import type { ActivityOutcome, RequestActivityPage } from "@workspace/wallet";
+import {
+  type ActivityEntry,
+  type Asset,
+  type ActivityOutcome,
+  type RequestActivityPage,
+  sameAsset,
+} from "@workspace/wallet";
 import * as Predicate from "effect/Predicate";
 
 import { ActivityList } from "./activity-list";
@@ -10,7 +16,13 @@ import { m } from "@/paraglide/messages";
 
 const recentCount = 5;
 
-export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
+export function RecentActivity({
+  activity,
+  asset,
+}: {
+  activity: ActivityOutcome;
+  asset?: Asset;
+}) {
   return (
     <section
       aria-labelledby="activity-title"
@@ -34,7 +46,7 @@ export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
         </Link>
       </div>
       {Predicate.isTagged(activity, "RequestActivityPage") ? (
-        <RecentEntries activity={activity} />
+        <RecentEntries activity={activity} asset={asset} />
       ) : (
         <ActivityProblem />
       )}
@@ -42,16 +54,43 @@ export function RecentActivity({ activity }: { activity: ActivityOutcome }) {
   );
 }
 
+const involves = (entry: ActivityEntry, asset: Asset) => {
+  if (Predicate.isTagged(entry, "SwapActivity"))
+    return (
+      sameAsset(entry.source, asset) || sameAsset(entry.destination, asset)
+    );
+
+  return sameAsset(
+    Predicate.isTagged(entry, "SentActivity")
+      ? entry.receipt.asset
+      : entry.asset,
+    asset,
+  );
+};
+
 function RecentEntries({
   activity: { page, paidRequests },
+  asset,
 }: {
   activity: RequestActivityPage;
+  asset: Asset | undefined;
 }) {
-  return page.entries.length === 0 ? (
+  const entries = asset
+    ? page.entries.filter((entry) => involves(entry, asset))
+    : page.entries;
+
+  if (asset && entries.length === 0)
+    return (
+      <p className="py-3 text-body text-muted-foreground">
+        {m.asset_no_recent({ asset: asset.code })}
+      </p>
+    );
+
+  return entries.length === 0 ? (
     <NoEntries />
   ) : (
     <ActivityList
-      entries={page.entries.slice(0, recentCount)}
+      entries={entries.slice(0, recentCount)}
       paidRequests={paidRequests}
     />
   );
