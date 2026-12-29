@@ -80,12 +80,11 @@ export function ExchangeFlow({
   const confirm = (draft: SwapDraft) => {
     const { terms } = draft;
 
-    const signed = Effect.sync(() =>
-      send(ExchangeEvent.Signed({ route: terms.route })),
-    );
+    const following = (route: Route) =>
+      Effect.sync(() => send(ExchangeEvent.Signed({ route })));
 
     send(ExchangeEvent.ConfirmStarted());
-    task.run(swapEffects.confirm(draft, signed), (found) => {
+    task.run(swapEffects.confirm(draft, following), (found) => {
       const answer = readConfirm(found);
 
       send(ExchangeEvent.Answered({ answer }));
