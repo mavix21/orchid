@@ -16,6 +16,7 @@ const routeKinds = {
   "/create-account": "document",
   "/r": "document",
   "/restore": "document",
+  "/asset/$asset": "document",
   "/exchange": "document",
   "/links": "document",
   "/savings": "document",

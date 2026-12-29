@@ -2,6 +2,7 @@ import { XIcon } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
+  AssetId,
   type SwapBalance,
   type SwapFundsOutcome,
   type SwapFunds,
@@ -13,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import { LoadFailure } from "@/components/load-failure";
 import { Screen } from "@/components/screen";
@@ -31,6 +33,9 @@ import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/_wallet/exchange")({
   ssr: false,
+  validateSearch: Schema.toStandardSchemaV1(
+    Schema.Struct({ source: Schema.optional(AssetId) }),
+  ),
   gcTime: 0,
   preload: false,
   shouldReload: false,
@@ -90,13 +95,16 @@ const loadNotice = (funds: Exclude<SwapFundsOutcome, SwapFunds>) =>
 
 const startingEntry = (
   balances: ReadonlyArray<SwapBalance>,
+  selected: AssetId | undefined,
 ): Option.Option<ExchangeEntry> => {
   const funded = balances.filter(({ spendable }) => spendable > 0n);
 
   const source =
-    funded.find(({ asset }) => sameAsset(asset, baseAsset)) ??
-    funded[0] ??
-    balances[0];
+    selected === undefined
+      ? (funded.find(({ asset }) => sameAsset(asset, baseAsset)) ??
+        funded[0] ??
+        balances[0])
+      : balances.find(({ asset }) => asset.id === selected);
 
   if (source === undefined) return Option.none();
 
@@ -121,10 +129,11 @@ const defaultEntry: ExchangeEntry = {
 
 function Exchange() {
   const { outstanding, funds, prices } = Route.useLoaderData();
+  const { source } = Route.useSearch();
   const funded = Predicate.isTagged(funds, "SwapFunds");
 
   const starting = funded
-    ? startingEntry(funds.balances)
+    ? startingEntry(funds.balances, source)
     : Option.none<ExchangeEntry>();
 
   const unresolved = Option.orElse(
