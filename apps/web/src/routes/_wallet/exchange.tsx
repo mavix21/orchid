@@ -116,6 +116,7 @@ const startingEntry = (
     : Option.some({
         source: source.asset,
         destination: destination.asset,
+        side: "source",
         amount: "",
       });
 };
@@ -123,6 +124,7 @@ const startingEntry = (
 const defaultEntry: ExchangeEntry = {
   source: baseAsset,
   destination: nativeAsset,
+  side: "source",
   amount: "",
 };
 

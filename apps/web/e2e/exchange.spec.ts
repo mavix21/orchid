@@ -75,6 +75,7 @@ const quoteExchange = async (
   source: Asset,
   destination: Asset,
   input: PositiveAmount,
+  sendMax?: PositiveAmount,
 ) => {
   const wallet = Schema.decodeSync(AccountAddress)(walletAddress);
   const quoted: Array<SwapTerms> = [];
@@ -92,7 +93,9 @@ const quoteExchange = async (
       destination,
       input,
       netOutput: quotedOutput,
-      minimum: swapMinimum(quotedOutput),
+      ...(sendMax === undefined
+        ? { minimum: swapMinimum(quotedOutput) }
+        : { minimum: quotedOutput, sendMax }),
       commission: Amount.make(0n),
       networkFeePaidByHolder: Amount.make(0n),
       maxTime,
@@ -119,10 +122,12 @@ const quoteExchange = async (
   };
 };
 
-const settled = SwapSettled.make({
-  received: quotedOutput,
-  settledAt: DateTime.makeUnsafe("2026-12-28T00:00:00Z"),
-});
+const settled = (terms: SwapTerms) =>
+  SwapSettled.make({
+    spent: terms.input,
+    received: quotedOutput,
+    settledAt: DateTime.makeUnsafe("2026-12-28T00:00:00Z"),
+  });
 
 const reviewed = async (
   page: Page,
@@ -178,7 +183,7 @@ test("asks for another review when the price lapses, then completes the exchange
   const submissions = countPosts(page, swapPath);
 
   await answerFunds(page);
-  await answerWith(page, swapPath, SwapStep, () => settled);
+  await answerWith(page, swapPath, SwapStep, () => settled(quote(1)));
   await page.clock.install();
 
   await fundWithUsdc(address, "3");
@@ -225,18 +230,19 @@ test("survives a declined passkey, a moved price and a lost answer without submi
     nativeAsset,
     baseAsset,
     PositiveAmount.make(400_000_000n),
+    PositiveAmount.make(402_000_000n),
   );
 
-  const amounts = { input: "40", minimum: "19.9" };
+  const amounts = { input: "40", minimum: "20" };
   const submissions = countPosts(page, swapPath);
 
   await answerFunds(page);
   await answerWith(page, swapPath, SwapStep, () =>
-    SwapFailed.make({ reason: "belowMinimum" }),
+    SwapFailed.make({ reason: "aboveMaximum" }),
   );
 
   await page.goto("/exchange?source=native");
-  await page.getByTestId("exchange-amount").fill("40");
+  await page.getByTestId("exchange-receive").fill("20");
   await page.getByTestId("review-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();
   await reviewed(page, quote(0), amounts);
@@ -264,7 +270,7 @@ test("survives a declined passkey, a moved price and a lost answer without submi
 
   await page.route(`**${swapFundsPath}`, (route) => route.abort());
   await answerWith(page, swapReceiptPath, SwapReceiptStep, () =>
-    SwapReceipt.make({ terms: quote(1), state: settled }),
+    SwapReceipt.make({ terms: quote(1), state: settled(quote(1)) }),
   );
   await page.goto("/exchange");
   await concludedAs(page, "SwapSettled");

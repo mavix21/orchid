@@ -695,7 +695,7 @@ it.effect("applies the independent floor to another provider", () =>
       swapsWith(() =>
         Effect.succeed(
           Option.some({
-            netOutput: amount(netOutput),
+            estimate: amount(netOutput),
             path: [],
             build: () => {
               throw new Error();

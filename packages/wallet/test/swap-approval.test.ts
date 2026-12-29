@@ -83,7 +83,44 @@ const review = (
   envelope: UnsignedEnvelope.make(builder.build().toXDR()),
 });
 
+const receiveReview = (sendMax: string, reviewed: bigint) => {
+  const builder = new TransactionBuilder(new Account(sender, "41"), {
+    fee: "100",
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.pathPaymentStrictReceive({
+        sendAsset: usdc,
+        destination: sender,
+        destAsset: Asset.native(),
+        sendMax,
+        destAmount: "5",
+        path: payment.path,
+      }),
+    )
+    .setTimebounds(0, 45);
+
+  const shown = review(builder);
+
+  return {
+    ...shown,
+    terms: {
+      ...shown.terms,
+      minimum: shown.terms.netOutput,
+      sendMax: PositiveAmount.make(reviewed),
+    },
+  };
+};
+
 it.effect.each([
+  {
+    name: "higher debit than reviewed",
+    shown: receiveReview("1.005", 10_040_000n),
+  },
+  {
+    name: "matching but excessive maximum",
+    shown: receiveReview("1.0050001", 10_050_001n),
+  },
   {
     name: "different issuer",
     shown: review(transaction({ sendAsset: new Asset("USDC", pedro) })),
@@ -126,11 +163,12 @@ it.effect.each([
   }),
 );
 
-it.effect("signs the exact reviewed swap on the wallet network", () =>
+it.effect.each([
+  { name: "send", shown: review() },
+  { name: "receive", shown: receiveReview("1.005", 10_050_000n) },
+])("signs the reviewed strict $name on the wallet network", ({ shown }) =>
   Effect.gen(function* () {
     const { auth } = yield* installSealedWallet(wallet);
-    const shown = review();
-
     yield* TestClock.setTime(-1000);
 
     const result = yield* approveSwap(
@@ -142,7 +180,7 @@ it.effect("signs the exact reviewed swap on the wallet network", () =>
     assertTagged(result, "Signature");
     expect(
       Keypair.fromPublicKey(sender).verify(
-        transaction().build().hash(),
+        TransactionBuilder.fromXDR(shown.envelope, Networks.TESTNET).hash(),
         Buffer.from(result.approval.signature),
       ),
     ).toBe(true);
@@ -238,6 +276,7 @@ it.effect(
       const settled = SwapReceipt.make({
         terms,
         state: SwapSettled.make({
+          spent: input,
           received: PositiveAmount.make(49_900_000n),
           settledAt: DateTime.makeUnsafe(0),
         }),
@@ -356,6 +395,14 @@ it.effect("never submits a review that a newer one replaced", () =>
 it.effect("rejects a draft that answers another intent", () =>
   Effect.gen(function* () {
     const swaps = yield* swapping({});
+    assertTagged(
+      yield* swaps.review({
+        source,
+        destination,
+        receive: review().terms.netOutput,
+      }),
+      "DraftRejected",
+    );
 
     assertTagged(
       yield* swaps.review({

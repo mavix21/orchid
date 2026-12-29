@@ -31,6 +31,17 @@ import {
   reduceExchange,
 } from "./exchange-step";
 
+const intentOf = ({
+  source,
+  destination,
+  input,
+  netOutput,
+  sendMax,
+}: SwapTerms): SwapIntent =>
+  sendMax === undefined
+    ? { source, destination, input }
+    : { source, destination, receive: netOutput };
+
 type Route = SwapTerms["route"];
 
 export function ExchangeFlow({
@@ -89,7 +100,7 @@ export function ExchangeFlow({
 
       send(ExchangeEvent.Answered({ answer }));
 
-      if (Predicate.isTagged(answer, "Outdated")) quote(terms);
+      if (Predicate.isTagged(answer, "Outdated")) quote(intentOf(terms));
     });
   };
 
@@ -113,7 +124,7 @@ export function ExchangeFlow({
           balances={held}
           prices={prices}
           onEdit={edit}
-          onReview={(input) => review({ ...entry, input })}
+          onReview={review}
         />
       ),
     });
@@ -135,7 +146,7 @@ export function ExchangeFlow({
         problem={problem}
         onLapse={() => send(ExchangeEvent.Lapsed({ draft }))}
         onConfirm={() => confirm(draft)}
-        onRefresh={() => review(draft.terms)}
+        onRefresh={() => review(intentOf(draft.terms))}
         onEdit={() => edit(entry)}
       />
     ),
@@ -158,7 +169,7 @@ export function ExchangeFlow({
         onRetry={() =>
           Option.match(terms, {
             onNone: () => edit(entry),
-            onSome: review,
+            onSome: (previous) => review(intentOf(previous)),
           })
         }
       />

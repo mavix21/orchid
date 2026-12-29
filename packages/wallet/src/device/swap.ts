@@ -2,21 +2,10 @@ import * as DateTime from "effect/DateTime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import {
-  SigningRequest,
-  isSwappable,
-  sameAsset,
-  precisionOf,
-  type UnsignedEnvelope,
-} from "../contract";
-import {
-  SwapTerms,
-  sameSwapTerms,
-  swapLifetime,
-  swapMinimum,
-} from "../contract/swap";
-import { matchesSwap, network } from "../device-network";
+
+import { SigningRequest, type UnsignedEnvelope } from "../contract";
+import { type SwapTerms, sameSwapTerms, swapLifetime } from "../contract/swap";
+import { matchesSwap } from "../device-network";
 import { approvalMargin } from "../policy";
 import { type SealedDevice, sameSeal } from "./key-store";
 import { clockAllowance } from "./transfer-drafts";
@@ -34,17 +23,6 @@ export interface SwapReview {
   readonly envelope: UnsignedEnvelope;
 }
 
-const supported = (terms: SwapTerms) =>
-  Schema.is(SwapTerms)(terms) &&
-  terms.network === network &&
-  isSwappable(terms.source) &&
-  isSwappable(terms.destination) &&
-  !sameAsset(terms.source, terms.destination) &&
-  terms.netOutput <= precisionOf(terms.destination).maximum &&
-  terms.minimum === swapMinimum(terms.netOutput) &&
-  terms.commission === 0n &&
-  terms.networkFeePaidByHolder === 0n;
-
 export const approveSwap = (
   device: SealedDevice,
   shown: SwapReview,
@@ -57,7 +35,6 @@ export const approveSwap = (
 
     if (
       Option.isNone(expiresAt) ||
-      !supported(terms) ||
       !matchesSwap(terms, currentSequence, envelope)
     )
       return new DraftRejected();

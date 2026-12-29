@@ -96,8 +96,11 @@ export const swaps = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     envelope: text(),
     hash: text(),
+    spent: bigint({ mode: "bigint" }),
     received: bigint({ mode: "bigint" }),
-    failure: text({ enum: ["expired", "rejected", "belowMinimum"] }),
+    failure: text({
+      enum: ["expired", "rejected", "belowMinimum", "aboveMaximum"],
+    }),
     concludedAt: timestamp({ withTimezone: true }),
     sweepCheckedAt: timestamp({ withTimezone: true }),
   },

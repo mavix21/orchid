@@ -211,6 +211,7 @@ export const swapEntry = (row: {
   readonly id: string;
   readonly terms: string;
   readonly concludedAt: Date;
+  readonly spent: bigint | null;
   readonly received: bigint;
 }) =>
   Effect.try({
@@ -223,7 +224,7 @@ export const swapEntry = (row: {
         id: row.id,
         createdAt: DateTime.makeUnsafe(row.concludedAt),
         source,
-        input,
+        input: PositiveAmount.make(row.spent ?? input),
         destination,
         received: PositiveAmount.make(row.received),
       });

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { swaps } from "../src/server/tables.server";
 import { expect, layer } from "@effect/vitest";
 import {
+  Asset,
   Keypair,
   nativeToScVal,
   xdr,
@@ -56,24 +57,55 @@ import { assertTagged } from "./tagged";
 
 useDisposableDatabase();
 
-const market = (available = true) =>
+const receivePaths = (url: URL, estimate: string) => {
+  const params = url.searchParams;
+
+  if (
+    url.pathname !== "/paths/strict-receive" ||
+    params.get("source_assets") !== "native" ||
+    params.get("destination_asset_issuer") !==
+      networkProfile.stellar.usdcIssuer ||
+    params.get("destination_amount") !== "10"
+  )
+    return [];
+
+  const direct = {
+    source_asset_type: "native",
+    source_amount: estimate,
+    destination_asset_type: "credit_alphanum4",
+    destination_asset_code: "USDC",
+    destination_asset_issuer: networkProfile.stellar.usdcIssuer,
+    destination_amount: "10",
+    path: [],
+  };
+
+  return [
+    { ...direct, source_amount: "1", destination_amount: "9" },
+    { ...direct, source_amount: "10.3" },
+    direct,
+  ];
+};
+
+const market = (available = true, estimate = "10.0000001") =>
   httpClientAnswering((request) =>
     Effect.sync(() => {
       if (request.method === "GET")
         return jsonResponse(
           JSON.stringify({
             _embedded: {
-              records: [
-                {
-                  source_asset_type: "credit_alphanum4",
-                  source_asset_code: "USDC",
-                  source_asset_issuer: networkProfile.stellar.usdcIssuer,
-                  source_amount: "1",
-                  destination_asset_type: "native",
-                  destination_amount: "1",
-                  path: [],
-                },
-              ],
+              records: request.url.includes("strict-receive")
+                ? receivePaths(new URL(request.url), estimate)
+                : [
+                    {
+                      source_asset_type: "credit_alphanum4",
+                      source_asset_code: "USDC",
+                      source_asset_issuer: networkProfile.stellar.usdcIssuer,
+                      source_amount: "1",
+                      destination_asset_type: "native",
+                      destination_amount: "1",
+                      path: [],
+                    },
+                  ],
             },
           }),
         );
@@ -168,6 +200,130 @@ layer(
 
         assertTagged(unsent, "SwapReceipt");
         assertTagged(unsent.state, "SwapExpired");
+      }),
+  );
+
+  it.effect(
+    "bounds an exact receipt by available XLM and records the actual debit",
+    () =>
+      Effect.gen(function* () {
+        const key = yield* fundedWallet();
+        const wallet = yield* Wallet;
+        const address = addressOf(key);
+
+        const order = {
+          wallet: address,
+          source: nativeAsset,
+          destination: baseAsset,
+          receive: PositiveAmount.make(100_000_000n),
+        };
+
+        const quote = wallet.draftSwap({ ...order, network: "testnet" });
+        fundHolder(key, { nativeBalance: 200_000_000n });
+        const poor = walletWith(undefined, undefined, market(true, "10.2"));
+
+        assertTagged(
+          yield* Wallet.use((w) =>
+            w.draftSwap({ ...order, network: "testnet" }),
+          ).pipe(Effect.provide(Layer.fresh(poor))),
+          "PoorStartingPrice",
+        );
+        const full = yield* quote;
+        assertTagged(full, "SwapDraft");
+        expect(full.terms.sendMax).toBe(100_500_001n);
+        fundHolder(key, { nativeBalance: 100_200_000n });
+        assertTagged(
+          yield* wallet.swap(full.terms, approve(full.request, key)),
+          "InsufficientFunds",
+        );
+        const draft = yield* quote;
+        assertTagged(draft, "SwapDraft");
+        const { terms } = draft;
+        const approval = approve(draft.request, key);
+        assertTagged(
+          yield* wallet.swap(
+            { ...terms, sendMax: PositiveAmount.make(100_200_001n) },
+            approval,
+          ),
+          "SwapMismatch",
+        );
+        world.submitted.length = 0;
+        assertTagged(yield* wallet.swap(terms, approval), "SwapPending");
+        const [sealed] = world.submitted;
+
+        if (!sealed) throw new Error("Missing submission");
+
+        const inner = new FeeBumpTransaction(sealed.envelope, Networks.TESTNET)
+          .innerTransaction;
+
+        expect(inner.operations).toMatchObject([
+          {
+            type: "pathPaymentStrictReceive",
+            sendMax: "10.0200000",
+            destAmount: "10.0000000",
+            destination: address,
+          },
+        ]);
+
+        const asset = new Asset(
+          "USDC",
+          networkProfile.stellar.usdcIssuer,
+        ).toXDRObject();
+
+        const last = new xdr.SimplePaymentResult({
+          destination: xdr.PublicKey.publicKeyTypeEd25519(key.rawPublicKey()),
+          asset,
+          amount: 100_000_000n,
+        });
+
+        const offers = [
+          xdr.ClaimAtom.claimAtomTypeLiquidityPool(
+            new xdr.ClaimLiquidityAtom({
+              liquidityPoolId: xdr.PoolId.fromXdrObject(new Uint8Array(32)),
+              assetBought: xdr.Asset.assetTypeNative(),
+              amountBought: 99_000_000n,
+              assetSold: asset,
+              amountSold: last.amount,
+            }),
+          ),
+        ];
+
+        const fill =
+          xdr.PathPaymentStrictReceiveResult.pathPaymentStrictReceiveSuccess(
+            new xdr.PathPaymentStrictReceiveResultSuccess({ offers, last }),
+          );
+
+        const success = xdr.TransactionResultResult.txSuccess([
+          xdr.OperationResult.opInner(
+            xdr.OperationResultTr.pathPaymentStrictReceive(fill),
+          ),
+        ]);
+
+        const recovered = walletWithChain(() => ({
+          settlement: (pending) =>
+            resolveSettlement(pending, {
+              account: () => Effect.succeedNone,
+              transaction: () =>
+                Effect.succeed({
+                  status: "SUCCESS",
+                  latestLedger: 101,
+                  latestLedgerCloseTime: terms.maxTime,
+                  oldestLedgerCloseTime: terms.maxTime - 100,
+                  createdAt: terms.maxTime - 1,
+                  resultXdr: resultXdr(success),
+                }),
+            }),
+        }));
+
+        yield* attend(new ReconcileSwap({ id: terms.route })).pipe(
+          Effect.provide(recovered),
+        );
+        const receipt = yield* wallet.swap(terms, Option.none());
+        assertTagged(receipt, "SwapSettled");
+        expect(receipt.spent).toBe(99_000_000n);
+        expect((yield* activityOf(wallet, address)).entries).toMatchObject([
+          { input: 99_000_000n, received: 100_000_000n },
+        ]);
       }),
   );
 

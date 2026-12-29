@@ -65,6 +65,9 @@ const receipt = (row: Row) => {
 
   if (row.received && row.concludedAt)
     return Result.SwapSettled({
+      spent: PositiveAmount.make(
+        row.spent ?? Schema.decodeSync(TermsJson)(row.terms).input,
+      ),
       received: PositiveAmount.make(row.received),
       settledAt: DateTime.makeUnsafe(row.concludedAt),
     });
@@ -101,12 +104,28 @@ export const swapFlow = Effect.gen(function* () {
     const outcome = yield* chain.settlement(sealed);
 
     const conclusion = Match.valueTags(outcome, {
-      Applied: ({ at, received }) =>
-        received && received >= Schema.decodeSync(TermsJson)(row.terms).minimum
-          ? { concludedAt: DateTime.toDateUtc(at), received }
-          : undefined,
+      Applied: ({ at, received, spent }) => {
+        const terms = Schema.decodeSync(TermsJson)(row.terms);
+
+        if (!received || received < terms.minimum) return;
+
+        if (
+          terms.sendMax !== undefined &&
+          (received !== terms.netOutput || !spent || spent > terms.sendMax)
+        )
+          return;
+
+        return {
+          concludedAt: DateTime.toDateUtc(at),
+          received,
+          spent: terms.sendMax === undefined ? terms.input : spent,
+        };
+      },
       Rejected: ({ code }): Partial<Row> => ({
-        failure: code === "belowMinimum" ? "belowMinimum" : "rejected",
+        failure:
+          code === "belowMinimum" || code === "aboveMaximum"
+            ? code
+            : "rejected",
       }),
       Expired: (): Partial<Row> => ({ failure: "expired" }),
       Undecided: () => undefined,

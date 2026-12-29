@@ -6,7 +6,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import {
   type Asset,
   type DollarPrices,
-  type PositiveAmount,
+  type SwapIntent,
   type SwapBalance,
   baseAsset,
   formatAmount,
@@ -29,7 +29,7 @@ import {
 } from "./exchange-money";
 import type { ExchangeEntry } from "./exchange-step";
 
-type Side = "source" | "destination";
+type Side = ExchangeEntry["side"];
 
 const dollarSignRoom = 2;
 
@@ -81,7 +81,12 @@ const chosen = (
   const other = side === "source" ? entry.destination : entry.source;
 
   if (sameAsset(asset, other))
-    return { ...entry, source: entry.destination, destination: entry.source };
+    return {
+      ...entry,
+      side: entry.side === "source" ? "destination" : "source",
+      source: entry.destination,
+      destination: entry.source,
+    };
 
   return { ...entry, [side]: asset };
 };
@@ -101,49 +106,121 @@ export function ExchangeEntryScreen({
   balances: ReadonlyArray<SwapBalance>;
   prices: DollarPrices;
   onEdit: (entry: ExchangeEntry) => void;
-  onReview: (input: PositiveAmount) => void;
+  onReview: (intent: SwapIntent) => void;
 }) {
-  const field = useRef<HTMLInputElement>(null);
+  const active = useRef(entry.side);
   const [picking, setPicking] = useState<{ side: Side; open: boolean }>();
   const [flipped, setFlipped] = useState(false);
 
   const { source, destination, amount } = entry;
-  const precision = precisionOf(source);
+  const receive = entry.side === "destination";
+  const exact = entry[entry.side];
+  const other = receive ? source : destination;
+  const precision = precisionOf(exact);
   const spendable = spendableOf(balances, source);
-  const input = parseAmount(amount, precision);
-  const overspends = Option.exists(input, (spent) => spent > spendable);
+  const entered = parseAmount(amount, precision);
+
+  const overspends =
+    !receive && Option.exists(entered, (spent) => spent > spendable);
 
   const shownProblem = overspends
     ? Option.some(m.exchange_insufficient())
     : problem;
 
-  const estimate = Option.flatMap(input, (spent) =>
-    estimatedReceipt(spent, source, destination, prices),
+  const estimate = Option.flatMap(entered, (value) =>
+    estimatedReceipt(value, exact, other, prices),
   );
 
   const estimateLabel = Option.match(estimate, {
-    onNone: () => "0",
-    onSome: (received) => formatAmount(received, precisionOf(destination)),
+    onNone: () => "",
+    onSome: (received) => formatAmount(received, precisionOf(other)),
   });
 
-  const type = (typed: string) => {
-    if (!quoting)
-      onEdit({ ...entry, amount: typedAmount(amount, typed, precision) });
+  const change = (side: Side, typed: string) => {
+    if (quoting) return;
+    active.current = side;
+    const current = side === entry.side ? amount : "";
+    onEdit({
+      ...entry,
+      side,
+      amount: typedAmount(current, typed, precisionOf(entry[side])),
+    });
+  };
+
+  const keypad = (key: string) => {
+    const current = active.current === entry.side ? amount : "";
+    change(active.current, key ? current + key : current.slice(0, -1));
+  };
+
+  const choose = (side: Side, asset: Asset) => {
+    const next = chosen(entry, side, asset);
+    active.current = next.side;
+    onEdit(next);
   };
 
   const flip = () => {
     setFlipped(!flipped);
-    onEdit({
-      source: destination,
-      destination: source,
-      amount: Option.isSome(estimate) ? estimateLabel : amount,
-    });
+    choose("source", destination);
+  };
+
+  const field = (side: Side) => {
+    const fixed = side === entry.side;
+    const asset = entry[side];
+    const value = fixed ? amount : estimateLabel;
+    const invalid = fixed && Option.isSome(shownProblem);
+
+    return (
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 items-baseline font-display",
+          figureSize(value, asset),
+        )}
+      >
+        {sameAsset(asset, baseAsset) ? (
+          <span
+            aria-hidden="true"
+            className={cn(value === "" && "text-muted-foreground")}
+          >
+            $
+          </span>
+        ) : null}
+        <input
+          id={"exchange-" + side}
+          data-testid={
+            side === "source" ? "exchange-amount" : "exchange-receive"
+          }
+          value={value}
+          onFocus={(event) => {
+            active.current = side;
+
+            if (!fixed) event.currentTarget.select();
+          }}
+          onClick={(event) => {
+            if (!fixed) event.currentTarget.select();
+          }}
+          onChange={(event) => change(side, event.target.value)}
+          readOnly={quoting}
+          inputMode="none"
+          autoComplete="off"
+          autoFocus={fixed}
+          placeholder="0"
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "exchange-problem" : undefined}
+          className="w-full min-w-0 bg-transparent caret-primary outline-none placeholder:text-muted-foreground"
+        />
+      </div>
+    );
   };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (Option.isSome(input) && !overspends) onReview(input.value);
+    if (Option.isSome(entered) && !overspends)
+      onReview(
+        receive
+          ? { source, destination, receive: entered.value }
+          : { source, destination, input: entered.value },
+      );
   };
 
   return (
@@ -157,10 +234,10 @@ export function ExchangeEntryScreen({
             <MoneyCard
               label={
                 <label
-                  htmlFor="exchange-amount"
+                  htmlFor="exchange-source"
                   className="text-label text-muted-foreground"
                 >
-                  {m.exchange_give()}
+                  {receive ? m.exchange_give_about() : m.exchange_give()}
                 </label>
               }
               action={
@@ -169,7 +246,12 @@ export function ExchangeEntryScreen({
                   size="sm"
                   variant="secondary"
                   disabled={quoting || spendable === 0n}
-                  onClick={() => type(formatAmount(spendable, precision))}
+                  onClick={() =>
+                    change(
+                      "source",
+                      formatAmount(spendable, precisionOf(source)),
+                    )
+                  }
                   data-testid="use-all"
                 >
                   {m.send_use_all()}
@@ -192,38 +274,7 @@ export function ExchangeEntryScreen({
                 )
               }
             >
-              <div
-                className={cn(
-                  "flex min-w-0 flex-1 items-baseline font-display",
-                  figureSize(amount, source),
-                )}
-              >
-                {sameAsset(source, baseAsset) ? (
-                  <span
-                    aria-hidden="true"
-                    className={cn(amount === "" && "text-muted-foreground")}
-                  >
-                    $
-                  </span>
-                ) : null}
-                <input
-                  id="exchange-amount"
-                  data-testid="exchange-amount"
-                  ref={field}
-                  value={amount}
-                  onChange={(event) => type(event.target.value)}
-                  readOnly={quoting}
-                  inputMode="none"
-                  autoComplete="off"
-                  autoFocus
-                  placeholder="0"
-                  aria-invalid={Option.isSome(shownProblem) ? true : undefined}
-                  aria-describedby={
-                    Option.isSome(shownProblem) ? "exchange-problem" : undefined
-                  }
-                  className="w-full min-w-0 bg-transparent caret-primary outline-none placeholder:text-muted-foreground"
-                />
-              </div>
+              {field("source")}
               <CurrencyButton
                 asset={source}
                 label={m.exchange_choose_source_label({
@@ -236,9 +287,12 @@ export function ExchangeEntryScreen({
             </MoneyCard>
             <MoneyCard
               label={
-                <p className="text-label text-muted-foreground">
-                  {m.exchange_get_about()}
-                </p>
+                <label
+                  htmlFor="exchange-destination"
+                  className="text-label text-muted-foreground"
+                >
+                  {receive ? m.exchange_get() : m.exchange_get_about()}
+                </label>
               }
               footer={
                 <p className="text-body text-muted-foreground">
@@ -246,17 +300,7 @@ export function ExchangeEntryScreen({
                 </p>
               }
             >
-              <p
-                className={cn(
-                  "min-w-0 flex-1 truncate font-display",
-                  figureSize(estimateLabel, destination),
-                  Option.isNone(estimate) && "text-muted-foreground",
-                )}
-                data-testid="exchange-estimate"
-              >
-                {sameAsset(destination, baseAsset) ? "$" : null}
-                {estimateLabel}
-              </p>
+              {field("destination")}
               <CurrencyButton
                 asset={destination}
                 label={m.exchange_choose_destination_label({
@@ -285,17 +329,14 @@ export function ExchangeEntryScreen({
             </button>
           </div>
         </div>
-        <AmountKeys
-          onKey={(key) => type(`${amount}${key}`)}
-          onDelete={() => type(amount.slice(0, -1))}
-        />
+        <AmountKeys onKey={keypad} onDelete={() => keypad("")} />
       </main>
       <ScreenActions>
         <Button
           className="w-full"
           type="submit"
           data-testid="review-exchange"
-          disabled={quoting || Option.isNone(input) || overspends}
+          disabled={quoting || Option.isNone(entered) || overspends}
         >
           {quoting ? m.exchange_quoting() : m.common_review()}
         </Button>
@@ -312,7 +353,7 @@ export function ExchangeEntryScreen({
           onOpenChange={(open) => setPicking({ ...picking, open })}
           onChoose={(asset) => {
             setPicking({ ...picking, open: false });
-            onEdit(chosen(entry, picking.side, asset));
+            choose(picking.side, asset);
           }}
         />
       ) : null}

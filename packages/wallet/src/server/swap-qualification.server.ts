@@ -10,7 +10,7 @@ import {
   type SwapQuote,
   baseAsset,
   type Asset,
-  type PositiveAmount,
+  type SwapOrder,
   nativeAsset,
   precisionOf,
   sameAsset,
@@ -58,11 +58,9 @@ export const swapQualificationFor = (
   const symbolFor = (asset: Asset) =>
     supported.find((feed) => sameAsset(feed.asset, asset))?.symbol;
 
-  const checkRequest = (
-    holdings: Holdings,
-    quote: Omit<SwapQuote, "netOutput">,
-  ) => {
-    const { source, destination, input } = quote;
+  const checkRequest = (holdings: Holdings, quote: SwapOrder | SwapQuote) => {
+    const { source, destination } = quote;
+    const requested = "receive" in quote ? quote.receive : undefined;
     const from = symbolFor(source);
     const to = symbolFor(destination);
     const sourcePrecision = precisionOf(source);
@@ -73,20 +71,32 @@ export const swapQualificationFor = (
       !from ||
       !to ||
       sameAsset(source, destination) ||
-      input > sourcePrecision.maximum
+      ("input" in quote
+        ? quote.input > sourcePrecision.maximum
+        : quote.receive > destinationPrecision.maximum)
     )
       return Qualification.UnsupportedSwap();
 
-    if (input > (limits(holdings, source)?.spendable ?? 0n))
+    const spendable = limits(holdings, source)?.spendable ?? 0n;
+
+    if (("input" in quote ? quote.input : 1n) > spendable)
       return Qualification.InsufficientFunds();
 
     const capacity = limits(holdings, destination)?.capacity ?? 0n;
 
-    if (capacity === 0n) return Qualification.CannotReceive();
+    if (capacity < (requested ?? 1n)) return Qualification.CannotReceive();
 
-    const qualify = (netOutput: PositiveAmount) =>
+    const qualify = ({ input, netOutput, sendMax }: SwapQuote) =>
       Effect.gen(function* () {
-        if (netOutput > destinationPrecision.maximum)
+        const debit = sendMax ?? input;
+
+        if (debit > spendable || input > spendable)
+          return Qualification.InsufficientFunds();
+
+        if (
+          debit > sourcePrecision.maximum ||
+          netOutput > destinationPrecision.maximum
+        )
           return Qualification.UnsupportedSwap();
 
         if (netOutput > capacity) return Qualification.CannotReceive();
@@ -119,7 +129,7 @@ export const swapQualificationFor = (
         const [sold, bought] = prices.value;
 
         const fair =
-          input * sold.price * 10n ** BigInt(destinationPrecision.decimals);
+          debit * sold.price * 10n ** BigInt(destinationPrecision.decimals);
 
         const offered =
           netOutput * bought.price * 10n ** BigInt(sourcePrecision.decimals);
@@ -129,7 +139,7 @@ export const swapQualificationFor = (
           : Qualification.SwapQualified();
       });
 
-    return { qualify };
+    return { qualify, spendable };
   };
 
   const qualifySwap = (
@@ -139,7 +149,7 @@ export const swapQualificationFor = (
     const request = checkRequest(holdings, quote);
 
     return "qualify" in request
-      ? request.qualify(quote.netOutput)
+      ? request.qualify(quote)
       : Effect.succeed(request);
   };
 

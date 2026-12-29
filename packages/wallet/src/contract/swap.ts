@@ -17,6 +17,7 @@ export const SwapQuote = Schema.Struct({
   destination: Asset,
   input: PositiveAmount,
   netOutput: PositiveAmount,
+  sendMax: Schema.optionalKey(PositiveAmount),
 });
 
 export type SwapQuote = typeof SwapQuote.Type;
@@ -39,6 +40,9 @@ export const sameSwapTerms = Schema.toEquivalence(SwapTerms);
 export const swapMinimum = (output: PositiveAmount) =>
   PositiveAmount.make((output * 199n + 199n) / 200n);
 
+export const swapMaximum = (input: PositiveAmount) =>
+  PositiveAmount.make((input * 201n) / 200n);
+
 export const swapLifetime = 45;
 
 const swappableAssets: ReadonlyArray<Asset> = [nativeAsset, baseAsset];
@@ -46,13 +50,20 @@ const swappableAssets: ReadonlyArray<Asset> = [nativeAsset, baseAsset];
 export const isSwappable = (asset: Asset) =>
   swappableAssets.some((swappable) => sameAsset(swappable, asset));
 
-export const SwapOrder = Schema.Struct({
+const pair = {
   wallet: AccountAddress,
   network: SwapQuote.fields.network,
   source: Asset,
   destination: Asset,
-  input: PositiveAmount,
-});
+};
+
+export const SwapOrder = Schema.Union(
+  [
+    Schema.Struct({ ...pair, receive: PositiveAmount }),
+    Schema.Struct({ ...pair, input: PositiveAmount }),
+  ],
+  { mode: "oneOf" },
+);
 
 export type SwapOrder = typeof SwapOrder.Type;
 
@@ -71,12 +82,18 @@ export const SwapPending = Schema.TaggedStruct("SwapPending", {
 });
 
 export const SwapSettled = Schema.TaggedStruct("SwapSettled", {
+  spent: PositiveAmount,
   received: PositiveAmount,
   settledAt: Schema.DateTimeUtcFromString,
 });
 
 export const SwapFailed = Schema.TaggedStruct("SwapFailed", {
-  reason: Schema.Literals(["expired", "rejected", "belowMinimum"]),
+  reason: Schema.Literals([
+    "expired",
+    "rejected",
+    "belowMinimum",
+    "aboveMaximum",
+  ]),
 });
 
 const SwapReceiptState = Schema.Union([SwapPending, SwapSettled, SwapFailed]);

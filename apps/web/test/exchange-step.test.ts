@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import {
+  type ExchangeEntry,
   ExchangeAnswer,
   ExchangeEvent,
   ExchangeStep,
@@ -46,7 +47,8 @@ const draftOf = (route: string) =>
     }),
   });
 
-const entry = {
+const entry: ExchangeEntry = {
+  side: "source",
   source: baseAsset,
   destination: nativeAsset,
   amount: "2.5",

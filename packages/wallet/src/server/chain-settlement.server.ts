@@ -1,4 +1,5 @@
 import {
+  Asset,
   FeeBumpTransaction,
   TransactionBuilder,
   xdr,
@@ -23,6 +24,7 @@ export class Sealed extends Schema.Class<Sealed>("Sealed")({
 export class Applied extends Schema.TaggedClass<Applied>()("Applied", {
   at: Schema.DateTimeUtcFromString,
   received: Schema.optional(PositiveAmount),
+  spent: Schema.optional(PositiveAmount),
 }) {}
 
 export class Rejected extends Schema.TaggedClass<Rejected>()("Rejected", {
@@ -82,7 +84,7 @@ const innerTransactionOf = (encoded: string) => {
 export const innerHashOf = (envelope: string) =>
   bytesToHex(innerTransactionOf(envelope).hash());
 
-const strictSendResult = (result: xdr.TransactionResult) => {
+const pathResult = (result: xdr.TransactionResult) => {
   const outer = result.result;
 
   const inner =
@@ -98,12 +100,46 @@ const strictSendResult = (result: xdr.TransactionResult) => {
     return;
   const [operation] = inner.results;
 
-  if (
-    operation?.type === "opInner" &&
-    operation.tr.type === "pathPaymentStrictSend"
-  )
+  if (operation?.type !== "opInner") return;
+
+  if (operation.tr.type === "pathPaymentStrictSend")
     return operation.tr.pathPaymentStrictSendResult;
+
+  if (operation.tr.type === "pathPaymentStrictReceive")
+    return operation.tr.pathPaymentStrictReceiveResult;
 };
+
+const paymentAmounts = Option.liftThrowable(
+  (encoded: string, sealed: Sealed) => {
+    const result = pathResult(xdr.TransactionResult.fromXDR(encoded, "base64"));
+
+    if (result?.type === "pathPaymentStrictSendSuccess")
+      return { received: PositiveAmount.make(result.success.last.amount) };
+
+    if (result?.type !== "pathPaymentStrictReceiveSuccess") return;
+    const [operation] = innerTransactionOf(sealed.envelope).operations;
+
+    if (operation?.type !== "pathPaymentStrictReceive") return;
+    const source = operation.sendAsset;
+
+    const spent = result.success.offers.reduce((total, { value }) => {
+      const bought = source.equals(Asset.fromOperation(value.assetBought))
+        ? value.amountBought
+        : 0n;
+
+      const sold = source.equals(Asset.fromOperation(value.assetSold))
+        ? value.amountSold
+        : 0n;
+
+      return total + bought - sold;
+    }, 0n);
+
+    return {
+      received: PositiveAmount.make(result.success.last.amount),
+      spent: PositiveAmount.make(spent),
+    };
+  },
+);
 
 function settlementFromResponse(
   response: TransactionLookup,
@@ -115,27 +151,20 @@ function settlementFromResponse(
 
     if (!response.resultXdr) return new Applied({ at });
 
-    const payment = Option.liftThrowable((encoded: string) =>
-      strictSendResult(xdr.TransactionResult.fromXDR(encoded, "base64")),
-    )(response.resultXdr);
+    const payment = paymentAmounts(response.resultXdr, sealed);
 
-    if (
-      Option.isSome(payment) &&
-      payment.value?.type === "pathPaymentStrictSendSuccess" &&
-      payment.value.success.last.amount > 0n
-    )
-      return new Applied({
-        at,
-        received: PositiveAmount.make(payment.value.success.last.amount),
-      });
-
-    return new Applied({ at });
+    return new Applied({ at, ...Option.getOrUndefined(payment) });
   }
 
   if (response.status === "FAILED") {
     const result = xdr.TransactionResult.fromXDR(response.resultXdr, "base64");
 
-    if (strictSendResult(result)?.type === "pathPaymentStrictSendUnderDestmin")
+    const failure = pathResult(result)?.type;
+
+    if (failure === "pathPaymentStrictReceiveOverSendmax")
+      return new Rejected({ code: "aboveMaximum" });
+
+    if (failure === "pathPaymentStrictSendUnderDestmin")
       return new Rejected({ code: "belowMinimum" });
     const code = resultCode(result);
 
