@@ -37,7 +37,9 @@ export function PortfolioView({
               className="text-display"
               data-testid="portfolio-total"
             />
-            <SolesEstimate dollars={total} prices={prices} />
+            <div className="min-h-5.5">
+              <SolesEstimate dollars={total} prices={prices} />
+            </div>
           </div>
           <Button
             className="w-full"
