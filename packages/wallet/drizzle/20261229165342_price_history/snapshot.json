@@ -1,0 +1,92 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3d3194c4-7303-4ca6-9011-85ab380608a9",
+  "prevIds": ["f9f25df8-0f0a-49fc-abd8-eccb47a309e8"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "price_history"],
+      "writes": [
+        "s|tbl|public.price_history",
+        "n|tbl|public.price_history",
+        "e|tbl|public.price_history",
+        "n|rel|public.price_history",
+        "n|type|public.price_history",
+        "n|rel|public.price_history_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "price_history",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_history",
+        "name": "product",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_history",
+        "name": "closes",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_history",
+        "name": "refreshAt",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_history",
+        "name": "price_history_pkey",
+        "columns": ["product"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
