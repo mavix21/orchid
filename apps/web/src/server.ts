@@ -13,6 +13,7 @@ import {
   recordQueue,
 } from "./server/invocation-log.server";
 import { servedOrigins } from "./server/served-origins.server";
+import { recordVisit } from "./server/visitors.server";
 import { runWallet } from "./server/wallet.server";
 import { attendMessage } from "./server/work.server";
 
@@ -27,10 +28,14 @@ const serve = dispatchingConnect(
 );
 
 export default {
-  fetch: (request: Request, env: Env, context: ExecutionContext) => {
+  fetch: async (request: Request, env: Env, context: ExecutionContext) => {
     recordFetch(request, builtServerFnIds);
 
-    return serve(request, env, context);
+    const response = await serve(request, env, context);
+
+    recordVisit(request, response, env);
+
+    return response;
   },
   scheduled: async (controller: ScheduledController) => {
     recordCron(controller);
