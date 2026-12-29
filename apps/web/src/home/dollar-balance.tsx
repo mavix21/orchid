@@ -1,6 +1,5 @@
 import {
   ArrowDownLeftIcon,
-  ArrowLeftRightIcon,
   ArrowUpRightIcon,
   LinkIcon,
   ListIcon,
@@ -47,11 +46,6 @@ export function DollarBalance({
             label={m.nav_receive()}
             icon={<ArrowDownLeftIcon />}
             render={<Link to="/receive" data-testid="open-receive" />}
-          />
-          <ActionTile
-            label={m.exchange_action()}
-            icon={<ArrowLeftRightIcon />}
-            render={<Link to="/exchange" data-testid="open-exchange" />}
           />
           <ActionTile
             label={m.links_title()}

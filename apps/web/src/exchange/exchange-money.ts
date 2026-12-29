@@ -13,6 +13,7 @@ import {
 } from "@workspace/wallet";
 import * as Option from "effect/Option";
 
+import { dollarsLabel } from "@/portfolio/exchange-rates";
 import { amountLabel, centDigits } from "@/send/money";
 import { m } from "@/paraglide/messages";
 
@@ -55,7 +56,7 @@ export const estimatedReceipt = (
       ),
   );
 
-export const moneyLabel = (amount: Amount, asset: Asset) => {
+export const exactMoneyLabel = (amount: Amount, asset: Asset) => {
   if (!sameAsset(asset, baseAsset)) return amountLabel(amount, asset);
 
   const [whole, fraction] = formatAmount(amount, precisionOf(asset)).split(".");
@@ -64,6 +65,13 @@ export const moneyLabel = (amount: Amount, asset: Asset) => {
     ? `$${whole}`
     : `$${whole}.${fraction.padEnd(centDigits, "0")}`;
 };
+
+const oneCent = 10n ** BigInt(precisionOf(baseAsset).decimals - centDigits);
+
+export const moneyLabel = (amount: Amount, asset: Asset) =>
+  sameAsset(asset, baseAsset) && (amount === 0n || amount >= oneCent)
+    ? dollarsLabel(amount)
+    : exactMoneyLabel(amount, asset);
 
 export const rateLabel = ({
   source,
@@ -75,7 +83,7 @@ export const rateLabel = ({
   const step = 10n ** BigInt(precisionOf(destination).decimals - 4);
   const price = perUnit >= step ? (perUnit / step) * step : perUnit;
 
-  return `${moneyLabel(Amount.make(unitOf(source)), source)} = ${moneyLabel(Amount.make(price), destination)}`;
+  return `${exactMoneyLabel(Amount.make(unitOf(source)), source)} = ${exactMoneyLabel(Amount.make(price), destination)}`;
 };
 
 export const currencyName = (asset: Asset) =>

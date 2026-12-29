@@ -4,7 +4,6 @@ import { Button } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
 import {
   type Asset,
-  type PositiveAmount,
   type SwapDraft,
   currentUntil,
   formatAmount,
@@ -18,7 +17,7 @@ import { TokenIcon } from "@/components/token-icon";
 import { ReviewRow } from "@/send/payment-review";
 import { m } from "@/paraglide/messages";
 
-import { moneyLabel, rateLabel } from "./exchange-money";
+import { exactMoneyLabel, moneyLabel, rateLabel } from "./exchange-money";
 import type { ExchangeStep } from "./exchange-step";
 import { PricePetals } from "./price-petals";
 
@@ -31,15 +30,13 @@ const longestHeadlineAmount = 12;
 
 function ReviewedAmount({
   label,
-  amount,
+  shown,
   asset,
 }: {
   label: string;
-  amount: PositiveAmount;
+  shown: string;
   asset: Asset;
 }) {
-  const shown = moneyLabel(amount, asset);
-
   return (
     <div className="flex items-center gap-3">
       <TokenIcon asset={asset} size="lg" />
@@ -111,7 +108,7 @@ export function ExchangeReviewScreen({
         <section className="flex flex-col gap-3 rounded-4xl border border-surface-border bg-surface p-4.5">
           <ReviewedAmount
             label={m.exchange_give()}
-            amount={terms.input}
+            shown={exactMoneyLabel(terms.input, terms.source)}
             asset={terms.source}
           />
           <span className="grid w-10 place-items-center text-icon-accent">
@@ -119,7 +116,7 @@ export function ExchangeReviewScreen({
           </span>
           <ReviewedAmount
             label={m.exchange_get_about()}
-            amount={terms.netOutput}
+            shown={moneyLabel(terms.netOutput, terms.destination)}
             asset={terms.destination}
           />
         </section>

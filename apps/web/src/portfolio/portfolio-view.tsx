@@ -5,7 +5,6 @@ import {
   type Balance,
   type DollarPrices,
   baseAsset,
-  isSwappable,
   sameAsset,
 } from "@workspace/wallet";
 import * as Option from "effect/Option";
@@ -31,13 +30,23 @@ export function PortfolioView({
   return (
     <>
       <HomeCard view="portfolio">
-        <div className="flex flex-col gap-1 pb-2">
-          <DollarFigure
-            dollars={total}
-            className="text-display"
-            data-testid="portfolio-total"
-          />
-          <SolesEstimate dollars={total} prices={prices} />
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-1">
+            <DollarFigure
+              dollars={total}
+              className="text-display"
+              data-testid="portfolio-total"
+            />
+            <SolesEstimate dollars={total} prices={prices} />
+          </div>
+          <Button
+            className="w-full"
+            nativeButton={false}
+            render={<Link to="/exchange" data-testid="open-exchange" />}
+          >
+            <ArrowLeftRightIcon />
+            {m.exchange_action()}
+          </Button>
         </div>
       </HomeCard>
       {held.length === 0 ? null : (
@@ -77,7 +86,7 @@ function CurrencyCard({
     <li
       data-testid="held-currency"
       data-asset={asset.id}
-      className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-4"
+      className="flex items-center gap-3 rounded-lg bg-card p-4"
     >
       <TokenIcon asset={asset} size="lg" />
       <div className="flex flex-1 flex-col gap-1">
@@ -103,27 +112,6 @@ function CurrencyCard({
               ),
             })}
       </div>
-      {isSwappable(asset) ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="w-full"
-          nativeButton={false}
-          render={
-            <Link
-              to="/exchange"
-              search={{ from: asset.id }}
-              aria-label={m.portfolio_exchange_label({
-                asset: isDollars ? m.portfolio_dollars() : asset.code,
-              })}
-              data-testid="exchange-currency"
-            />
-          }
-        >
-          <ArrowLeftRightIcon />
-          {m.exchange_action()}
-        </Button>
-      ) : null}
     </li>
   );
 }
