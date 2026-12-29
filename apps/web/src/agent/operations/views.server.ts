@@ -1,5 +1,6 @@
 import {
   type ActivityEntry,
+  type SwapActivity,
   type Amount,
   Asset,
   type Holding,
@@ -128,7 +129,7 @@ const sentAtOf = (receipt: Receipt) =>
     Match.orElse(() => Option.none()),
   );
 
-export const activityViewOf = (entry: ActivityEntry) =>
+export const activityViewOf = (entry: Exclude<ActivityEntry, SwapActivity>) =>
   Match.value(entry).pipe(
     Match.withReturnType<typeof ActivityView.Type>(),
     Match.tagsExhaustive({

@@ -32,9 +32,16 @@ import {
   linkClaimEntry,
   receivedEntry,
   sentEntry,
+  swapEntry,
 } from "./activity-entries.server";
 import { StoredOrderJson } from "./asset-order-records.server";
-import { assetOrders, deposits, transfers, usernames } from "./tables.server";
+import {
+  assetOrders,
+  deposits,
+  swaps,
+  transfers,
+  usernames,
+} from "./tables.server";
 
 const timeKey = (column: AnyColumn) =>
   sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
@@ -47,7 +54,7 @@ const olderThan = (
   Option.match(before, {
     onNone: () => undefined,
     onSome: (cursor) =>
-      sql`(${time}, ${id}) < (${cursor.slice(0, 27)}::timestamptz, ${cursor.slice(28)}::uuid)`,
+      sql`(${time}, ${id}) < (${cursor.slice(0, 27)}::timestamptz, ${cursor.slice(28)})`,
   });
 
 const cursorOf = (key: string, id: string) =>
@@ -70,6 +77,13 @@ type Candidate = Data.TaggedEnum<{
     readonly transferOrder: string;
     readonly sender: string;
     readonly username: string;
+  };
+  Swapped: {
+    readonly cursor: ActivityCursor;
+    readonly id: string;
+    readonly terms: string;
+    readonly received: bigint;
+    readonly concludedAt: Date;
   };
   Deposited: {
     readonly cursor: ActivityCursor;
@@ -190,6 +204,27 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
     .orderBy(desc(assetOrders.concludedAt), desc(assetOrders.id))
     .limit(fetched);
 
+  const exchanged = yield* db
+    .select({
+      id: swaps.id,
+      key: timeKey(swaps.concludedAt),
+      concludedAt: swaps.concludedAt,
+      terms: swaps.terms,
+      received: swaps.received,
+    })
+    .from(swaps)
+    .where(
+      and(
+        eq(swaps.network, network),
+        eq(swaps.wallet, address),
+        isNotNull(swaps.received),
+        isNotNull(swaps.concludedAt),
+        olderThan(swaps.concludedAt, swaps.id, cursor),
+      ),
+    )
+    .orderBy(desc(swaps.concludedAt), desc(swaps.id))
+    .limit(fetched);
+
   const deposited = yield* db
     .select({
       row: getTableColumns(deposits),
@@ -235,6 +270,19 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
               }),
             ],
       ),
+      ...exchanged.flatMap((entry) =>
+        entry.concludedAt === null || entry.received === null
+          ? []
+          : [
+              Candidate.Swapped({
+                cursor: cursorOf(entry.key, entry.id),
+                id: entry.id,
+                terms: entry.terms,
+                received: entry.received,
+                concludedAt: entry.concludedAt,
+              }),
+            ],
+      ),
       ...deposited.map((entry) =>
         Candidate.Deposited({
           cursor: cursorOf(entry.key, entry.row.id),
@@ -253,6 +301,7 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
       Sent: ({ row }) => (isClosed(row) ? [row.balanceId] : []),
       Received: ({ row }) => (isClosed(row) ? [row.balanceId] : []),
       LinkClaim: () => [],
+      Swapped: () => [],
       Deposited: () => [],
     }),
   );
@@ -327,6 +376,7 @@ export const activityFor = Effect.fn("Transfers.activity")(function* ({
         Received: (receivedCandidate) =>
           receivedEntry(receivedCandidate, closers),
         LinkClaim: linkClaimEntry,
+        Swapped: swapEntry,
         Deposited: ({ row }) => depositEntry(row),
       }),
   );

@@ -71,16 +71,16 @@ export const RawTransactionLookup = Schema.Union([
 
 export type TransactionLookup = typeof RawTransactionLookup.Type;
 
-const innerTransactionOf = (sealed: Sealed) => {
-  const envelope = TransactionBuilder.fromXDR(
-    sealed.envelope,
-    networkPassphrase,
-  );
+const innerTransactionOf = (encoded: string) => {
+  const envelope = TransactionBuilder.fromXDR(encoded, networkPassphrase);
 
   return envelope instanceof FeeBumpTransaction
     ? envelope.innerTransaction
     : envelope;
 };
+
+export const innerHashOf = (envelope: string) =>
+  bytesToHex(innerTransactionOf(envelope).hash());
 
 const strictSendResult = (result: xdr.TransactionResult) => {
   const outer = result.result;
@@ -142,7 +142,7 @@ function settlementFromResponse(
     if (code === "txFailed") return new Rejected({ code });
   }
 
-  const inner = innerTransactionOf(sealed);
+  const inner = innerTransactionOf(sealed.envelope);
 
   const minTime = Number(inner.timeBounds?.minTime);
 
@@ -177,7 +177,7 @@ export interface SettlementReader {
 
 export const resolveSettlement = Effect.fn("Chain.resolveSettlement")(
   function* (sealed: Sealed, reader: SettlementReader) {
-    const inner = innerTransactionOf(sealed);
+    const inner = innerTransactionOf(sealed.envelope);
 
     const innerHash = bytesToHex(inner.hash());
 

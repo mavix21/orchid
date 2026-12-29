@@ -1,5 +1,16 @@
 import { Database } from "@workspace/db";
-import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
@@ -9,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AccountAddress, PositiveAmount, precisionOf } from "../contract";
 import { assetColumns, network } from "../record-network";
+import { innerHashOf } from "./chain-settlement.server";
 import { AssetEvent } from "./chain-deposits.server";
 import { closeUnclaimedFunds } from "./asset-order-links.server";
 import { StoreFailure, stored } from "./store-failure.server";
@@ -16,6 +28,7 @@ import {
   assetOrders,
   depositCursors,
   deposits,
+  swaps,
   transfers,
   wallets,
 } from "./tables.server";
@@ -210,6 +223,42 @@ export class Deposits extends Context.Service<
                         .where(inArray(assetOrders.hash, hashes))),
                     ];
 
+              const earliest = Math.min(
+                ...addressed.map((payment) =>
+                  DateTime.toEpochMillis(payment.closedAt),
+                ),
+              );
+
+              const swapOrders =
+                addressed.length === 0
+                  ? []
+                  : yield* tx
+                      .select({
+                        wallet: swaps.wallet,
+                        hash: swaps.hash,
+                        envelope: swaps.envelope,
+                      })
+                      .from(swaps)
+                      .where(
+                        and(
+                          eq(swaps.network, network),
+                          inArray(swaps.wallet, recipients),
+                          isNotNull(swaps.hash),
+                          or(
+                            isNull(swaps.concludedAt),
+                            gte(swaps.concludedAt, new Date(earliest)),
+                          ),
+                        ),
+                      );
+
+              const swapHashes = swapOrders.map(
+                ({ wallet, hash, envelope }) => ({
+                  wallet,
+                  hash,
+                  inner: envelope && innerHashOf(envelope),
+                }),
+              );
+
               const rows = addressed.flatMap((payment) => {
                 const sender = Schema.decodeOption(AccountAddress)(
                   payment.from,
@@ -225,7 +274,13 @@ export class Deposits extends Context.Service<
 
                 return Option.isSome(sender) &&
                   Option.isSome(amount) &&
-                  !orchidHashes.some((own) => own.hash === payment.hash)
+                  !orchidHashes.some((own) => own.hash === payment.hash) &&
+                  !swapHashes.some(
+                    (swap) =>
+                      swap.wallet === payment.to &&
+                      (swap.hash === payment.hash ||
+                        swap.inner === payment.hash),
+                  )
                   ? [
                       {
                         network,

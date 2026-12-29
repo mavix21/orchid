@@ -1,3 +1,4 @@
+import { SwapActivity } from "@workspace/wallet";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Tool from "effect/ai/Tool";
@@ -23,7 +24,9 @@ export const recentActivity = Effect.fn("AgentTools.recentActivity")(
       Match.tag("ActivityPage", (page) =>
         Effect.succeed(
           ActivityPageView.make({
-            entries: page.entries.map(activityViewOf),
+            entries: page.entries
+              .filter((entry) => !(entry instanceof SwapActivity))
+              .map(activityViewOf),
             more: page.next !== undefined,
           }),
         ),
