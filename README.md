@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://orchid-testnet.getorchid.workers.dev"><img src="https://img.shields.io/badge/live_demo-try_it_on_testnet-c11ca6?style=for-the-badge" alt="Live demo on Stellar testnet" /></a>
+  <a href="https://orchid-testnet.mavix.workers.dev"><img src="https://img.shields.io/badge/live_demo-try_it_on_testnet-c11ca6?style=for-the-badge" alt="Live demo on Stellar testnet" /></a>
   <a href="https://youtu.be/DFcZkOj8zEw"><img src="https://img.shields.io/badge/watch-youtube_demo-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch YouTube demo" /></a>
 </p>
 
@@ -35,11 +35,11 @@ Each link below holds 5 test dollars on Orchid's live demo. They are play money 
 1. Open one of the links on your phone or computer. Anyone reading this page can use them, so if a link says it was already used, open the next one.
 2. Tap **Receive in Orchid**, pick a username and create a passkey. The 5 dollars arrive in your new account.
 
-- [Payment link 1](https://orchid-testnet.getorchid.workers.dev/r?lang=en#LhU4DmuiiK5gPsy5NRguEq51x)
-- [Payment link 2](https://orchid-testnet.getorchid.workers.dev/r?lang=en#KK89Wyk4dBdZwLTV8DenEru74)
-- [Payment link 3](https://orchid-testnet.getorchid.workers.dev/r?lang=en#C8v7tCQGCDCM6RJ21hzdMaq6q)
-- [Payment link 4](https://orchid-testnet.getorchid.workers.dev/r?lang=en#CEvUs31t363VmbJ7235GfUJjB)
-- [Payment link 5](https://orchid-testnet.getorchid.workers.dev/r?lang=en#M29PW8Snbgu5zVjFq1GRUUpDw)
+- [Payment link 1](https://orchid-testnet.mavix.workers.dev/r?lang=en#LhU4DmuiiK5gPsy5NRguEq51x)
+- [Payment link 2](https://orchid-testnet.mavix.workers.dev/r?lang=en#KK89Wyk4dBdZwLTV8DenEru74)
+- [Payment link 3](https://orchid-testnet.mavix.workers.dev/r?lang=en#C8v7tCQGCDCM6RJ21hzdMaq6q)
+- [Payment link 4](https://orchid-testnet.mavix.workers.dev/r?lang=en#CEvUs31t363VmbJ7235GfUJjB)
+- [Payment link 5](https://orchid-testnet.mavix.workers.dev/r?lang=en#M29PW8Snbgu5zVjFq1GRUUpDw)
 
 With dollars in your account, try these:
 
