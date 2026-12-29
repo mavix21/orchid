@@ -181,6 +181,7 @@ test("asks for another review when the price lapses, then completes the exchange
   await answerWith(page, swapPath, SwapStep, () => settled);
   await page.clock.install();
 
+  await page.getByTestId("portfolio-tab").click();
   await page.getByTestId("open-exchange").click();
   await page.getByTestId("exchange-amount").fill("2.5");
   await page.getByTestId("review-exchange").click();
@@ -232,7 +233,8 @@ test("survives a declined passkey, a moved price and a lost answer without submi
     SwapFailed.make({ reason: "belowMinimum" }),
   );
 
-  await page.goto(`/exchange?from=${encodeURIComponent(nativeAsset.id)}`);
+  await page.goto("/exchange");
+  await page.getByTestId("flip-exchange").click();
   await page.getByTestId("exchange-amount").fill("40");
   await page.getByTestId("review-exchange").click();
   await expect(page.getByTestId("confirm-exchange")).toBeEnabled();

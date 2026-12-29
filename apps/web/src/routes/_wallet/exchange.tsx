@@ -2,7 +2,6 @@ import { XIcon } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
-  AssetId,
   type SwapBalance,
   type SwapFundsOutcome,
   type SwapFunds,
@@ -14,13 +13,13 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Schema from "effect/Schema";
 
 import { LoadFailure } from "@/components/load-failure";
 import { Screen } from "@/components/screen";
 import { TopNav } from "@/components/top-nav";
 import { ExchangeFlow } from "@/exchange/exchange-flow";
 import { type ExchangeEntry, entryOfTerms } from "@/exchange/exchange-step";
+import { portfolioSearch } from "@/home/home-view";
 import { pricesOnDevice } from "@/portfolio/prices.functions";
 import {
   UnavailableNotice,
@@ -30,13 +29,8 @@ import {
 import { swapEffects } from "@/wallet/swaps";
 import { m } from "@/paraglide/messages";
 
-const ExchangeSearch = Schema.Struct({
-  from: Schema.optional(AssetId),
-});
-
 export const Route = createFileRoute("/_wallet/exchange")({
   ssr: false,
-  validateSearch: Schema.toStandardSchemaV1(ExchangeSearch),
   gcTime: 0,
   preload: false,
   shouldReload: false,
@@ -65,7 +59,7 @@ function ExchangeFrame({ children }: { children: React.ReactNode }) {
         title={m.exchange_action()}
         label={m.common_close()}
         icon={<XIcon absoluteStrokeWidth />}
-        link={<Link to="/home" />}
+        link={<Link to="/home" search={portfolioSearch} />}
       />
       {children}
     </Screen>
@@ -96,12 +90,10 @@ const loadNotice = (funds: Exclude<SwapFundsOutcome, SwapFunds>) =>
 
 const startingEntry = (
   balances: ReadonlyArray<SwapBalance>,
-  from: AssetId | undefined,
 ): Option.Option<ExchangeEntry> => {
   const funded = balances.filter(({ spendable }) => spendable > 0n);
 
   const source =
-    balances.find(({ asset }) => asset.id === from) ??
     funded.find(({ asset }) => sameAsset(asset, baseAsset)) ??
     funded[0] ??
     balances[0];
@@ -129,11 +121,10 @@ const defaultEntry: ExchangeEntry = {
 
 function Exchange() {
   const { outstanding, funds, prices } = Route.useLoaderData();
-  const { from } = Route.useSearch();
   const funded = Predicate.isTagged(funds, "SwapFunds");
 
   const starting = funded
-    ? startingEntry(funds.balances, from)
+    ? startingEntry(funds.balances)
     : Option.none<ExchangeEntry>();
 
   const unresolved = Option.orElse(

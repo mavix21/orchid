@@ -5,7 +5,7 @@ import { HomeCard } from "@/home/home-card";
 import type { HomeView } from "@/home/home-view";
 import { m } from "@/paraglide/messages";
 
-const actionTiles = ["send", "request", "receive", "exchange", "links"];
+const actionTiles = ["send", "request", "receive", "links"];
 const activityRows = ["first", "second", "third"];
 
 export function HomeSkeleton({ view }: { view: HomeView }) {
@@ -72,9 +72,12 @@ function PortfolioSkeleton() {
   return (
     <>
       <HomeCard view="portfolio">
-        <div className="flex flex-col gap-2 pb-2">
-          <Skeleton className="h-14 w-44" />
-          <Skeleton className="h-5 w-24" />
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-1">
+            <Skeleton className="h-15 w-44" />
+            <Skeleton className="h-5.5 w-24" />
+          </div>
+          <Skeleton variant="tile" className="h-14 w-full" />
         </div>
       </HomeCard>
       <section className="flex flex-col gap-4 pt-2">

@@ -1,7 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "exchange_action": "Cambiar",
-  "portfolio_exchange_label": "Cambiar {asset}",
   "exchange_loading": "Preparando tus monedas",
   "exchange_give": "Cambias",
   "exchange_get_about": "Recibes aproximadamente",

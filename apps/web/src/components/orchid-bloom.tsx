@@ -136,9 +136,10 @@ export function BloomHero({
 
   return (
     <section
-      className="flex flex-1 flex-col items-center justify-center text-center"
+      className="flex flex-1 flex-col items-center text-center"
       style={style}
     >
+      <div aria-hidden="true" className="flex-1" />
       <div className="flex w-full flex-col items-center gap-6">
         <div className={cn("relative", motion === "bloom" && "orchid-fall")}>
           <div
@@ -173,12 +174,15 @@ export function BloomHero({
               </p>
             </>
           )}
-          {children === undefined ? null : (
-            <div className="absolute inset-x-0 top-full flex flex-col items-center gap-2 pt-2">
-              {children}
-            </div>
-          )}
         </div>
+      </div>
+      <div
+        className={cn(
+          "relative flex w-full flex-1 flex-col items-center gap-2 pt-2",
+          celebrates && "orchid-reveal",
+        )}
+      >
+        {children}
       </div>
     </section>
   );
