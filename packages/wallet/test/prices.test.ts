@@ -311,7 +311,7 @@ it.effect.each([
 );
 
 it.effect(
-  "does not truncate fractional fair proceeds when selling XLM into an empty line",
+  "checks the signed XLM maximum at the 98% floor into an empty line",
   () =>
     Effect.gen(function* () {
       yield* atStart;
@@ -321,12 +321,12 @@ it.effect(
         lines: [{ ...euroLine("0"), asset: baseAsset }],
       };
 
-      const sell = (input: bigint) =>
+      const sell = (sendMax: bigint) =>
         qualifySwap(wallet, {
           ...swap,
-          source: nativeAsset,
-          destination: baseAsset,
-          input: amount(input),
+          ...reverse,
+          input: amount(50_000_000n),
+          sendMax: amount(sendMax),
           netOutput: amount(9_800_000n),
         }).pipe(Effect.provide(market().http));
 
