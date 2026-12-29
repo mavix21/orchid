@@ -100,11 +100,10 @@ const startingEntry = (
   const funded = balances.filter(({ spendable }) => spendable > 0n);
 
   const source =
-    selected === undefined
-      ? (funded.find(({ asset }) => sameAsset(asset, baseAsset)) ??
-        funded[0] ??
-        balances[0])
-      : balances.find(({ asset }) => asset.id === selected);
+    balances.find(({ asset }) => asset.id === selected) ??
+    funded.find(({ asset }) => sameAsset(asset, baseAsset)) ??
+    funded[0] ??
+    balances[0];
 
   if (source === undefined) return Option.none();
 
