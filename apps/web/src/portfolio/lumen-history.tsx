@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { Button } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 
+import * as Effect from "effect/Effect";
+
 import { m } from "@/paraglide/messages";
 import { lumenHistory } from "./lumen-history.functions";
 
@@ -14,7 +16,7 @@ export function LumenHistory() {
   useEffect(() => {
     const controller = new AbortController();
 
-    void lumenHistory({ signal: controller.signal })
+    void Effect.runPromise(lumenHistory, { signal: controller.signal })
       .catch(() => [])
       .then((values) => {
         if (!controller.signal.aborted) setPrices(values);
@@ -116,7 +118,6 @@ function Chart({ prices }: { prices: ReadonlyArray<number> }) {
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <p className="text-caption text-muted-foreground">{m.asset_hourly()}</p>
     </>
   );
 }

@@ -82,7 +82,7 @@ function RecentEntries({
   if (asset && entries.length === 0)
     return (
       <p className="py-3 text-body text-muted-foreground">
-        {m.asset_no_recent({ asset: asset.code })}
+        {m.asset_no_recent()}
       </p>
     );
 

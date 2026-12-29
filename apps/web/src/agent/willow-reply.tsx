@@ -43,7 +43,7 @@ const paymentOf = (entry: Payment) => {
     Match.orElse(() => m.agent_external_recipient()),
   );
 
-  return `${statusOf(entry)} · ${amountOf(entry)} · ${who} · ${dayAndTime(new Date(entry.at))}`;
+  return `${statusOf(entry)} ${amountOf(entry)}, ${who}, ${dayAndTime(new Date(entry.at))}`;
 };
 
 const linesOf = (part: AgentPart): ReadonlyArray<string> => {
@@ -75,12 +75,12 @@ const linesOf = (part: AgentPart): ReadonlyArray<string> => {
             m.links_open_title(),
             ...output.open.map(
               (link) =>
-                `${amountOf(link)} · ${dayAndTime(new Date(link.createdAt))}`,
+                `${amountOf(link)}, ${dayAndTime(new Date(link.createdAt))}`,
             ),
           ],
     ),
     Match.when({ type: "tool-check_recipient" }, ({ output }) => [
-      `${m.agent_recipient()} · ${recipientLabel(output)}`,
+      `${m.agent_recipient()} ${recipientLabel(output)}`,
       ...(Predicate.isTagged(output, "External") && output.memoRequired
         ? [m.send_memo_required()]
         : []),

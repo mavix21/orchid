@@ -13,8 +13,9 @@ import {
   type DollarPrices,
   baseAsset,
   formatAmount,
-  precisionOf,
+  isSwappable,
   nativeAsset,
+  precisionOf,
   sameAsset,
 } from "@workspace/wallet";
 import * as Option from "effect/Option";
@@ -26,7 +27,7 @@ import { OrchidBloom } from "@/components/orchid-bloom";
 import { Screen } from "@/components/screen";
 import { TokenIcon } from "@/components/token-icon";
 import { TopNav } from "@/components/top-nav";
-import { currencyName, exactMoneyLabel } from "@/exchange/exchange-money";
+import { currencyName, moneyLabel } from "@/exchange/exchange-money";
 import { readHome, useHomeRead } from "@/home/home-read";
 import { portfolioSearch } from "@/home/home-view";
 import { dollarsLabel, dollarsOf } from "@/portfolio/exchange-rates";
@@ -118,11 +119,10 @@ function AssetCard({
 
   const figure =
     kind === "stablecoin"
-      ? exactMoneyLabel(amount, asset)
+      ? moneyLabel(amount, asset)
       : formatAmount(amount, precisionOf(asset));
 
   const [whole, fraction] = figure.split(".");
-  const canExchange = kind === "crypto" || kind === "stablecoin";
 
   return (
     <section className="relative flex flex-col gap-5 overflow-hidden rounded-4xl bg-card p-4.5">
@@ -168,31 +168,33 @@ function AssetCard({
           )}
         </div>
       </div>
-      <div className="flex gap-2">
-        <ActionTile
-          label={m.nav_receive()}
-          icon={<ArrowDownLeftIcon />}
-          render={<Link to="/receive" />}
-        />
-        {canExchange ? (
+      {kind !== "fiat" ? (
+        <div className="flex gap-2">
           <ActionTile
-            label={m.exchange_action()}
-            icon={<ArrowLeftRightIcon />}
-            render={
-              <Link
-                to="/exchange"
-                search={{ source: asset.id }}
-                data-testid="open-exchange"
-              />
-            }
+            label={m.nav_receive()}
+            icon={<ArrowDownLeftIcon />}
+            render={<Link to="/receive" />}
           />
-        ) : null}
-        <ActionTile
-          label={m.common_send()}
-          icon={<ArrowUpRightIcon />}
-          render={<Link to="/send/$asset" params={{ asset: asset.id }} />}
-        />
-      </div>
+          {isSwappable(asset) ? (
+            <ActionTile
+              label={m.exchange_action()}
+              icon={<ArrowLeftRightIcon />}
+              render={
+                <Link
+                  to="/exchange"
+                  search={{ source: asset.id }}
+                  data-testid="open-exchange"
+                />
+              }
+            />
+          ) : null}
+          <ActionTile
+            label={m.common_send()}
+            icon={<ArrowUpRightIcon />}
+            render={<Link to="/send/$asset" params={{ asset: asset.id }} />}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }
