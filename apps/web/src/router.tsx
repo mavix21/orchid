@@ -1,6 +1,5 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { startWebAnalytics } from "./browser/web-analytics";
 import { rememberViewerTimeZone } from "./locale/format";
 import { registerSenderLanguageInBrowser } from "./locale/sender-language";
 import { walletClient } from "./wallet";
@@ -11,10 +10,6 @@ const registerSenderLanguage = createIsomorphicFn().client(
 );
 
 registerSenderLanguage();
-
-const countVisitors = createIsomorphicFn().client(startWebAnalytics);
-
-countVisitors();
 
 rememberViewerTimeZone();
 
