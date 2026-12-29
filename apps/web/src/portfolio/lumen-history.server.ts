@@ -20,7 +20,11 @@ const fetchHistory = (now: number) =>
       },
     );
 
-    if (!response.ok) return { status: response.status, closes: [] };
+    if (!response.ok) {
+      await response.body?.cancel();
+
+      return { status: response.status, closes: [] };
+    }
 
     return {
       status: response.status,

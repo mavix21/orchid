@@ -38,8 +38,10 @@ it("keeps the last complete week through rate limits and short refreshes until r
   upstream.mockReset().mockRejectedValue(new Error());
 
   clock.mockReturnValue(start + hour);
-  upstream.mockResolvedValueOnce(new Response(null, { status: 429 }));
+  const limited = new Response("Public rate limit exceeded", { status: 429 });
+  upstream.mockResolvedValueOnce(limited);
   expect(await run(readLumenHistory)).toEqual(week);
+  expect(limited.bodyUsed).toBe(true);
 
   const latest = candles(start + hour, 0.3);
   upstream.mockResolvedValueOnce(Response.json(latest.slice(0, 25)));
