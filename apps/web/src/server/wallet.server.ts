@@ -252,6 +252,10 @@ export const answerPrices = answeringWith(
   Layer.merge(requestPricesLayer, requestPrincipalLayer),
 );
 
+export const answerLumenHistory = answeringWith(
+  Layer.merge(requestPrincipalLayer, requestDatabaseLayer),
+);
+
 export const answerYieldRoute = answeringWith(
   Layer.merge(requestYieldRouteLayer, requestPrincipalLayer),
 );
