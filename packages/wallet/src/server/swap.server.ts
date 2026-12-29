@@ -1,7 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
 import type * as HttpClient from "effect/http/HttpClient";
 import {
@@ -13,7 +12,7 @@ import {
 } from "../contract";
 import { stellarSwap } from "../stellar/swap.server";
 import type { Holdings } from "./holdings.server";
-import { checkRequest } from "./swap-qualification.server";
+import { checkRequest, isQualified } from "./swap-qualification.server";
 import {
   type SwapQuote,
   type SwapTerms,
@@ -114,7 +113,7 @@ export const swapsWith =
 
       const outcome = yield* eligible.qualify(quote.terms.netOutput);
 
-      if (!Predicate.isTagged(outcome, "SwapQualified")) return outcome;
+      if (!isQualified(outcome)) return outcome;
 
       if ((yield* seconds) >= quote.terms.maxTime) return Result.SwapExpired();
 

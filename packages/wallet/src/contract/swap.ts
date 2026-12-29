@@ -1,6 +1,15 @@
 import * as Schema from "effect/Schema";
-import { Amount, Asset, PositiveAmount } from "./assets";
+import { SigningRequest } from "./approval";
+import {
+  Amount,
+  Asset,
+  PositiveAmount,
+  baseAsset,
+  nativeAsset,
+  sameAsset,
+} from "./assets";
 import { AccountAddress } from "./identity";
+import { NotOpened, SlotOccupied, SponsorshipUnavailable } from "./standing";
 
 export const SwapQuote = Schema.Struct({
   network: Schema.Literals(["testnet", "mainnet"]),
@@ -31,3 +40,101 @@ export const swapMinimum = (output: PositiveAmount) =>
   PositiveAmount.make((output * 199n + 199n) / 200n);
 
 export const swapLifetime = 45;
+
+const swappableAssets: ReadonlyArray<Asset> = [nativeAsset, baseAsset];
+
+export const isSwappable = (asset: Asset) =>
+  swappableAssets.some((swappable) => sameAsset(swappable, asset));
+
+export const SwapOrder = Schema.Struct({
+  wallet: AccountAddress,
+  network: SwapQuote.fields.network,
+  source: Asset,
+  destination: Asset,
+  input: PositiveAmount,
+});
+
+export type SwapOrder = typeof SwapOrder.Type;
+
+export const SwapDraft = Schema.TaggedStruct("SwapDraft", {
+  terms: SwapTerms,
+  currentSequence: Schema.String,
+  request: SigningRequest,
+});
+
+export type SwapDraft = typeof SwapDraft.Type;
+
+const SwapExpired = Schema.TaggedStruct("SwapExpired", {});
+
+export const SwapPending = Schema.TaggedStruct("SwapPending", {
+  expiresAt: Schema.DateTimeUtcFromString,
+});
+
+export const SwapSettled = Schema.TaggedStruct("SwapSettled", {
+  received: PositiveAmount,
+  settledAt: Schema.DateTimeUtcFromString,
+});
+
+export const SwapFailed = Schema.TaggedStruct("SwapFailed", {
+  reason: Schema.Literals(["expired", "rejected", "belowMinimum"]),
+});
+
+const SwapReceiptState = Schema.Union([SwapPending, SwapSettled, SwapFailed]);
+
+const SwapRefusal = Schema.Union([
+  NotOpened,
+  SwapExpired,
+  Schema.TaggedStruct("SwapMismatch", {}),
+  Schema.TaggedStruct("UnsupportedSwap", {}),
+  Schema.TaggedStruct("InsufficientFunds", {}),
+  Schema.TaggedStruct("CannotReceive", {}),
+  Schema.TaggedStruct("ReferenceUnavailable", {}),
+  Schema.TaggedStruct("PoorStartingPrice", {}),
+]);
+
+export const DraftSwapStep = Schema.Union([
+  SwapDraft,
+  ...SwapRefusal.members,
+  Schema.TaggedStruct("SwapUnavailable", {}),
+  Schema.TaggedStruct("NoSwapPath", {}),
+]);
+
+export type DraftSwapStep = typeof DraftSwapStep.Type;
+
+export const SwapStep = Schema.Union([
+  ...SwapReceiptState.members,
+  ...SwapRefusal.members,
+  SlotOccupied,
+  SponsorshipUnavailable,
+]);
+
+export type SwapStep = typeof SwapStep.Type;
+
+export const SwapReceipt = Schema.TaggedStruct("SwapReceipt", {
+  terms: SwapTerms,
+  state: Schema.Union([...SwapReceiptState.members, SwapExpired]),
+});
+
+export type SwapReceipt = typeof SwapReceipt.Type;
+
+export const SwapReceiptStep = Schema.Union([SwapReceipt, SwapExpired]);
+
+export type SwapReceiptStep = typeof SwapReceiptStep.Type;
+
+export const SwapBalance = Schema.Struct({
+  asset: Asset,
+  spendable: Amount,
+});
+
+export type SwapBalance = typeof SwapBalance.Type;
+
+export const SwapFunds = Schema.TaggedStruct("SwapFunds", {
+  balances: Schema.Array(SwapBalance),
+  unresolved: Schema.OptionFromNullOr(SwapTerms.fields.route),
+});
+
+export type SwapFunds = typeof SwapFunds.Type;
+
+export const SwapFundsStep = Schema.Union([SwapFunds, NotOpened]);
+
+export type SwapFundsStep = typeof SwapFundsStep.Type;

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as HttpClient from "effect/http/HttpClient";
 import {
+  type SwapBalance,
   type SwapQuote,
   baseAsset,
   type Asset,
@@ -32,6 +33,8 @@ type Qualification = Data.TaggedEnum<{
 }>;
 
 const Qualification = Data.taggedEnum<Qualification>();
+
+export const isQualified = Qualification.$is("SwapQualified");
 
 const updateInterval = Duration.minutes(5);
 const maximumAge = 2 * Duration.toMillis(updateInterval);
@@ -140,13 +143,18 @@ export const swapQualificationFor = (
       : Effect.succeed(request);
   };
 
-  return { checkRequest, qualifySwap };
+  const spendableFunds = (holdings: Holdings): ReadonlyArray<SwapBalance> =>
+    supported.flatMap(({ asset }) => {
+      const limit = limits(holdings, asset);
+
+      return limit ? [{ asset, spendable: limit.spendable }] : [];
+    });
+
+  return { checkRequest, qualifySwap, spendableFunds };
 };
 
-export const { checkRequest, qualifySwap } = swapQualificationFor(
-  networkProfile.setting,
-  [
+export const { checkRequest, qualifySwap, spendableFunds } =
+  swapQualificationFor(networkProfile.setting, [
     { asset: nativeAsset, symbol: "XLM" },
     { asset: baseAsset, symbol: "USDC" },
-  ],
-);
+  ]);

@@ -14,16 +14,14 @@ export const pendingSwap = and(
   isNull(swaps.concludedAt),
 );
 
-export const swapInFlight = (tx: Transaction, wallet: AccountAddress) =>
+export const swapInFlight = (
+  tx: Pick<Transaction, "select">,
+  wallet: AccountAddress,
+) =>
   tx
     .select({ id: swaps.id })
     .from(swaps)
     .where(and(pendingSwap, eq(swaps.wallet, wallet)));
-
-export class SlotOccupied extends Schema.TaggedClass<SlotOccupied>()(
-  "SlotOccupied",
-  {},
-) {}
 
 export class WalletInactive extends Schema.TaggedClass<WalletInactive>()(
   "WalletInactive",

@@ -10,6 +10,7 @@ import {
   AssetOrder,
   type AssetOrderId,
   type UnclaimedFundsId,
+  SlotOccupied,
 } from "../contract";
 import { approvalMargin, sweepBatchSize } from "../policy";
 import { network } from "../record-network";
@@ -23,7 +24,7 @@ import {
 } from "./asset-order-records.server";
 import type { Admission } from "./Sponsorships.server";
 import type { Transaction } from "./transaction.server";
-import { SlotOccupied, walletLock } from "./slot.server";
+import { walletLock } from "./slot.server";
 import { assetOrders, transfers, usernames, wallets } from "./tables.server";
 
 type Decode = (

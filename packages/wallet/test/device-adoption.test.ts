@@ -1,10 +1,12 @@
 import { expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
   type AccountAddress,
+  Amount,
   ActivityCursor,
   ActivityPage,
   AddressRecipient,
@@ -17,10 +19,13 @@ import {
   RequestActivityPage,
   SessionRequired,
   type RequestActivityStep,
+  SwapReceipt,
+  SwapSettled,
   TransferId,
   TransferOrder,
   type WalletUnavailable,
   baseAsset,
+  nativeAsset,
 } from "../src/contract";
 import { makeWalletEffects } from "../src/device/client";
 import { type WalletPorts, freshReads } from "../src/device/fresh-reads";
@@ -164,6 +169,27 @@ interface Ledger {
   activity: Effect.Effect<RequestActivityStep, WalletUnavailable>;
 }
 
+const settledSwap = SwapReceipt.make({
+  terms: {
+    wallet: randomAddress(),
+    network: "testnet",
+    route: "settled",
+    path: [],
+    source: baseAsset,
+    destination: nativeAsset,
+    input: PositiveAmount.make(10_000_000n),
+    netOutput: PositiveAmount.make(50_000_000n),
+    minimum: PositiveAmount.make(49_750_000n),
+    commission: Amount.make(0n),
+    networkFeePaidByHolder: Amount.make(0n),
+    maxTime: 45,
+  },
+  state: SwapSettled.make({
+    received: PositiveAmount.make(50_000_000n),
+    settledAt: DateTime.makeUnsafe(0),
+  }),
+});
+
 const ledgerReads = (wallet: DeviceWallet) => {
   const ledger: Ledger = {
     overview: Effect.succeed(holdingOf(wallet, randomAddress())),
@@ -192,6 +218,12 @@ const ledgerReads = (wallet: DeviceWallet) => {
         cancel: () => Effect.succeed(new NotOpened({})),
         open: () => Effect.fail(new SessionRequired()),
         activity: () => ledger.activity,
+      },
+      swaps: {
+        swapFunds: () => Effect.die("Not used by test"),
+        draftSwap: () => Effect.die("Not used by test"),
+        swap: () => Effect.die("Not used by test"),
+        swapReceipt: () => Effect.succeed(settledSwap),
       },
     },
     "20 seconds",
@@ -245,6 +277,11 @@ it.effect.each([
         }),
         Option.none(),
       ),
+  },
+  {
+    name: "sees an exchange settle",
+    change: (ports: WalletPorts, wallet: DeviceWallet) =>
+      ports.swaps.swapReceipt(wallet.address, settledSwap.terms.route),
   },
   {
     name: "learns its session lapsed",

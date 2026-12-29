@@ -1,4 +1,4 @@
-import { LinkIcon, WalletIcon } from "lucide-react";
+import { ArrowLeftRightIcon, LinkIcon, WalletIcon } from "lucide-react";
 import { Badge } from "@workspace/ui/components/badge";
 import {
   Item,
@@ -46,6 +46,13 @@ export function EntryAvatar({ media }: { media: EntryMedia }) {
     return (
       <ItemMedia variant="icon">
         <LinkIcon absoluteStrokeWidth />
+      </ItemMedia>
+    );
+
+  if (media === "swap")
+    return (
+      <ItemMedia variant="icon">
+        <ArrowLeftRightIcon absoluteStrokeWidth />
       </ItemMedia>
     );
 

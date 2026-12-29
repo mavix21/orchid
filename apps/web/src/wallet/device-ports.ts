@@ -2,6 +2,7 @@ import { type WalletPort, freshReads } from "@workspace/wallet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
+import { swapPort } from "@/exchange/swaps.functions";
 import { paymentRequestPort } from "@/requests/payment-requests.functions";
 
 import { port } from "./port.functions";
@@ -29,5 +30,8 @@ const timedPort: WalletPort = {
 };
 
 export const devicePorts = Effect.runSync(
-  freshReads({ wallet: timedPort, requests: paymentRequestPort }, "20 seconds"),
+  freshReads(
+    { wallet: timedPort, requests: paymentRequestPort, swaps: swapPort },
+    "20 seconds",
+  ),
 );

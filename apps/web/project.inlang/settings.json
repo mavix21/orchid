@@ -11,6 +11,7 @@
       "./messages/{locale}/account.json",
       "./messages/{locale}/wallet.json",
       "./messages/{locale}/send.json",
+      "./messages/{locale}/exchange.json",
       "./messages/{locale}/payment-links.json",
       "./messages/{locale}/link-claim.json",
       "./messages/{locale}/payment-requests.json",

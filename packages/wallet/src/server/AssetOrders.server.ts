@@ -16,6 +16,7 @@ import {
   type UnclaimedFundsId,
   type SigningRequest,
   type SponsorshipUnavailable,
+  SlotOccupied,
 } from "../contract";
 import { maxSponsoredTrustlines } from "../policy";
 import { assetFromColumns, network, trustlineColumns } from "../record-network";
@@ -55,12 +56,7 @@ import {
   opensColumn,
   readRow,
 } from "./asset-order-records.server";
-import {
-  SlotOccupied,
-  WalletInactive,
-  walletLock,
-  swapInFlight,
-} from "./slot.server";
+import { WalletInactive, walletLock, swapInFlight } from "./slot.server";
 import {
   pruneExpiredAssetOrderDrafts,
   stuckAssetOrders,

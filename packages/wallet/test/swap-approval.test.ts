@@ -7,19 +7,34 @@ import {
   Operation,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
+import * as Deferred from "effect/Deferred";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Amount,
+  Offline,
   PositiveAmount,
+  SigningRequest,
+  SwapDraft,
+  type SwapPort,
+  SwapPending,
+  SwapReceipt,
+  SwapSettled,
   UnsignedEnvelope,
   baseAsset,
   nativeAsset,
 } from "../src/contract";
 import { approveSwap, type SwapReview } from "../src/device/swap";
+import { makeSwapEffects } from "../src/device/swaps";
 import { issuedAsset } from "../src/stellar/assets";
 import { usdc } from "../src/stellar/network";
-import { approvingDevice, installSealedWallet } from "./sealed-wallet-fixtures";
+import {
+  approvingDevice,
+  installSealedWallet,
+  sealedKeyStore,
+} from "./sealed-wallet-fixtures";
 import { sendActors } from "./stellar-device-fixtures";
 import { assertTagged } from "./tagged";
 
@@ -175,4 +190,123 @@ it.effect.each([
 
       expect(result._tag).toBe(outcome);
     }),
+);
+
+const draftFor = (route: string) => {
+  const { terms, currentSequence, envelope } = review();
+
+  return SwapDraft.make({
+    terms: { ...terms, route },
+    currentSequence,
+    request: new SigningRequest({
+      envelope,
+      expiresAt: DateTime.makeUnsafe(terms.maxTime * 1000),
+    }),
+  });
+};
+
+const { source, destination, input } = review().terms;
+const intent = { source, destination, input };
+
+const swapping = (port: Partial<SwapPort>) =>
+  Effect.gen(function* () {
+    const { auth } = yield* installSealedWallet(wallet);
+
+    return makeSwapEffects(
+      {
+        swapFunds: () => Effect.die("Not used by test"),
+        draftSwap: () => Effect.succeed(draftFor("first")),
+        swap: () => Effect.die("Not used by test"),
+        swapReceipt: () => Effect.die("Not used by test"),
+        ...port,
+      },
+      sealedKeyStore,
+      approvingDevice(auth),
+    );
+  });
+
+it.effect("follows a signed swap to its receipt when the answer is lost", () =>
+  Effect.gen(function* () {
+    const calls: string[] = [];
+    const unresolved = yield* Deferred.make<void>();
+    const { terms } = draftFor("first");
+
+    const settled = SwapReceipt.make({
+      terms,
+      state: SwapSettled.make({
+        received: PositiveAmount.make(49_900_000n),
+        settledAt: DateTime.makeUnsafe(0),
+      }),
+    });
+
+    const pending = SwapReceipt.make({
+      terms,
+      state: SwapPending.make({ expiresAt: DateTime.makeUnsafe(45_000) }),
+    });
+
+    const swaps = yield* swapping({
+      swap: () =>
+        Effect.sync(() => calls.push("submitted")).pipe(
+          Effect.andThen(Effect.fail(new Offline())),
+        ),
+      swapReceipt: (_, route) =>
+        Effect.gen(function* () {
+          calls.push(route);
+
+          return (yield* Deferred.succeed(unresolved, undefined))
+            ? pending
+            : settled;
+        }),
+    });
+
+    const draft = yield* swaps.review(intent);
+
+    assertTagged(draft, "SwapDraft");
+
+    const confirming = yield* Effect.forkChild(
+      swaps.confirm(
+        draft,
+        Effect.sync(() => calls.push("signed")),
+      ),
+    );
+
+    yield* Deferred.await(unresolved);
+    yield* TestClock.adjust("3 seconds");
+    expect(yield* Fiber.join(confirming)).toEqual(settled);
+    expect(calls).toEqual(["signed", "submitted", "first", "first"]);
+  }),
+);
+
+it.effect("never submits a review that a newer one replaced", () =>
+  Effect.gen(function* () {
+    const routes = ["first", "second"];
+
+    const swaps = yield* swapping({
+      draftSwap: () =>
+        Effect.sync(() => draftFor(routes.shift() ?? "exhausted")),
+    });
+
+    const replaced = yield* swaps.review(intent);
+
+    assertTagged(replaced, "SwapDraft");
+    yield* swaps.review(intent);
+    assertTagged(
+      yield* swaps.confirm(replaced, Effect.die("Signed a replaced review")),
+      "DraftRejected",
+    );
+  }),
+);
+
+it.effect("rejects a draft that answers another intent", () =>
+  Effect.gen(function* () {
+    const swaps = yield* swapping({});
+
+    assertTagged(
+      yield* swaps.review({
+        ...intent,
+        input: PositiveAmount.make(20_000_000n),
+      }),
+      "DraftRejected",
+    );
+  }),
 );

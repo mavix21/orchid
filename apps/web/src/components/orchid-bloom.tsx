@@ -114,6 +114,8 @@ export function OrchidBloom({
   );
 }
 
+const longestDisplayAmount = 10;
+
 export function BloomHero({
   motion,
   label,
@@ -159,7 +161,16 @@ export function BloomHero({
           ) : (
             <>
               <p className="text-label text-muted-foreground">{label}</p>
-              <p className="font-display text-display">{amount}</p>
+              <p
+                className={cn(
+                  "font-display",
+                  amount.length > longestDisplayAmount
+                    ? "text-h1"
+                    : "text-display",
+                )}
+              >
+                {amount}
+              </p>
             </>
           )}
           {children === undefined ? null : (

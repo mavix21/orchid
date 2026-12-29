@@ -161,6 +161,11 @@ layer(
         );
         assertTagged(yield* submit, "SwapExpired");
         expect(world.submitted).toEqual([]);
+
+        const unsent = yield* wallet.swapReceipt(terms.wallet, terms.route);
+
+        assertTagged(unsent, "SwapReceipt");
+        assertTagged(unsent.state, "SwapExpired");
       }),
   );
 
@@ -338,6 +343,15 @@ layer(
         const draft = yield* draftTransfer(order);
         yield* submit;
 
+        const during = yield* wallet.swapFunds(terms.wallet);
+
+        assertTagged(during, "SwapFunds");
+        expect(during.unresolved).toEqual(Option.some(terms.route));
+        assertTagged(
+          yield* wallet.swapReceipt(addressOf(Keypair.random()), terms.route),
+          "SwapExpired",
+        );
+
         const failure = xdr.InnerTransactionResultResult.txFailed([
           operation(
             reason === "belowMinimum"
@@ -376,10 +390,20 @@ layer(
           Effect.provide(failed),
         );
 
-        const receipt = yield* wallet.swap(terms, Option.none());
+        const receipt = yield* wallet.swapReceipt(terms.wallet, terms.route);
 
-        assertTagged(receipt, "SwapFailed");
-        expect(receipt.reason).toBe(reason);
+        assertTagged(receipt, "SwapReceipt");
+        assertTagged(receipt.state, "SwapFailed");
+        expect(receipt.state.reason).toBe(reason);
+
+        const after = yield* wallet.swapFunds(terms.wallet);
+
+        assertTagged(after, "SwapFunds");
+        expect(after.unresolved).toEqual(Option.none());
+        expect(after.balances).toEqual([
+          { asset: nativeAsset, spendable: expect.any(BigInt) },
+          { asset: baseAsset, spendable: expect.any(BigInt) },
+        ]);
         expect((yield* activityOf(wallet, terms.wallet)).entries).toEqual([]);
         assertTagged(
           yield* send(order, approve(draft.request, key)),

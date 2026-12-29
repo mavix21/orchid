@@ -5,7 +5,7 @@ import { HomeCard } from "@/home/home-card";
 import type { HomeView } from "@/home/home-view";
 import { m } from "@/paraglide/messages";
 
-const actionTiles = ["send", "request", "receive", "links"];
+const actionTiles = ["send", "request", "receive", "exchange", "links"];
 const activityRows = ["first", "second", "third"];
 
 export function HomeSkeleton({ view }: { view: HomeView }) {

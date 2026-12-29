@@ -27,6 +27,11 @@ export class SponsorshipUnavailable extends Schema.TaggedClass<SponsorshipUnavai
   {},
 ) {}
 
+export class SlotOccupied extends Schema.TaggedClass<SlotOccupied>()(
+  "SlotOccupied",
+  {},
+) {}
+
 export class NeedsReopening extends Schema.TaggedClass<NeedsReopening>()(
   "NeedsReopening",
   {

@@ -12,14 +12,25 @@ const ActivityDetail = deferred(() =>
 export function ActivityList({
   entries,
   paidRequests,
+  opened,
+  onClose,
 }: {
   entries: ReadonlyArray<ActivityEntry>;
   paidRequests: ReadonlyArray<PaidRequest>;
+  opened?: string;
+  onClose?: () => void;
 }) {
-  const [detail, setDetail] = useState<{
-    entry: ActivityEntry;
-    open: boolean;
-  }>();
+  const [detail, setDetail] = useState<
+    | {
+        entry: ActivityEntry;
+        open: boolean;
+      }
+    | undefined
+  >(() => {
+    const entry = entries.find(({ id }) => id === opened);
+
+    return entry === undefined ? undefined : { entry, open: true };
+  });
 
   return (
     <>
@@ -38,7 +49,10 @@ export function ActivityList({
           entry={detail.entry}
           paidRequest={paidRequestOf(paidRequests, detail.entry)}
           open={detail.open}
-          onClose={() => setDetail({ ...detail, open: false })}
+          onClose={() => {
+            setDetail({ ...detail, open: false });
+            onClose?.();
+          }}
         />
       ) : null}
     </>

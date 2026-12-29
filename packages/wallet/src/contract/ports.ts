@@ -16,6 +16,14 @@ import type { PaymentLinkReceipt } from "./payment-links";
 import type { PaymentRequestId, PaymentRequestPort } from "./payment-requests";
 import type { LocalCurrency, PayoutStep } from "./payouts";
 import type {
+  DraftSwapStep,
+  SwapFundsStep,
+  SwapOrder,
+  SwapReceiptStep,
+  SwapStep,
+  SwapTerms,
+} from "./swap";
+import type {
   ActivityCursor,
   AssetStep,
   EnrollStep,
@@ -99,4 +107,17 @@ export interface RequestPaymentsPort<E = WalletUnavailable> extends Pick<
     before?: ActivityCursor,
     movedLedger?: number,
   ): Effect.Effect<RequestActivityStep, E>;
+}
+
+export interface SwapPort<E = WalletUnavailable> {
+  swapFunds(wallet: AccountAddress): Effect.Effect<SwapFundsStep, E>;
+  draftSwap(order: SwapOrder): Effect.Effect<DraftSwapStep, E>;
+  swap(
+    terms: SwapTerms,
+    approval: Option.Option<Approval>,
+  ): Effect.Effect<SwapStep, E>;
+  swapReceipt(
+    wallet: AccountAddress,
+    route: SwapTerms["route"],
+  ): Effect.Effect<SwapReceiptStep, E>;
 }
