@@ -5,6 +5,7 @@ const maxTokens = 5000;
 const bytesPerToken = 4;
 
 const ignored = [
+  /^contracts\/Cargo\.lock$/,
   /(^|\/)bun\.lock$/,
   /(^|\/)[^/]*-lock\.json$/,
   /\.gen\.ts$/,
