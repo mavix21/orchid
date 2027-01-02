@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      contracts: ${{ steps.changes.outputs.contracts }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -27,6 +28,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
+          if [ "$EVENT" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- contracts .github/workflows/ci.yml ':(exclude,glob)**/*.md'; then
+            echo "contracts=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "contracts=true" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$EVENT" = pull_request ] &&
             git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)**/*.md'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -81,14 +88,37 @@ jobs:
       - run: bun run --cwd packages/wallet vitest run
       - run: bun run --cwd apps/web test
 
+  contracts:
+    needs: quality
+    if: needs.quality.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: rustup install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: contracts
+      - run: |
+          curl -fsSL --retry 3 https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/stellar.tar.gz"
+          echo "3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b  $RUNNER_TEMP/stellar.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/stellar.tar.gz" -C "$RUNNER_TEMP" stellar
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: sh verify.sh
+
   verify:
-    needs: [quality, build, tests]
+    needs: [quality, build, tests, contracts]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - env:
           PASSED: >-
             ${{ needs.quality.result == 'success' &&
+            (needs.contracts.result == 'success' ||
+            (needs.quality.outputs.contracts == 'false' && needs.contracts.result == 'skipped')) &&
             (needs.quality.outputs.code == 'false' ||
             (needs.build.result == 'success' && needs.tests.result == 'success')) }}
         run: test "$PASSED" = true

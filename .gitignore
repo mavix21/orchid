@@ -15,3 +15,7 @@ playwright-report
 # typescript
 *.tsbuildinfo
 .neon
+
+/contracts/target/
+/contracts/.stellar/
+/contracts/**/test_snapshots/
