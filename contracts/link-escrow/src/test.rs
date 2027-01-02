@@ -87,20 +87,17 @@ impl Fixture {
     }
 
     fn approve(&self, amount: i128, expiry: u64) {
+        self.approve_key(&self.key, amount, expiry);
+    }
+
+    fn approve_key(&self, key: &BytesN<32>, amount: i128, expiry: u64) {
         authorize(
             &self.env,
             &self.sender,
             MockAuthInvoke {
                 contract: &self.escrow,
                 fn_name: "create",
-                args: (
-                    &self.sender,
-                    &self.key,
-                    amount,
-                    expiry,
-                    0u32,
-                    None::<BytesN<32>>,
-                )
+                args: (&self.sender, key, amount, expiry, 0u32, None::<BytesN<32>>)
                     .into_val(&self.env),
                 sub_invokes: &[MockAuthInvoke {
                     contract: &self.token,
@@ -224,14 +221,18 @@ fn competing_returns_pay_once_and_keep_the_key_consumed() {
                 } else if !reclaim && time < 200 {
                     Err(Ok(Error::EarlyAction))
                 } else {
-                    f.event(
-                        if reclaim { "reclaimed" } else { "refunded" },
-                        (&f.sender,).into_val(&f.env),
-                    );
                     expected.state = action;
                     Ok(Ok(()))
                 };
                 assert_eq!(result, outcome);
+                if result.is_ok() {
+                    f.event(
+                        if reclaim { "reclaimed" } else { "refunded" },
+                        (&f.sender,).into_val(&f.env),
+                    );
+                } else {
+                    f.no_event();
+                }
                 assert_eq!(client.link(&f.key).as_ref(), Some(&expected));
                 let balances = if expected.state == State::Open {
                     (60, 40)
@@ -251,15 +252,62 @@ fn competing_returns_pay_once_and_keep_the_key_consumed() {
 }
 
 #[test]
+fn constructor_rejects_invalid_asset_endpoints() {
+    let f = Fixture::new();
+    for (case, token, issuer) in [
+        ("non-SAC contract", &f.escrow, &f.issuer),
+        ("contract issuer", &f.token, &f.escrow),
+    ] {
+        let result = f.env.as_contract(&f.escrow, || {
+            LinkEscrow::__constructor(f.env.clone(), token.clone(), issuer.clone())
+        });
+        assert_eq!(result, Err(Error::InvalidAddress), "{case}");
+    }
+}
+
+#[test]
 fn invalid_terms_cannot_fund_a_link() {
     let f = Fixture::new();
     let client = f.client();
-    for (sender, amount, expiry, hold, guardian, error) in [
-        (&f.issuer, 1, 200, 0, None, Error::InvalidAddress),
-        (&f.escrow, 1, 200, 0, None, Error::InvalidAddress),
-        (&f.sender, 0, 200, 0, None, Error::InvalidAmount),
-        (&f.sender, -1, 200, 0, None, Error::InvalidAmount),
+    for (case, sender, amount, expiry, hold, guardian, error) in [
         (
+            "issuer sender",
+            &f.issuer,
+            1,
+            200,
+            0,
+            None,
+            Error::InvalidAddress,
+        ),
+        (
+            "contract sender",
+            &f.escrow,
+            1,
+            200,
+            0,
+            None,
+            Error::InvalidAddress,
+        ),
+        (
+            "zero amount",
+            &f.sender,
+            0,
+            200,
+            0,
+            None,
+            Error::InvalidAmount,
+        ),
+        (
+            "negative amount",
+            &f.sender,
+            -1,
+            200,
+            0,
+            None,
+            Error::InvalidAmount,
+        ),
+        (
+            "above i64 limit",
             &f.sender,
             i128::from(i64::MAX) + 1,
             200,
@@ -267,11 +315,20 @@ fn invalid_terms_cannot_fund_a_link() {
             None,
             Error::InvalidAmount,
         ),
-        (&f.sender, 1, 99, 0, None, Error::InvalidTime),
-        (&f.sender, 1, 100, 0, None, Error::InvalidTime),
-        (&f.sender, 1, 7_776_101, 0, None, Error::InvalidTime),
-        (&f.sender, 1, 200, 1, None, Error::InvalidHold),
+        ("past expiry", &f.sender, 1, 99, 0, None, Error::InvalidTime),
+        ("expiry now", &f.sender, 1, 100, 0, None, Error::InvalidTime),
         (
+            "over 90 days",
+            &f.sender,
+            1,
+            7_776_101,
+            0,
+            None,
+            Error::InvalidTime,
+        ),
+        ("hold", &f.sender, 1, 200, 1, None, Error::InvalidHold),
+        (
+            "guardian",
             &f.sender,
             1,
             200,
@@ -282,7 +339,8 @@ fn invalid_terms_cannot_fund_a_link() {
     ] {
         assert_eq!(
             client.try_create(sender, &f.key, &amount, &expiry, &hold, &guardian),
-            Err(Ok(error))
+            Err(Ok(error)),
+            "{case}"
         );
         f.no_event();
         assert_eq!(client.link(&f.key), None);
@@ -302,8 +360,15 @@ fn persistent_key_and_instance_cover_expiry_plus_a_day() {
     f.env.ledger().set_max_entry_ttl(1_572_480);
     f.approve(1, 7_776_099);
     client.create(&f.sender, &f.key, &1, &7_776_099, &0, &None);
+    let short_key = BytesN::from_array(&f.env, &[2; 32]);
+    f.approve_key(&short_key, 30, 200);
+    client.create(&f.sender, &short_key, &30, &200, &0, &None);
+    assert_eq!(f.balances(), (69, 31));
+    let short_link = client.link(&short_key).unwrap();
     f.approve_reclaim(&f.sender);
     client.reclaim(&f.key);
+    assert_eq!(f.balances(), (70, 30));
+    assert_eq!(client.link(&short_key), Some(short_link));
     assert_eq!(f.env.deployer().get_contract_code_ttl(&f.escrow), 1_572_480);
     f.env.as_contract(&f.escrow, || {
         assert_eq!(
@@ -323,7 +388,7 @@ fn persistent_key_and_instance_cover_expiry_plus_a_day() {
         Err(Ok(Error::DuplicateKey))
     );
     assert_eq!(client.link(&f.key).unwrap().state, State::Reclaimed);
-    assert_eq!(f.balances(), (100, 0));
+    assert_eq!(f.balances(), (70, 30));
 }
 
 #[test]
