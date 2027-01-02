@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["fixture"]
+members = ["fixture", "link-escrow"]
 
 [workspace.dependencies]
 soroban-sdk = "=30.1.0"

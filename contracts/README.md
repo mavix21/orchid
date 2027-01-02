@@ -1,5 +1,7 @@
 # Soroban contracts
 
+`link-escrow` is for local tests only. It supports funding and returning a single payment link. Claims are unavailable. Do not deploy it or send it real funds. The constructor expects a verified USDC Stellar Asset Contract and its issuer. The deployment example below uses only the fixture.
+
 Run commands here with [rustup](https://rustup.rs/) and the [Stellar CLI 30.1.0 release binary](https://github.com/stellar/stellar-cli/releases/tag/v30.1.0). Cargo picks up the pinned compiler, components and Wasm target in this directory. The fixture exposes the ledger sequence so the build produces a real contract spec.
 
 - Run `cargo test --locked` for native SDK tests. Append `-p fixture` to select a crate.
